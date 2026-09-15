@@ -17,6 +17,10 @@ services:
     environment:
       DB_HOST: localhost
       REDIS_HOST: localhost
+      # Loopback only. On the host network HOST=0.0.0.0 publishes :PORT to
+      # the internet, where it answers without nginx's basic auth. nginx
+      # reaches it at 127.0.0.1 (deploy/nginx/start.sh).
+      HOST: 127.0.0.1
     network_mode: host
     restart: unless-stopped
     healthcheck:
