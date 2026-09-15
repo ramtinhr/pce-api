@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MarketBot · Statistics</title>
+    <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="app-shell">
+    <div class="sidebar-scrim" id="sidebarScrim"></div>
+
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-mark">M</div>
+            <div>
+                <h1>MarketBot</h1>
+                <div class="sub">Arbitrage monitor</div>
+            </div>
+        </div>
+
+        <nav class="nav">
+            <div class="nav-group">
+                <div class="nav-label">Monitor</div>
+                <a class="nav-link" href="/dashboard">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+                    Overview
+                </a>
+                <a class="nav-link active" href="/statistics">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 15l3.5-4.5 3 2.5L18 7"/></svg>
+                    Statistics
+                </a>
+            </div>
+            <div class="nav-group">
+                <div class="nav-label">Reports</div>
+                <a class="nav-link" href="/incidents">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 1 21h22L12 2z"/><path d="M12 9v5"/><circle cx="12" cy="17.5" r="0.6" fill="currentColor" stroke="none"/></svg>
+                    Incidents
+                </a>
+                <a class="nav-link" href="/balances">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M2.5 10h19"/><circle cx="17" cy="14.5" r="1" fill="currentColor" stroke="none"/></svg>
+                    Balances
+                </a>
+                <a class="nav-link" href="/reconciliation">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v14M4 6l3-3 3 3"/><path d="M17 21V7M14 18l3 3 3-3"/></svg>
+                    Reconciliation
+                </a>
+                <a class="nav-link" href="/profit">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
+                    Daily Profit
+                </a>
+                <a class="nav-link" href="/orders">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l3 3v15H6z"/><path d="M9 11h6M9 15h6M9 7h3"/></svg>
+                    Recent Orders
+                </a>
+                <a class="nav-link" href="/opportunities">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><rect x="5" y="12" width="3.5" height="6" rx="1"/><rect x="10.25" y="8" width="3.5" height="10" rx="1"/><rect x="15.5" y="4" width="3.5" height="14" rx="1"/></svg>
+                    Profit Projections
+                </a>
+            </div>
+            <div class="nav-group">
+                <div class="nav-label">Diagnostics</div>
+                <a class="nav-link" href="/order-audit">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h7M4 12h7M4 18h7"/><path d="M15 8l2.5 2.5L22 6"/><path d="M15 18l2.5 2.5L22 16"/></svg>
+                    Order Audit
+                </a>
+                <a class="nav-link" href="/request-logs">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>
+                    Request Logs
+                </a>
+            </div>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="theme-toggle">
+                <button data-theme="dark">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    Dark
+                </button>
+                <button data-theme="light">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+                    Light
+                </button>
+            </div>
+            <div class="sidebar-meta">Cross-exchange arbitrage bot</div>
+        </div>
+    </aside>
+
+    <div class="main">
+        <div class="topbar">
+            <div class="topbar-title">
+                <button class="menu-btn" id="menuBtn" aria-label="Toggle menu">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+                </button>
+                <div>
+                    <h1>Statistics</h1>
+                    <div class="sub">Where prices have been, what spreads they opened, and what a threshold costs</div>
+                </div>
+            </div>
+            <div class="topbar-right">
+                <a class="nav-pill-link" href="/dashboard">← Overview</a>
+                <div class="live-pill">
+                    <span class="status-dot" id="statusDot"></span>
+                    <span id="lastUpdated">Connecting…</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="content-body">
+
+                <div class="error-banner" id="errorBanner">
+                    <span>⚠️</span>
+                    <span id="errorText">Unable to reach the API.</span>
+                </div>
+
+                <!-- One toolbar, above everything it scopes. Every chart below
+                     re-renders against the same slice, so the numbers agree. -->
+                <div class="chart-toolbar" role="group" aria-label="Chart filters">
+                    <!-- The pair every panel on this page is about. Options come
+                         from the bot's own traded list, so a pair it does not
+                         poll can never be selected here and charted as empty. -->
+                    <div class="toolbar-group">
+                        <span class="toolbar-label"><label for="symbolControl">Pair</label></span>
+                        <select id="symbolControl" class="toolbar-select" aria-label="Trading pair">
+                            <option value="USDT_IRT">USDT_IRT</option>
+                        </select>
+                    </div>
+
+                    <div class="toolbar-divider" aria-hidden="true"></div>
+
+                    <div class="toolbar-group">
+                        <span class="toolbar-label">Range</span>
+                        <div class="segmented" id="rangeControl" role="tablist">
+                            <button data-range="1h" role="tab">1H</button>
+                            <button data-range="6h" role="tab" class="active">6H</button>
+                            <button data-range="24h" role="tab">24H</button>
+                            <button data-range="7d" role="tab">7D</button>
+                            <button data-range="all" role="tab">All</button>
+                        </div>
+                    </div>
+
+                    <div class="toolbar-divider" aria-hidden="true"></div>
+
+                    <div class="toolbar-group">
+                        <span class="toolbar-label">Providers</span>
+                        <div class="series-toggles" id="providerToggles">
+                            <span class="panel-hint">Loading…</span>
+                        </div>
+                    </div>
+
+                    <div class="toolbar-divider" aria-hidden="true"></div>
+
+                    <div class="toolbar-group">
+                        <span class="toolbar-label">Prices</span>
+                        <div class="segmented" id="priceModeControl">
+                            <button data-pricemode="effective" class="active">Incl. fees</button>
+                            <button data-pricemode="raw">Raw quote</button>
+                        </div>
+                    </div>
+
+                    <div class="toolbar-divider" aria-hidden="true"></div>
+
+                    <div class="toolbar-group switch-row">
+                        <label class="switch">
+                            <input type="checkbox" id="toggleBid" checked>
+                            <span class="track"></span>
+                            <span id="labelBid">Sell net</span>
+                        </label>
+                        <label class="switch">
+                            <input type="checkbox" id="toggleAsk" checked>
+                            <span class="track"></span>
+                            <span id="labelAsk">Buy cost</span>
+                        </label>
+                    </div>
+
+                    <div class="toolbar-spacer"></div>
+
+                    <button class="btn" id="refreshBtn">Refresh</button>
+                </div>
+
+                <!-- ================= 1. Bid & ask per provider ================= -->
+                <section class="panel" id="prices">
+                    <div class="panel-header">
+                        <h2>
+                            <span id="priceTitle">Effective bid &amp; ask</span>
+                            <span class="count" id="priceMeta">—</span>
+                        </h2>
+                        <div class="toolbar-group">
+                            <div class="view-toggle" data-view-for="priceChart">
+                                <button data-view="chart" class="active">Chart</button>
+                                <button data-view="table">Table</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="metric-note">
+                        <span class="icon">⌁</span>
+                        <span id="priceNote">
+                            <strong>Final prices, commission included</strong> — the solid line is what a unit
+                            actually returns when sold there (bid − fee), the dashed line what it actually
+                            costs to buy (ask + fee), in the venue's own hue. Shaded bands mark every moment
+                            a solid line sat above another venue's dashed line: a real arbitrage, not a raw
+                            crossing. Prices are in <strong>Toman</strong>, already converted from each
+                            venue's native unit.
+                        </span>
+                    </div>
+
+                    <div class="stack-label" id="priceUnit">Solid = what a sale returns (bid &minus; fee) &nbsp;·&nbsp; Dashed = what a purchase costs (ask + fee) &nbsp;·&nbsp; Shaded = a real arbitrage window</div>
+                    <div class="chart-box tall" id="priceChart"></div>
+                    <div class="chart-table" id="priceTable" hidden></div>
+
+                    <div class="chart-caption" id="priceCaption">
+                        Averaged into time buckets server-side, so a week and an hour both draw at the same
+                        density. A gap in a line is a gap in the record — a venue that was unreachable, or
+                        the bot not running — never a price of zero.
+                    </div>
+                </section>
+
+                <!-- ================= 2. Arbitrage opportunities ================= -->
+                <section class="panel" id="opportunities">
+                    <div class="panel-header">
+                        <h2>
+                            Arbitrage opportunities
+                            <span class="count" id="oppMeta">—</span>
+                        </h2>
+                        <div class="toolbar-group">
+                            <span class="toolbar-label">Measure</span>
+                            <div class="segmented" id="oppMetricControl">
+                                <button data-metric="pct" class="active">Edge %</button>
+                                <button data-metric="net">Net Toman</button>
+                            </div>
+                            <span class="toolbar-label">Shape</span>
+                            <div class="segmented" id="oppShapeControl">
+                                <button data-shape="points" class="active">Points</button>
+                                <button data-shape="lines">Lines per route</button>
+                            </div>
+                            <span class="toolbar-label">Show</span>
+                            <div class="segmented" id="oppRealControl">
+                                <button data-real="real" class="active">Real only</button>
+                                <button data-real="all">All detections</button>
+                            </div>
+                            <div class="view-toggle" data-view-for="oppChart">
+                                <button data-view="chart" class="active">Chart</button>
+                                <button data-view="table">Table</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="metric-note">
+                        <span class="icon">⌁</span>
+                        <span>
+                            Each mark is one spread that was <strong>real</strong>: its projected order cleared
+                            both venues' minimum order quantity and its net, after both commissions and the
+                            slippage of filling that size, was positive. Coloured by the venue it would have
+                            bought on, shaped by the venue it would have sold on — the same hue mapping as the
+                            chart above. Points because a detection is an event, not a continuous series: a
+                            line between two detections minutes apart would draw a spread that was never
+                            measured.
+                        </span>
+                    </div>
+
+                    <div class="stack-label" id="oppUnit">Colour = the venue it would have bought on &nbsp;·&nbsp; Shape = the venue it would have sold on &nbsp;·&nbsp; one mark = one detection</div>
+                    <div class="chart-box tall" id="oppChart"></div>
+                    <div class="chart-table" id="oppTable" hidden></div>
+
+                    <div class="chart-caption">
+                        Read as opportunity, never as profit taken. A spread standing across several ticks is
+                        recorded more than once (at most one row per route every 30s), and nothing here
+                        accounts for what placing an order that size would have done to the price.
+                    </div>
+                </section>
+
+                <!-- ================= 3. Threshold sweep ================= -->
+                <section class="panel" id="threshold">
+                    <div class="panel-header">
+                        <h2>
+                            Profit vs minimum-profit threshold
+                            <span class="count" id="deltaMeta">—</span>
+                        </h2>
+                        <div class="toolbar-group">
+                            <span class="toolbar-label">Measure</span>
+                            <div class="segmented" id="deltaMetricControl">
+                                <button data-metric="cumulative" class="active">Profit</button>
+                                <button data-metric="average">Per trade</button>
+                                <button data-metric="volume">Volume</button>
+                                <button data-metric="capital">Capital</button>
+                            </div>
+                            <div class="view-toggle" data-view-for="deltaChart">
+                                <button data-view="chart" class="active">Chart</button>
+                                <button data-view="table">Table</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="metric-note">
+                        <span class="icon">⌁</span>
+                        <span>
+                            "If I set my threshold to X, what do I keep?" Every detection in the range above
+                            is re-tested against each candidate threshold. The
+                            <strong>real</strong> line counts only opportunities that were actually tradeable
+                            — the projected order cleared both venues' minimum order quantity <em>and</em> its
+                            net after commissions was positive. Switch the measure to see the
+                            <strong>volume</strong> those trades would have moved and the
+                            <strong>capital</strong> they would have tied up; hovering any threshold gives all
+                            of them at once, plus the return on that capital. Volume sums the same way profit
+                            does, so it is an upper bound too — one standing spread is detected repeatedly and
+                            you could not have taken every copy of it.
+                        </span>
+                    </div>
+
+                    <div class="chart-stack">
+                        <div class="stack-label" id="deltaUnit">Grey dashed = gross, before fees &nbsp;·&nbsp; Blue solid = net kept &nbsp;·&nbsp; Blue dotted = net including trades no venue would accept</div>
+                        <div class="chart-box" id="deltaChart"></div>
+                        <div class="stack-label">Same x-axis as above &mdash; is an order that size even placeable?</div>
+                        <div class="chart-box short" id="sizeChart"></div>
+                    </div>
+                    <div class="chart-table" id="deltaTable" hidden></div>
+
+                    <div class="chart-caption">
+                        Two charts on one x-axis rather than one chart with two y-scales: Toman and USDT have
+                        no common scale, and aligning two of them on a single plot invents a correlation that
+                        is not in the data. The lower chart is why the upper one is not simply "lower is
+                        better" — a threshold that admits spreads too small to place is not a better setting.
+                    </div>
+                </section>
+
+                <footer class="page-footer">
+                    MarketBot · statistics
+                </footer>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/static/lib/echarts.min.js"></script>
+<script src="/static/app.js"></script>
+<script src="/static/charts.js"></script>
+<script src="/static/statistics.js"></script>
+</body>
+</html>

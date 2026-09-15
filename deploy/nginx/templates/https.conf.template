@@ -1,0 +1,56 @@
+# Rendered by start.sh once a certificate for ${BOT_DOMAIN} exists.
+
+server {
+    listen 80;
+    server_name ${BOT_DOMAIN};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${BOT_DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${BOT_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${BOT_DOMAIN}/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options    "nosniff" always;
+    add_header X-Frame-Options           "DENY" always;
+    add_header Referrer-Policy           "same-origin" always;
+
+    # ECharts alone is ~1MB; the API is all JSON.
+    gzip on;
+    gzip_types application/json application/javascript text/css text/csv;
+    gzip_min_length 1024;
+
+    client_max_body_size 1m;
+
+    # The API has no authentication of its own, and it serves exchange
+    # balances, raw order request/response logs, and /api/v1/order-audit,
+    # which spends live exchange rate limit on every call.
+    auth_basic           "MarketBot";
+    auth_basic_user_file /etc/nginx/marketbot.htpasswd;
+
+    # Liveness probe for external uptime monitors; returns no trading data.
+    location = /health {
+        auth_basic off;
+        proxy_pass http://marketbot;
+        include /etc/nginx/snippets/marketbot-proxy.conf;
+    }
+
+    location / {
+        proxy_pass http://marketbot;
+        include /etc/nginx/snippets/marketbot-proxy.conf;
+    }
+}

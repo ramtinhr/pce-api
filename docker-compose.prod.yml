@@ -1,0 +1,80 @@
+# Production compose file. Never builds - it runs the exact image CI built,
+# side-loaded by the deploy workflow. Config comes from the .env next to this
+# file on the server, which the deploy workflow writes from GitHub Secrets.
+#
+# Postgres and Redis are the bot's and are deployed by the marketbot repo, on
+# the same host. Everything here is on the host network and reaches them at
+# localhost, so deploy the bot first.
+
+services:
+  api:
+    image: ${MARKETBOT_API_IMAGE:?MARKETBOT_API_IMAGE must be set in .env}
+    # This host has no route to a registry, so a pull would hang instead of
+    # failing usefully.
+    pull_policy: never
+    container_name: marketbot-api
+    env_file: .env
+    environment:
+      DB_HOST: localhost
+      REDIS_HOST: localhost
+    network_mode: host
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:${PORT:-8080}/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # TLS-terminating reverse proxy for the API and dashboard on BOT_DOMAIN. Its
+  # config lives in deploy/nginx/, which the deploy workflow ships to ./nginx
+  # next to this file. See deploy/nginx/start.sh for how the site config is
+  # chosen and how certificates get picked up.
+  nginx:
+    image: nginx:1.28-alpine
+    pull_policy: never
+    container_name: marketbot-api-nginx
+    # Host network: reaches the api at 127.0.0.1:PORT and binds 80/443 directly.
+    network_mode: host
+    entrypoint: ["/bin/sh", "/etc/marketbot-nginx/start.sh"]
+    environment:
+      # Not :? - a missing value must stop nginx (start.sh refuses to start),
+      # not stop compose from bringing up the api.
+      BOT_DOMAIN: ${BOT_DOMAIN:-}
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:-}
+      BASIC_AUTH_PASSWORD: ${BASIC_AUTH_PASSWORD:-}
+      APP_PORT: ${PORT:-8080}
+    volumes:
+      - ./nginx/start.sh:/etc/marketbot-nginx/start.sh:ro
+      - ./nginx/templates:/etc/marketbot-nginx/templates:ro
+      - ./nginx/marketbot-proxy.conf:/etc/nginx/snippets/marketbot-proxy.conf:ro
+      - letsencrypt:/etc/letsencrypt:ro
+      - certbot_www:/var/www/certbot:ro
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  # Renews certificates in the background; nginx notices a renewed certificate
+  # within five minutes. The first certificate is issued by hand once, on the
+  # server, with nginx already up in bootstrap mode:
+  #   docker compose run --rm --entrypoint certbot certbot certonly \
+  #     --webroot -w /var/www/certbot -d "$BOT_DOMAIN"
+  certbot:
+    image: certbot/certbot:v4.1.1
+    pull_policy: never
+    container_name: marketbot-api-certbot
+    entrypoint: ["/bin/sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 43200 & wait $${!}; done"]
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - certbot_www:/var/www/certbot
+    restart: unless-stopped
+
+# Certificates issued while nginx still lived in the marketbot project are in
+# that project's volumes. Point these at them (e.g. LETSENCRYPT_VOLUME=
+# marketbot_letsencrypt - `docker volume ls` on the server shows the names) to
+# keep them instead of issuing new ones.
+volumes:
+  letsencrypt:
+    name: ${LETSENCRYPT_VOLUME:-marketbot-api_letsencrypt}
+  certbot_www:
+    name: ${CERTBOT_WWW_VOLUME:-marketbot-api_certbot_www}

@@ -1,0 +1,15 @@
+# Local development. Postgres and Redis are not defined here: they belong to
+# the bot, so start them from the marketbot repo (`docker compose up -d`) and
+# this service reaches them on localhost.
+#
+# Usually `npm run dev` is simpler; this is for checking the image itself.
+
+services:
+  api:
+    build: .
+    container_name: marketbot-api
+    # Host network, like the bot's Redis: that Redis is only reachable at
+    # localhost:6379 on this host (see the marketbot repo's docker-compose.yml).
+    network_mode: host
+    env_file: .env
+    restart: unless-stopped

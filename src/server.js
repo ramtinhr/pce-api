@@ -1,0 +1,37 @@
+import { buildApp } from './app.js';
+import { config } from './config.js';
+import { createPool } from './lib/db.js';
+import { createRedis } from './lib/redis.js';
+
+const pg = createPool(config.db);
+const redis = createRedis(config.redis);
+
+const app = await buildApp({ pg, redis, logger: { level: config.logLevel } });
+
+// A lost connection is logged, never fatal: the pages show the error from the
+// failing request, and both clients reconnect on their own.
+pg.on('error', (err) => app.log.error({ err }, 'postgres pool error'));
+redis.on('error', (err) => app.log.error({ err }, 'redis error'));
+
+let closing = false;
+async function shutdown(signal) {
+  if (closing) return;
+  closing = true;
+  app.log.info({ signal }, 'shutting down');
+  try {
+    await app.close();
+    await Promise.allSettled([pg.end(), redis.quit()]);
+  } finally {
+    process.exit(0);
+  }
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);
+
+try {
+  await app.listen({ host: config.host, port: config.port });
+  app.log.info(`dashboard: http://localhost:${config.port}/dashboard`);
+} catch (err) {
+  app.log.error({ err }, 'failed to start');
+  process.exit(1);
+}

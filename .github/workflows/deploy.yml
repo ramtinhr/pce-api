@@ -1,0 +1,194 @@
+name: Deploy
+
+# Manual only, like the bot's deploy. The API holds no exchange credentials, but
+# it sits in front of the bot's data and a deploy restarts the public proxy.
+#
+# Deploys to the same host as the bot and relies on the bot's Postgres and
+# Redis already running there - deploy the bot first.
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: "Image tag to deploy (e.g. latest, main, or a full commit sha)"
+        required: true
+        default: "latest"
+
+concurrency:
+  group: deploy-production-api
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  deploy:
+    name: Deploy to production
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve image reference
+        id: img
+        run: echo "ref=${IMAGE,,}:${{ inputs.image_tag }}" >> "$GITHUB_OUTPUT"
+
+      # The server cannot reach ghcr.io, so the runner does all registry work
+      # and the images travel to the server over SSH.
+      - name: Pull images on the runner
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+          docker pull "${{ steps.img.outputs.ref }}"
+          docker pull nginx:1.28-alpine
+          docker pull certbot/certbot:v4.1.1
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+          cat >> ~/.ssh/config <<CONF
+          Host target
+            HostName ${{ secrets.SSH_HOST }}
+            User ${{ secrets.SSH_USER }}
+            Port ${{ vars.SSH_PORT || '22' }}
+            IdentityFile ~/.ssh/id_deploy
+            IdentitiesOnly yes
+          CONF
+
+      # API_ENV holds this service's .env: PORT, DB_* and REDIS_* matching the
+      # bot's, BOT_DOMAIN, BASIC_AUTH_USER/BASIC_AUTH_PASSWORD, and optionally
+      # LETSENCRYPT_VOLUME to reuse certificates issued under the bot project.
+      - name: Build .env for the server
+        env:
+          API_ENV: ${{ secrets.API_ENV }}
+        run: |
+          umask 077
+          printf '%s\n' "$API_ENV" > env.out
+          # The deploy chooses the image; it is not part of the stored secret.
+          sed -i '/^MARKETBOT_API_IMAGE=/d' env.out
+          echo "MARKETBOT_API_IMAGE=${{ steps.img.outputs.ref }}" >> env.out
+
+      - name: Ship compose file, nginx config and .env
+        run: |
+          DEPLOY_PATH="${{ vars.API_DEPLOY_PATH }}"
+          ssh target "mkdir -p '$DEPLOY_PATH/nginx'"
+          scp docker-compose.prod.yml target:"$DEPLOY_PATH/docker-compose.yml"
+          scp env.out target:"$DEPLOY_PATH/.env"
+          ssh target "chmod 600 '$DEPLOY_PATH/.env'"
+          tar -C deploy/nginx -cf - . | ssh target "tar -C '$DEPLOY_PATH/nginx' -xf -"
+
+      # Shipped every time: the tag is reused across builds, so "already
+      # present" says nothing about whether it is current.
+      - name: Ship api image to the server
+        run: |
+          docker save "${{ steps.img.outputs.ref }}" \
+            | gzip -1 \
+            | ssh target "gunzip | docker load"
+
+      # Immutable at these tags, so they only travel once.
+      - name: Ship base images if the server lacks them
+        run: |
+          missing=""
+          for img in nginx:1.28-alpine certbot/certbot:v4.1.1; do
+            if ssh target "docker image inspect '$img' >/dev/null 2>&1"; then
+              echo "present: $img"
+            else
+              echo "missing: $img"
+              missing="$missing $img"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            docker save $missing | gzip -1 | ssh target "gunzip | docker load"
+          fi
+
+      - name: Start the api
+        run: |
+          ssh target bash -eu <<'REMOTE'
+            cd "${{ vars.API_DEPLOY_PATH }}"
+            docker compose up -d --remove-orphans
+            # up -d doesn't notice edits to nginx's bind-mounted config files,
+            # so restart it to pick up whatever was just shipped.
+            docker compose restart nginx
+            docker compose ps
+          REMOTE
+
+      # /health/ready fails when Postgres or Redis is unreachable, which is the
+      # usual way this deploy goes wrong (bot not deployed, wrong DB_* in .env).
+      - name: Health check
+        run: |
+          ssh target bash -eu <<'REMOTE'
+            PORT=$(grep -E '^PORT=' "${{ vars.API_DEPLOY_PATH }}/.env" | cut -d= -f2 || true)
+            PORT="${PORT:-8080}"
+            for i in $(seq 1 30); do
+              if body=$(curl -fsS "http://localhost:$PORT/health/ready"); then
+                echo "ready on port $PORT: $body"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "api did not become ready — last answer and recent logs:"
+            curl -sS "http://localhost:$PORT/health/ready" || true
+            docker logs --tail 100 marketbot-api || true
+            exit 1
+          REMOTE
+
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo "### API deploy ${{ job.status }}"
+            echo ""
+            echo "- Image: \`${{ steps.img.outputs.ref }}\`"
+            echo "- Commit: \`${{ github.sha }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Requires the repository secrets TELEGRAM_BOT_TOKEN and
+      # TELEGRAM_CHAT_ID_CICD; with either unset these steps quietly do nothing.
+      - name: Compose Telegram message
+        id: notify_msg
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          IMAGE_REF: ${{ steps.img.outputs.ref }}
+        run: |
+          set -euo pipefail
+
+          repo_url="${{ github.server_url }}/${{ github.repository }}"
+          short_sha=$(printf '%s' "${{ github.sha }}" | cut -c1-7)
+          image=$(printf '%s' "${IMAGE_REF:-${{ inputs.image_tag }}}" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')
+
+          case "$JOB_STATUS" in
+            success) headline="🚀 <b>API deploy succeeded</b>" ;;
+            cancelled) headline="⚪️ <b>API deploy cancelled</b>" ;;
+            *) headline="🔥 <b>API deploy FAILED</b>" ;;
+          esac
+
+          {
+            echo "text<<TELEGRAM_EOF"
+            echo "${headline}"
+            echo ""
+            echo "📦 <code>${image}</code>"
+            echo "🔖 <code>${short_sha}</code>"
+            echo "👤 ${{ github.actor }}"
+            echo ""
+            echo "<a href=\"${repo_url}/actions/runs/${{ github.run_id }}\">deploy run</a>"
+            echo "TELEGRAM_EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Notify Telegram
+        if: always()
+        uses: ./.github/actions/telegram-notify
+        with:
+          bot_token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          chat_id: ${{ secrets.TELEGRAM_CHAT_ID_CICD }}
+          message: ${{ steps.notify_msg.outputs.text }}
+
+      - name: Clean up
+        if: always()
+        run: rm -f env.out ~/.ssh/id_deploy

@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MarketBot · Order Audit</title>
+    <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<div class="app-shell">
+    <div class="sidebar-scrim" id="sidebarScrim"></div>
+
+    <aside class="sidebar">
+        <div class="sidebar-brand">
+            <div class="brand-mark">M</div>
+            <div>
+                <h1>MarketBot</h1>
+                <div class="sub">Arbitrage monitor</div>
+            </div>
+        </div>
+
+        <nav class="nav">
+            <div class="nav-group">
+                <div class="nav-label">Monitor</div>
+                <a class="nav-link" href="/dashboard">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+                    Overview
+                </a>
+                <a class="nav-link" href="/statistics">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 15l3.5-4.5 3 2.5L18 7"/></svg>
+                    Statistics
+                </a>
+            </div>
+            <div class="nav-group">
+                <div class="nav-label">Reports</div>
+                <a class="nav-link" href="/incidents">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 1 21h22L12 2z"/><path d="M12 9v5"/><circle cx="12" cy="17.5" r="0.6" fill="currentColor" stroke="none"/></svg>
+                    Incidents
+                </a>
+                <a class="nav-link" href="/balances">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M2.5 10h19"/><circle cx="17" cy="14.5" r="1" fill="currentColor" stroke="none"/></svg>
+                    Balances
+                </a>
+                <a class="nav-link" href="/reconciliation">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v14M4 6l3-3 3 3"/><path d="M17 21V7M14 18l3 3 3-3"/></svg>
+                    Reconciliation
+                </a>
+                <a class="nav-link" href="/profit">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
+                    Daily Profit
+                </a>
+
+                <a class="nav-link" href="/orders">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l3 3v15H6z"/><path d="M9 11h6M9 15h6M9 7h3"/></svg>
+                    Recent Orders
+                </a>
+                <a class="nav-link" href="/opportunities">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><rect x="5" y="12" width="3.5" height="6" rx="1"/><rect x="10.25" y="8" width="3.5" height="10" rx="1"/><rect x="15.5" y="4" width="3.5" height="14" rx="1"/></svg>
+                    Profit Projections
+                </a>
+            </div>
+            <div class="nav-group">
+                <div class="nav-label">Diagnostics</div>
+                <a class="nav-link active" href="/order-audit">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h7M4 12h7M4 18h7"/><path d="M15 8l2.5 2.5L22 6"/><path d="M15 18l2.5 2.5L22 16"/></svg>
+                    Order Audit
+                </a>
+                <a class="nav-link" href="/request-logs">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>
+                    Request Logs
+                </a>
+            </div>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="theme-toggle">
+                <button data-theme="dark">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                    Dark
+                </button>
+                <button data-theme="light">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+                    Light
+                </button>
+            </div>
+            <div class="sidebar-meta">Cross-exchange arbitrage bot</div>
+        </div>
+    </aside>
+
+    <div class="main">
+        <div class="topbar">
+            <div class="topbar-title">
+                <button class="menu-btn" id="menuBtn" aria-label="Toggle menu">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+                </button>
+                <div>
+                    <h1>Order Audit</h1>
+                    <div class="sub">Every recorded leg against the live order on its exchange</div>
+                </div>
+            </div>
+            <div class="topbar-right">
+                <a href="/orders" class="nav-pill-link">← Recent Orders</a>
+                <div class="live-pill">
+                    <span class="status-dot" id="statusDot"></span>
+                    <span id="lastUpdated">Idle</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="content-body">
+
+                <div class="error-banner" id="errorBanner">
+                    <span>&#9888;&#65039;</span>
+                    <span id="errorText">Unable to reach the API.</span>
+                </div>
+
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2>Audit scope</h2>
+                        <span class="panel-hint">Each trade costs two live order lookups &mdash; run it when you need it, it does not poll</span>
+                    </div>
+                    <div class="filters">
+                        <div class="filter-field">
+                            <label for="limitInput">Trades to audit</label>
+                            <input type="number" id="limitInput" min="1" max="200" value="25">
+                        </div>
+                        <div class="filter-field">
+                            <label for="priceTolInput">Price tolerance %</label>
+                            <input type="number" id="priceTolInput" min="0" step="0.01" value="0.05">
+                        </div>
+                        <div class="filter-field">
+                            <label for="qtyTolInput">Amount tolerance %</label>
+                            <input type="number" id="qtyTolInput" min="0" step="0.01" value="0.5">
+                        </div>
+                        <div class="filter-field">
+                            <label for="simulatedSelect">Simulated trades</label>
+                            <select id="simulatedSelect">
+                                <option value="false">Exclude</option>
+                                <option value="true">Include</option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="unplacedSelect">Never-placed attempts</label>
+                            <select id="unplacedSelect">
+                                <option value="false">Exclude</option>
+                                <option value="true">Include</option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label>&nbsp;</label>
+                            <button class="btn primary" id="runBtn">Run audit</button>
+                        </div>
+                    </div>
+                </section>
+
+                <div class="stats">
+                    <div class="stat">
+                        <div class="stat-label">Trades audited</div>
+                        <div class="stat-value" id="statTrades">&mdash;</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">Trades with a mismatch</div>
+                        <div class="stat-value" id="statMismatchTrades">&mdash;</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">Mismatched fields</div>
+                        <div class="stat-value" id="statMismatchFields">&mdash;</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">Legs not verified</div>
+                        <div class="stat-value" id="statUnverified">&mdash;</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">Realized net (both axes)</div>
+                        <div class="stat-value" id="statRealized">&mdash;</div>
+                        <div class="stat-sub" id="statExpected"></div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-label">IRT change</div>
+                        <div class="stat-value" id="statQuoteFlow">&mdash;</div>
+                        <div class="stat-sub" id="statRetained"></div>
+                    </div>
+                </div>
+
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2>Trades <span class="count" id="tradeCount">0</span></h2>
+                        <span class="panel-hint" id="generatedAt"></span>
+                    </div>
+                    <div id="auditContent">
+                        <div class="empty-state"><span class="big">&#128269;</span>Set the scope above and run the audit</div>
+                    </div>
+                </section>
+
+                <footer class="page-footer">MarketBot &middot; Order Audit &middot; prices in IRT (Toman), amounts in USDT</footer>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/static/app.js"></script>
+<script>
+    const API_BASE = '/api/v1';
+    const UI = window.MarketBotUI;
+    const esc = (s) => UI.escapeHtml(s);
+
+    const dtFmt = new Intl.DateTimeFormat('en-US', {
+        year: 'numeric', month: 'short', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit',
+    });
+
+    // Prices run to the whole Toman and amounts to 8 decimals, and the entire
+    // point of the page is spotting a small divergence between two columns -
+    // so values are shown at full precision rather than rounded to a
+    // thousands-separated summary the way the other pages show them.
+    function fmtVal(v, unit) {
+        if (v === null || v === undefined) return '<span class="audit-missing">not reported</span>';
+        const decimals = unit === 'USDT' ? 8 : 2;
+        return esc(v.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: decimals }));
+    }
+
+    function fmtDiff(field) {
+        if (field.diff === null || field.diff === undefined) return '<span class="audit-missing">&mdash;</span>';
+        const cls = field.diff > 0 ? 'diff-pos' : (field.diff < 0 ? 'diff-neg' : '');
+        const sign = field.diff > 0 ? '+' : '';
+        const pct = (field.diff_pct === null || field.diff_pct === undefined)
+            ? '' : ` <span class="fee-text">(${sign}${field.diff_pct.toFixed(4)}%)</span>`;
+        return `<span class="${cls}">${sign}${fmtVal(field.diff, field.unit)}</span>${pct}`;
+    }
+
+    // Same syntax-highlighted JSON view the request-logs page uses, so the raw
+    // exchange payload reads the same way in both places.
+    function renderJSON(value) {
+        if (value === null || value === undefined) return '<span class="json-null">null</span>';
+        const json = JSON.stringify(value, null, 2);
+        if (json === undefined) return '<span class="json-null">null</span>';
+        return esc(json).replace(
+            /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false)\b|\bnull\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g,
+            (match) => {
+                if (/^"/.test(match)) return `<span class="${/:$/.test(match) ? 'json-key' : 'json-string'}">${match}</span>`;
+                if (/true|false/.test(match)) return `<span class="json-bool">${match}</span>`;
+                if (/null/.test(match)) return `<span class="json-null">${match}</span>`;
+                return `<span class="json-number">${match}</span>`;
+            }
+        );
+    }
+
+    function statusBadge(text, cls) {
+        return `<span class="status-badge ${cls}">${esc(text)}</span>`;
+    }
+
+    // Which asset an exchange bills its commission in decides which balance
+    // the cost lands on, so it is shown rather than folded into one number.
+    function feeLine(leg) {
+        if (!leg.fee_measured) return leg.verified ? ' · <span class="fee-text">fee not reported</span>' : '';
+        const parts = [];
+        if (leg.fee_quote) parts.push(`${fmtVal(leg.fee_quote, 'IRT')} IRT`);
+        if (leg.fee_base) parts.push(`${fmtVal(leg.fee_base, 'USDT')} USDT`);
+        if (!parts.length) parts.push('0');
+        return ` · <span class="fee-text">fee charged ${parts.join(' + ')}</span>`;
+    }
+
+    function renderLeg(leg) {
+        const sideClass = leg.side === 'buy' ? 'side-buy' : 'side-sell';
+        const rows = (leg.fields || []).map(f => `
+            <tr class="${f.mismatch ? 'mismatch' : ''}">
+                <td title="${esc(f.note || '')}">${esc(f.field.replace(/_/g, ' '))}</td>
+                <td>${fmtVal(f.recorded, f.unit)}</td>
+                <td>${fmtVal(f.exchange, f.unit)}</td>
+                <td>${fmtDiff(f)}</td>
+            </tr>
+        `).join('');
+
+        // A leg the exchange never answered for shows its recorded values with
+        // an empty exchange column and says why - never a clean-looking row.
+        const errorBlock = leg.error ? `<div class="audit-leg-error">${esc(leg.error)}</div>` : '';
+
+        let statusLine = '';
+        if (leg.verified) {
+            const cls = leg.status_mismatch ? 'failed' : (leg.filled ? 'completed' : 'pending');
+            const stale = leg.status_stale
+                ? ' <span class="status-badge stale">we never recorded this outcome</span>' : '';
+            const raw = leg.exchange_raw_status ? ` <span class="fee-text">(${esc(leg.exchange_raw_status)})</span>` : '';
+            const open = leg.terminal ? '' : ' <span class="fee-text">still open</span>';
+            statusLine = `${statusBadge(leg.recorded_status || 'unknown', 'stale')}
+                <span class="arrow">&rarr;</span>
+                ${statusBadge(leg.exchange_status || 'unknown', cls)}${raw}${open}${stale}`;
+        } else {
+            statusLine = `${statusBadge(leg.recorded_status || 'unknown', 'stale')} <span class="fee-text">not verified</span>`;
+        }
+
+        const rawBlock = leg.raw ? `
+            <details class="audit-raw">
+                <summary>Raw exchange response (native units)</summary>
+                <div class="json-view">${renderJSON(leg.raw)}</div>
+            </details>` : '';
+
+        return `
+            <div class="audit-leg">
+                <div class="audit-leg-head">
+                    <span class="${sideClass}">${esc(leg.side.toUpperCase())}</span>
+                    <span class="provider-tag">${esc(leg.provider)}</span>
+                    ${statusLine}
+                </div>
+                <div class="audit-leg-order">order ${leg.order_id ? esc(leg.order_id) : '&mdash;'}${feeLine(leg)}</div>
+                ${errorBlock}
+                <table class="audit-table">
+                    <thead>
+                        <tr><th>Field</th><th>We recorded</th><th>Exchange says</th><th>Difference</th></tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
+                ${rawBlock}
+            </div>
+        `;
+    }
+
+    function renderTrade(t) {
+        const profitClass = (t.expected_profit || 0) >= 0 ? 'profit-positive' : 'profit-negative';
+        // This strategy takes its profit as retained base asset, not IRT (see
+        // orderaudit.measure), so the outcome only makes sense as both axes
+        // added together - the IRT change alone reads as a large loss on a
+        // trade that made money. Both parts stay visible.
+        let realized = '<span class="audit-missing">not measurable</span>';
+        if (t.realized_net !== null && t.realized_net !== undefined) {
+            const cls = t.realized_net >= 0 ? 'profit-positive' : 'profit-negative';
+            const flowCls = t.quote_flow_net >= 0 ? 'profit-positive' : 'profit-negative';
+            const feeLabel = t.fees_measured ? 'fees' : 'fees (modeled)';
+            realized = `<span class="${cls}">${fmtVal(t.realized_net, 'IRT')}</span>
+                <span class="fee-text">= IRT <span class="${flowCls}">${fmtVal(t.quote_flow_net, 'IRT')}</span>
+                + ${fmtVal(t.retained_base, 'USDT')} USDT retained (${fmtVal(t.retained_base_value, 'IRT')})
+                &middot; ${fmtVal(t.modeled_fees, 'IRT')} ${feeLabel}</span>`;
+        }
+
+        return `
+            <div class="audit-trade ${t.mismatch_count > 0 ? 'has-mismatch' : ''}">
+                <div class="audit-trade-head">
+                    <span class="audit-time">${esc(dtFmt.format(new Date(t.created_at)))}</span>
+                    <span class="provider-tag">${esc(t.symbol)}</span>
+                    ${statusBadge(t.status || 'pending', t.status === 'completed' ? 'completed' : (t.status === 'failed' ? 'failed' : 'pending'))}
+                    ${t.simulated ? statusBadge('simulated', 'simulated') : ''}
+                    <span class="spacer"></span>
+                    <span class="fee-text">expected</span>
+                    <span class="${profitClass}">${fmtVal(t.expected_profit, 'IRT')}</span>
+                    <span class="fee-text">realized</span>
+                    ${realized}
+                    ${t.mismatch_count > 0 ? statusBadge(`${t.mismatch_count} mismatch${t.mismatch_count === 1 ? '' : 'es'}`, 'failed') : statusBadge('matches', 'ok')}
+                </div>
+                <div class="audit-legs">
+                    ${renderLeg(t.buy)}
+                    ${renderLeg(t.sell)}
+                </div>
+                <div class="audit-note">Execution ${esc(t.execution_id)}</div>
+            </div>
+        `;
+    }
+
+    function render(report) {
+        const trades = report.trades || [];
+        document.getElementById('statTrades').textContent = report.trades_audited || 0;
+        document.getElementById('statMismatchTrades').textContent = report.trades_with_mismatch || 0;
+        document.getElementById('statMismatchFields').textContent = report.total_mismatches || 0;
+        document.getElementById('statUnverified').textContent = report.legs_unverified || 0;
+
+        const measured = report.trades_measured || 0;
+        const realizedEl = document.getElementById('statRealized');
+        realizedEl.textContent = measured ? fmtVal(report.realized_net, 'IRT') : '—';
+        realizedEl.className = 'stat-value' + (measured ? ((report.realized_net >= 0) ? ' green' : ' red') : '');
+        document.getElementById('statExpected').textContent = measured
+            ? `expected ${fmtVal(report.expected_total, 'IRT')} · ${measured} of ${report.trades_audited} measurable`
+            : 'no trade had both legs filled';
+
+        // The drain signal: the model intends IRT to come out roughly flat.
+        const flowEl = document.getElementById('statQuoteFlow');
+        flowEl.textContent = measured ? fmtVal(report.net_quote_flow, 'IRT') : '—';
+        flowEl.className = 'stat-value' + (measured ? ((report.net_quote_flow >= 0) ? ' green' : ' red') : '');
+        document.getElementById('statRetained').textContent = measured
+            ? `${fmtVal(report.retained_base, 'USDT')} USDT retained · model intends IRT ≈ 0`
+            : '';
+        document.getElementById('tradeCount').textContent = trades.length;
+        document.getElementById('generatedAt').textContent =
+            `Run at ${dtFmt.format(new Date(report.generated_at))} · tolerance ${report.price_tolerance_pct}% price / ${report.qty_tolerance_pct}% amount`;
+
+        const mismatchStat = document.getElementById('statMismatchTrades');
+        mismatchStat.className = 'stat-value' + ((report.trades_with_mismatch || 0) > 0 ? ' red' : ' green');
+
+        const container = document.getElementById('auditContent');
+        if (trades.length === 0) {
+            container.innerHTML = `<div class="empty-state"><span class="big">&#129534;</span>No executions to audit yet</div>`;
+            return;
+        }
+        container.innerHTML = trades.map(renderTrade).join('');
+    }
+
+    async function runAudit() {
+        const btn = document.getElementById('runBtn');
+        btn.disabled = true;
+        btn.textContent = 'Auditing…';
+        UI.setStatus(true, 'Fetching orders from exchanges…');
+        document.getElementById('auditContent').innerHTML = '<div class="skeleton">Fetching each order from its exchange…</div>';
+
+        const params = new URLSearchParams({
+            limit: document.getElementById('limitInput').value || '25',
+            include_simulated: document.getElementById('simulatedSelect').value,
+            include_unplaced: document.getElementById('unplacedSelect').value,
+            price_tolerance_pct: document.getElementById('priceTolInput').value || '',
+            qty_tolerance_pct: document.getElementById('qtyTolInput').value || '',
+        });
+
+        try {
+            const { ok, data } = await UI.fetchJSON(`${API_BASE}/order-audit?${params}`);
+            if (!ok) throw new Error((data && data.error) || 'Request failed');
+            render(data);
+            UI.setStatus(true, `Audited ${new Date().toLocaleTimeString()}`);
+        } catch (error) {
+            console.error('Error running order audit:', error);
+            UI.setStatus(false, 'Audit failed');
+            UI.showError(error.message || ('Unable to reach the API at ' + API_BASE));
+            document.getElementById('auditContent').innerHTML =
+                `<div class="empty-state"><span class="big">&#9888;&#65039;</span>${esc(error.message || 'Audit failed')}</div>`;
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Run audit';
+        }
+    }
+
+    document.getElementById('runBtn').addEventListener('click', runAudit);
+</script>
+</body>
+</html>

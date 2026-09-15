@@ -1,0 +1,87 @@
+import Fastify, { LogController } from 'fastify';
+import cors from '@fastify/cors';
+
+import { BotClient } from './lib/bot.js';
+import { PriceReader } from './lib/prices.js';
+import botRoutes from './routes/bot.js';
+import marketRoutes from './routes/market.js';
+import opportunityRoutes from './routes/opportunities.js';
+import pageRoutes from './routes/pages.js';
+import profitRoutes from './routes/profit.js';
+import recordRoutes from './routes/records.js';
+import statisticsRoutes from './routes/statistics.js';
+
+/**
+ * Builds the dashboard server around already-connected clients, so tests can
+ * pass in fakes and the entrypoint owns connection lifecycles.
+ *
+ * @param {{ pg: import('pg').Pool, redis: import('ioredis').Redis, logger?: object|boolean }} deps
+ */
+export async function buildApp({ pg, redis, logger = true }) {
+  const app = Fastify({
+    logger,
+    // The pages poll every few seconds; one line per poll buries everything else.
+    logController: new LogController({ disableRequestLogging: true }),
+  });
+
+  const bot = new BotClient(redis);
+  app.decorate('pg', pg);
+  app.decorate('redis', redis);
+  app.decorate('bot', bot);
+  app.decorate('prices', new PriceReader(redis, () => bot.tradedSymbols()));
+
+  await app.register(cors, {
+    origin: '*',
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  });
+
+  // Every failure is {"error": "..."}, the shape the pages already read.
+  app.setErrorHandler((err, req, reply) => {
+    const status = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
+    if (status >= 500) req.log.error({ err, url: req.url }, 'request failed');
+    reply.code(status).send({ error: err.message });
+  });
+  app.setNotFoundHandler((req, reply) => reply.code(404).send({ error: `${req.method} ${req.url} not found` }));
+
+  app.get('/health', async () => ({ status: 'ok' }));
+
+  // Readiness, for an operator rather than an uptime probe: whether each
+  // dependency is reachable and whether the bot is publishing.
+  app.get('/health/ready', async (req, reply) => {
+    const checks = {};
+    try {
+      await pg.query('SELECT 1');
+      checks.postgres = 'ok';
+    } catch (err) {
+      checks.postgres = err.message;
+    }
+    try {
+      await redis.ping();
+      checks.redis = 'ok';
+    } catch (err) {
+      checks.redis = err.message;
+    }
+    const cfg = checks.redis === 'ok' ? await bot.config().catch(() => null) : null;
+    checks.bot = cfg ? `publishing (last ${cfg.published_at})` : 'not publishing';
+
+    const ready = checks.postgres === 'ok' && checks.redis === 'ok';
+    return reply.code(ready ? 200 : 503).send({ status: ready ? 'ok' : 'degraded', checks });
+  });
+
+  await app.register(
+    async (api) => {
+      await api.register(marketRoutes);
+      await api.register(recordRoutes);
+      await api.register(profitRoutes);
+      await api.register(opportunityRoutes);
+      await api.register(statisticsRoutes);
+      await api.register(botRoutes);
+    },
+    { prefix: '/api/v1' },
+  );
+
+  await app.register(pageRoutes);
+
+  return app;
+}
