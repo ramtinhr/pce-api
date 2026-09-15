@@ -42,9 +42,11 @@ jobs:
 
       - name: Validate compose files
         run: |
-          # Both read env_file: .env, which only exists on a real host.
+          # Both read env_file: .env, which only exists on a real host. The prod
+          # file refuses to interpolate without its required variables, so CI
+          # supplies placeholders - this checks the file's shape, not the values.
           touch .env
-          MARKETBOT_API_IMAGE=ci docker compose -f docker-compose.prod.yml config -q
+          MARKETBOT_API_IMAGE=ci REDIS_PASSWORD=ci docker compose -f docker-compose.prod.yml config -q
           docker compose -f docker-compose.yml config -q
 
   image:
