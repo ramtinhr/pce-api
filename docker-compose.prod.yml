@@ -21,6 +21,9 @@ services:
       # the internet, where it answers without nginx's basic auth. nginx
       # reaches it at 127.0.0.1 (deploy/nginx/start.sh).
       HOST: 127.0.0.1
+      # The bot's Redis requires a password; fail the deploy loudly rather
+      # than start an api that crash-loops on NOAUTH.
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env - same value as the bot's}
     network_mode: host
     restart: unless-stopped
     healthcheck:

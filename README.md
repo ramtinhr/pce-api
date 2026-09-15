@@ -2,7 +2,7 @@
 
 The JSON API and web dashboard for [MarketBot](../marketbot), the cross-exchange arbitrage bot. It used to live inside the bot as a Gin server; it is now a separate Fastify service so the bot process does nothing but trade.
 
-It has **no exchange credentials and places no orders**. Everything it serves comes from what the bot already writes:
+It has **no exchange credentials and never talks to an exchange**. The manual trade page asks the bot to place orders through the job queue; the bot routes, signs and books them. Everything else it serves comes from what the bot already writes:
 
 | Source | What it holds | Written by the bot's |
 |---|---|---|
@@ -10,7 +10,8 @@ It has **no exchange credentials and places no orders**. Everything it serves co
 | Redis `marketbot:prices:*` | current top of book per venue (30s TTL) | price updater |
 | Redis `marketbot:balances:*` | cached balances per venue | balance updater |
 | Redis `marketbot:bot:config` | fee table, trade-size constants, per-pair order limits, provider circuit states (60s TTL, refreshed every 15s) | `internal/botbridge` |
-| Redis `marketbot:rpc:*` | job queue for the three endpoints that need a live exchange call | `internal/botbridge` |
+| Redis `marketbot:rpc:*` | job queue for the endpoints that need a live exchange call | `internal/botbridge` |
+| Postgres `manual_orders`, `manual_order_legs` | operator orders and the per-venue legs placed for them | `arbitrage.ManualDesk` |
 
 ## Running
 
@@ -64,9 +65,11 @@ All under `/api/v1`, with the same paths, parameters and response shapes the Go 
 
 **Run inside the bot** (job queue): `GET /providers`, `/order-audit`, `/arbitrage-executions/trade-report`. These need a live exchange call signed with the bot's credentials, so the bot runs them and returns the result. Signing for five exchanges is code that must exist exactly once.
 
+**Manual trade** (`/manual-trade`): `GET /manual-orders/config`, `POST /manual-orders/quote`, `POST /manual-orders`, `POST /manual-orders/:id/cancel` (all run inside the bot), and `GET /manual-orders`, `/manual-orders/:id` (Postgres). Placing and cancelling require the header `x-marketbot-intent: manual-order` — a header another origin cannot send without a CORS preflight, which is what stops a cross-site form riding the browser's cached basic-auth credentials. Placing also needs `MANUAL_ORDERS_ENABLED=true` **on the bot**, and the preview's `expected_avg_price` / `expected_quantity`; the bot re-routes against live balances and answers 409 if the books moved past the tolerance.
+
 `POST /test-order` is kept for compatibility; like the Go original it only echoes the request.
 
-Pages: `/`, `/dashboard`, `/incidents`, `/balances`, `/reconciliation`, `/profit`, `/orders`, `/opportunities`, `/statistics`, `/order-audit`, `/request-logs`, plus `/static/*`.
+Pages: `/`, `/dashboard`, `/manual-trade`, `/incidents`, `/balances`, `/reconciliation`, `/profit`, `/orders`, `/opportunities`, `/statistics`, `/order-audit`, `/request-logs`, plus `/static/*`.
 
 ## Things that must stay in step with the bot
 

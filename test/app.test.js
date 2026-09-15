@@ -135,3 +135,107 @@ test('projection filters reject bad input before querying', async () => {
     assert.equal(res.statusCode, 400, q);
   }
 });
+
+const manualConfig = {
+  ...botConfig,
+  traded_symbols: ['USDT_IRT', 'BTC_IRT'],
+  providers: [{ code: 'wallex' }, { code: 'nobitex' }],
+  manual_orders: { available: true, enabled: true, max_notional_toman: 5000000 },
+};
+const INTENT = { 'x-marketbot-intent': 'manual-order' };
+const placeBody = {
+  symbol: 'usdt_irt',
+  side: 'BUY',
+  quantity: 2,
+  providers: ['Wallex'],
+  client_request_id: '0f6c2a8e-5d1b-4c1f-9a53-1f1e7c7d9a10',
+  expected_avg_price: 230000,
+  expected_quantity: 2,
+};
+
+test('manual quote validates before spending a job and forwards in bot field names', async () => {
+  const redis = fakeRedis({ config: manualConfig, answer: () => ({ ok: true, status: 200, data: { legs: [] } }) });
+  const app = await buildApp({ pg: fakePg, redis, logger: false });
+
+  for (const body of [{ symbol: 'USDT_IRT', side: 'buy' }, { symbol: 'FOO_IRT', side: 'buy', quantity: 1 }, { symbol: 'USDT_IRT', side: 'buy', price: -1 }, { symbol: 'USDT_IRT', side: 'buy', quantity: 1, providers: ['kraken'] }]) {
+    const res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders/quote', payload: body });
+    assert.equal(res.statusCode, 400, JSON.stringify(body));
+  }
+  assert.equal(redis.pushed.length, 0);
+
+  const res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders/quote', payload: { symbol: 'usdt_irt', side: 'sell', price: '231000', rest_remainder: true } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(redis.pushed[0].method, 'manual_order.quote');
+  assert.deepEqual(redis.pushed[0].params, {
+    symbol: 'USDT_IRT', side: 'sell', price: 231000, quantity: 0, providers: [], rest_remainder: false, cancel_after_seconds: 0,
+  });
+});
+
+test('placing a manual order needs the intent header, an enabled desk and a preview', async () => {
+  const redis = fakeRedis({ config: manualConfig, answer: () => ({ ok: true, status: 200, data: { order: {}, legs: [] } }) });
+  const app = await buildApp({ pg: fakePg, redis, logger: false });
+
+  let res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders', payload: placeBody });
+  assert.equal(res.statusCode, 403, 'no intent header');
+
+  res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders', headers: INTENT, payload: { ...placeBody, expected_avg_price: 0 } });
+  assert.equal(res.statusCode, 400, 'no preview figures');
+  assert.equal(redis.pushed.length, 0);
+
+  res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders', headers: INTENT, payload: placeBody });
+  assert.equal(res.statusCode, 201);
+  assert.equal(redis.pushed[0].method, 'manual_order.place');
+  assert.equal(redis.pushed[0].params.client_request_id, placeBody.client_request_id);
+  assert.deepEqual(redis.pushed[0].params.providers, ['wallex']);
+
+  const disabled = fakeRedis({ config: { ...manualConfig, manual_orders: { available: true, enabled: false } } });
+  const app2 = await buildApp({ pg: fakePg, redis: disabled, logger: false });
+  res = await app2.inject({ method: 'POST', url: '/api/v1/manual-orders', headers: INTENT, payload: placeBody });
+  assert.equal(res.statusCode, 403);
+  assert.equal(disabled.pushed.length, 0);
+});
+
+test('a bot without the manual desk is reported, not sent unknown jobs', async () => {
+  const redis = fakeRedis({ config: botConfig });
+  const app = await buildApp({ pg: fakePg, redis, logger: false });
+  const res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders/quote', payload: { symbol: 'USDT_IRT', side: 'buy', quantity: 1 } });
+  assert.equal(res.statusCode, 503);
+  assert.equal(redis.pushed.length, 0);
+});
+
+test('manual cancel checks ids and intent, and a refused placement keeps its status', async () => {
+  const redis = fakeRedis({ config: manualConfig, answer: (job) => job.method === 'manual_order.place'
+    ? { ok: false, status: 409, error: 'the books moved' }
+    : { ok: true, status: 200, data: { order: {}, legs: [] } } });
+  const app = await buildApp({ pg: fakePg, redis, logger: false });
+  const id = '3207138b-dc40-497d-b406-82714fd7ca49';
+
+  assert.equal((await app.inject({ method: 'POST', url: `/api/v1/manual-orders/${id}/cancel` })).statusCode, 403);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/v1/manual-orders/nope/cancel', headers: INTENT })).statusCode, 400);
+  const res = await app.inject({ method: 'POST', url: `/api/v1/manual-orders/${id}/cancel`, headers: INTENT, payload: {} });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(redis.pushed[0].params, { order_id: id, leg_id: '' });
+
+  const placed = await app.inject({ method: 'POST', url: '/api/v1/manual-orders', headers: INTENT, payload: placeBody });
+  assert.equal(placed.statusCode, 409);
+  assert.deepEqual(placed.json(), { error: 'the books moved' });
+});
+
+test('manual order list groups legs under their order and hides the stored plan', async () => {
+  const id = '3207138b-dc40-497d-b406-82714fd7ca49';
+  const pg = {
+    async query(sql) {
+      if (sql.includes('FROM manual_orders')) return { rows: [{ id, status: 'open', plan: '{"legs":[]}', error_message: '' }] };
+      if (sql.includes('FROM manual_order_legs')) return { rows: [{ id: 'l1', manual_order_id: id, provider: 'wallex' }] };
+      return { rows: [] };
+    },
+  };
+  const app = await buildApp({ pg, redis: fakeRedis(), logger: false });
+  const body = (await app.inject('/api/v1/manual-orders')).json();
+  assert.equal(body.count, 1);
+  assert.equal(body.orders[0].plan, undefined);
+  assert.equal(body.orders[0].error_message, undefined);
+  assert.equal(body.orders[0].legs[0].provider, 'wallex');
+  assert.equal((await app.inject('/api/v1/manual-orders?status=evil')).statusCode, 400);
+  assert.equal((await app.inject('/manual-trade')).statusCode, 200);
+});

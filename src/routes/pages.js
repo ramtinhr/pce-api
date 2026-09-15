@@ -21,6 +21,7 @@ export const PAGES = {
   '/statistics': 'statistics.html',
   '/order-audit': 'order-audit.html',
   '/request-logs': 'request-logs.html',
+  '/manual-trade': 'manual-trade.html',
 };
 
 /** @param {import('fastify').FastifyInstance} app */

@@ -4,6 +4,7 @@ import cors from '@fastify/cors';
 import { BotClient } from './lib/bot.js';
 import { PriceReader } from './lib/prices.js';
 import botRoutes from './routes/bot.js';
+import manualRoutes from './routes/manual.js';
 import marketRoutes from './routes/market.js';
 import opportunityRoutes from './routes/opportunities.js';
 import pageRoutes from './routes/pages.js';
@@ -77,6 +78,7 @@ export async function buildApp({ pg, redis, logger = true }) {
       await api.register(opportunityRoutes);
       await api.register(statisticsRoutes);
       await api.register(botRoutes);
+      await api.register(manualRoutes);
     },
     { prefix: '/api/v1' },
   );

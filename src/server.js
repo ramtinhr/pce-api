@@ -11,7 +11,9 @@ const app = await buildApp({ pg, redis, logger: { level: config.logLevel } });
 // A lost connection is logged, never fatal: the pages show the error from the
 // failing request, and both clients reconnect on their own.
 pg.on('error', (err) => app.log.error({ err }, 'postgres pool error'));
-redis.on('error', (err) => app.log.error({ err }, 'redis error'));
+// Message only for Redis: ioredis attaches the failed command to the error, and
+// for an auth failure that command's args are the password in plain text.
+redis.on('error', (err) => app.log.error({ err: { message: err.message, code: err.code } }, 'redis error'));
 
 let closing = false;
 async function shutdown(signal) {
