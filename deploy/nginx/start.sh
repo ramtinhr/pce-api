@@ -1,7 +1,7 @@
 #!/bin/sh
 # Entrypoint for the nginx service in docker-compose.prod.yml.
 #
-# Renders the site config for BOT_DOMAIN — the HTTPS proxy if a certificate
+# Renders the site config for API_DOMAIN — the HTTPS proxy if a certificate
 # exists, otherwise a port-80-only bootstrap that serves the ACME challenge —
 # then hands off to the stock nginx entrypoint. A background loop re-renders
 # every few minutes and reloads nginx when the config or certificate changed,
@@ -12,8 +12,8 @@
 # mode surviving the copy to the server.
 set -eu
 
-if [ -z "${BOT_DOMAIN:-}" ]; then
-    echo "start.sh: BOT_DOMAIN is not set in .env; refusing to start" >&2
+if [ -z "${API_DOMAIN:-}" ]; then
+    echo "start.sh: API_DOMAIN is not set in .env; refusing to start" >&2
     exit 1
 fi
 # Fail closed: without a login the dashboard and API would be public.
@@ -23,7 +23,7 @@ if [ -z "${BASIC_AUTH_USER:-}" ] || [ -z "${BASIC_AUTH_PASSWORD:-}" ]; then
 fi
 
 templates=/etc/marketbot-nginx/templates
-cert=/etc/letsencrypt/live/$BOT_DOMAIN/fullchain.pem
+cert=/etc/letsencrypt/live/$API_DOMAIN/fullchain.pem
 site=/etc/nginx/conf.d/marketbot.conf
 
 # nginx reads {PLAIN} passwords natively; this image has no openssl to hash
@@ -36,7 +36,7 @@ render() {
     if [ -f "$cert" ]; then template=https; else template=bootstrap; fi
     {
         printf 'upstream marketbot {\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n\n' "${APP_PORT:-8080}"
-        envsubst '${BOT_DOMAIN}' < "$templates/$template.conf.template"
+        envsubst '${API_DOMAIN}' < "$templates/$template.conf.template"
     } > "$site.tmp"
     mv "$site.tmp" "$site"
 }
@@ -49,7 +49,7 @@ fingerprint() {
 rm -f /etc/nginx/conf.d/default.conf
 render
 if [ -f "$cert" ]; then
-    echo "start.sh: serving https for $BOT_DOMAIN"
+    echo "start.sh: serving https for $API_DOMAIN"
 else
     echo "start.sh: no certificate at $cert yet; serving ACME challenge only" >&2
 fi

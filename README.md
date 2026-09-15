@@ -32,19 +32,21 @@ This repo builds and deploys itself; the bot repo no longer knows about it.
 
 - **CI** (`.github/workflows/ci.yml`): on push/PR to `main` — `npm ci`, parse check, tests, compose validation, then builds the image and pushes it to GHCR (`latest`, branch and sha tags) on `main`.
 - **Deploy** (`.github/workflows/deploy.yml`): manual. Pulls the image on the runner, ships it plus `docker-compose.prod.yml`, `deploy/nginx/` and `.env` to the server over SSH, runs `docker compose up -d`, and waits for `/health/ready`.
-- **Production stack** (`docker-compose.prod.yml`): `api`, `nginx` (TLS, basic auth, `BOT_DOMAIN`) and `certbot`. Postgres and Redis are **not** here: they are the bot's, deployed by the marketbot repo on the same host and reached on localhost. Deploy the bot first.
+- **Production stack** (`docker-compose.prod.yml`): `api`, `nginx` (TLS, basic auth, `API_DOMAIN`) and `certbot`. Postgres and Redis are **not** here: they are the bot's, deployed by the marketbot repo on the same host and reached on localhost. Deploy the bot first.
 
 Repository settings the deploy needs, in the `production` environment:
 
 | Kind | Name | Holds |
 |---|---|---|
-| secret | `API_ENV` | this service's `.env` — see `.env.example` (`PORT`, `DB_*`, `REDIS_*` matching the bot, `BOT_DOMAIN`, `BASIC_AUTH_*`) |
+| secret | `API_ENV` | this service's `.env` — see `.env.example` (`PORT`, `DB_*`, `REDIS_*` matching the bot, `API_DOMAIN`, `BASIC_AUTH_*`) |
 | secret | `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `SSH_HOST`, `SSH_USER` | same values as the bot repo |
 | variable | `API_DEPLOY_PATH` | a directory on the server, **different from the bot's `DEPLOY_PATH`** |
 | variable | `SSH_PORT` | optional, defaults to 22 |
 | secret | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID_CICD` | optional notifications |
 
-**Moving nginx off the bot's stack (one time).** nginx and certbot used to run in the bot's compose project. Deploy the bot first — its deploy runs `up --remove-orphans`, which stops the old nginx and frees ports 80/443 — then this project. To keep the certificates already issued, set `LETSENCRYPT_VOLUME` (and `CERTBOT_WWW_VOLUME`) in `API_ENV` to the old volume names; `docker volume ls` on the server shows them (typically `<bot deploy dir>_letsencrypt`). Without that, issue a new certificate once as described in `docker-compose.prod.yml`. The domain is unreachable between the two deploys.
+**Moving nginx off the bot's stack (one time).** nginx and certbot used to run in the bot's compose project. Deploy the bot first — its deploy runs `up --remove-orphans`, which stops the old nginx and frees ports 80/443 — then this project, then issue the certificate for `API_DOMAIN` once as described in `docker-compose.prod.yml`. The bot's old certificate volumes (for its former domain) are not reused and can be removed with `docker volume rm`.
+
+**Behind Cloudflare.** Issue the first certificate with the DNS record set to DNS only (grey cloud), then turn the proxy on with SSL/TLS mode **Full (strict)**. Renewals keep working with the proxy on, since the challenge path is served on 443 without basic auth.
 
 ## Endpoints
 

@@ -1,10 +1,10 @@
-# Rendered by start.sh while no certificate for ${BOT_DOMAIN} exists yet:
+# Rendered by start.sh while no certificate for ${API_DOMAIN} exists yet:
 # serves only the ACME challenge, so certbot can issue the first certificate
 # without nginx having to be stopped. Nothing is proxied over plain HTTP.
 
 server {
     listen 80;
-    server_name ${BOT_DOMAIN};
+    server_name ${API_DOMAIN};
 
     location /.well-known/acme-challenge/ {
         root /var/www/certbot;
@@ -12,6 +12,6 @@ server {
 
     location / {
         default_type text/plain;
-        return 503 "No TLS certificate issued for ${BOT_DOMAIN} yet.\n";
+        return 503 "No TLS certificate issued for ${API_DOMAIN} yet.\n";
     }
 }

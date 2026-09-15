@@ -62,8 +62,7 @@ jobs:
           CONF
 
       # API_ENV holds this service's .env: PORT, DB_* and REDIS_* matching the
-      # bot's, BOT_DOMAIN, BASIC_AUTH_USER/BASIC_AUTH_PASSWORD, and optionally
-      # LETSENCRYPT_VOLUME to reuse certificates issued under the bot project.
+      # bot's, API_DOMAIN (hostname only), and BASIC_AUTH_USER/BASIC_AUTH_PASSWORD.
       - name: Build .env for the server
         env:
           API_ENV: ${{ secrets.API_ENV }}
