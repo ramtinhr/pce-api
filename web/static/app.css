@@ -1200,3 +1200,55 @@ footer.page-footer {
     margin-bottom: 10px;
 }
 .mt-progress span { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width 0.3s ease; }
+
+/* ---------- Provider settings ---------- */
+
+/* .btn was written for <button>; the providers table uses it on the link to
+   each edit page, which without this is an underlined inline run of text. */
+a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+
+code {
+    font-family: var(--mono);
+    font-size: 0.92em;
+    background: var(--surface-2);
+    border: 1px solid var(--border-soft);
+    border-radius: 5px;
+    padding: 1px 5px;
+}
+
+/* One credential or host: a labelled field, its buttons, and the line saying
+   where the value is coming from. Ruled off from the next rather than boxed -
+   there are up to three in a panel and boxes would read as three panels. */
+.prov-field { padding: 14px 0; border-bottom: 1px solid var(--border-soft); }
+.prov-field:last-child { border-bottom: none; padding-bottom: 0; }
+.prov-field:first-child { padding-top: 0; }
+
+.prov-mono { font-family: var(--mono); }
+/* "the bot has not picked this up yet" and "nothing has this credential". */
+.prov-warn { color: var(--amber); }
+.prov-bad { color: var(--red); }
+
+.mt-notice.green {
+    background: var(--green-soft);
+    border-color: color-mix(in srgb, var(--green) 35%, transparent);
+    color: var(--green);
+}
+
+/* The hosts column of the providers table: one line per host, and Ramzinex
+   has two. */
+.prov-hosts { display: flex; flex-direction: column; gap: 3px; }
+.prov-reload { margin-top: 14px; }
+
+/* The providers table carries prose (a host, a credential's state) rather than
+   the figures the rest of the tables hold, so it wraps. Left nowrap, the hosts
+   column alone pushes the row's buttons off the side of a 1400px window. */
+.prov-table td { white-space: normal; vertical-align: top; }
+.prov-table .prov-hosts { font-size: 11.5px; word-break: break-all; }
+/* Buttons stay on one line whatever the row does. */
+.prov-table td.mt-actions { white-space: nowrap; }
+.prov-code {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-faint);
+    margin-top: 2px;
+}

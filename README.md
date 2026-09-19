@@ -12,6 +12,7 @@ It has **no exchange credentials and never talks to an exchange**. The manual tr
 | Redis `marketbot:bot:config` | fee table, trade-size constants, per-pair order limits, provider circuit states (60s TTL, refreshed every 15s) | `internal/botbridge` |
 | Redis `marketbot:rpc:*` | job queue for the endpoints that need a live exchange call | `internal/botbridge` |
 | Postgres `manual_orders`, `manual_order_legs` | operator orders and the per-venue legs placed for them | `arbitrage.ManualDesk` |
+| Postgres `providers` | which venues exist, which are active, and their credentials and hosts | `marketbot seed`, and this service's providers page |
 
 ## Running
 
@@ -39,7 +40,7 @@ Repository settings the deploy needs, in the `production` environment:
 
 | Kind | Name | Holds |
 |---|---|---|
-| secret | `API_ENV` | this service's `.env` — see `.env.example` (`PORT`, `DB_*`, `REDIS_*` matching the bot, `API_DOMAIN`, `BASIC_AUTH_*`) |
+| secret | `API_ENV` | this service's `.env` — see `.env.example` (`PORT`, `DB_*`, `REDIS_*` matching the bot, `API_DOMAIN`, `BASIC_AUTH_*`, and `CREDENTIALS_KEY` matching the bot's) |
 | secret | `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `SSH_HOST`, `SSH_USER` | same values as the bot repo |
 | variable | `API_DEPLOY_PATH` | a directory on the server, **different from the bot's `DEPLOY_PATH`** |
 | variable | `SSH_PORT` | optional, defaults to 22 |
@@ -65,15 +66,31 @@ All under `/api/v1`, with the same paths, parameters and response shapes the Go 
 
 **Run inside the bot** (job queue): `GET /providers`, `/order-audit`, `/arbitrage-executions/trade-report`. These need a live exchange call signed with the bot's credentials, so the bot runs them and returns the result. Signing for five exchanges is code that must exist exactly once.
 
+**Provider settings** (`/providers`, `/provider-edit`): `GET /providers/settings`, `GET /providers/settings/:code`, `POST /providers/settings`, `PATCH /providers/settings/:code`, `POST /providers/settings/:code/{activate,deactivate}`, `PUT /providers/settings/:code/credentials`, `DELETE /providers/settings/:code/credentials/:field`, `POST /providers/settings/reload`. Every mutation needs `x-marketbot-intent: provider-settings`, for the same reason the manual trade page does. See Provider settings below.
+
 **Manual trade** (`/manual-trade`): `GET /manual-orders/config`, `POST /manual-orders/quote`, `POST /manual-orders`, `POST /manual-orders/:id/cancel` (all run inside the bot), and `GET /manual-orders`, `/manual-orders/:id` (Postgres). Placing and cancelling require the header `x-marketbot-intent: manual-order` — a header another origin cannot send without a CORS preflight, which is what stops a cross-site form riding the browser's cached basic-auth credentials. Placing also needs `MANUAL_ORDERS_ENABLED=true` **on the bot**, and the preview's `expected_avg_price` / `expected_quantity`; the bot re-routes against live balances and answers 409 if the books moved past the tolerance.
 
 `POST /test-order` is kept for compatibility; like the Go original it only echoes the request.
 
-Pages: `/`, `/dashboard`, `/manual-trade`, `/incidents`, `/balances`, `/reconciliation`, `/profit`, `/orders`, `/opportunities`, `/statistics`, `/order-audit`, `/request-logs`, plus `/static/*`.
+Pages: `/`, `/dashboard`, `/providers`, `/provider-edit`, `/manual-trade`, `/incidents`, `/balances`, `/reconciliation`, `/profit`, `/orders`, `/opportunities`, `/statistics`, `/order-audit`, `/request-logs`, plus `/static/*`.
+
+## Provider settings
+
+The `/providers` page is the one place in this dashboard that **writes** rather than reads. It edits the `providers` table the bot builds its registry from: which venues exist, which are active, and — this is the part that is new to this service — each venue's API key, secret and host.
+
+It still holds no exchange credentials in the sense that matters: it encrypts a key on the way in, serves only a mask (`••••••••abcd`) on the way out, and never calls an exchange. The bot is the only process that decrypts one.
+
+- **Encryption.** AES-256-GCM under `CREDENTIALS_KEY`, stored in `providers.config` as `enc:v1:<base64(iv|tag|ciphertext)>`. **The bot needs the same key**, or it cannot read what this page writes. GCM rather than a plain cipher because the authentication tag is the point: a host or a key rewritten by someone with only database access would otherwise redirect signed orders, and instead fails to decrypt. Without `CREDENTIALS_KEY` the page still lists, adds and activates — only the credential form is disabled.
+- **Nothing takes effect until the bot reloads.** `RegisterAllFromDB` reads this table once, when the registry is built. Every mutation here therefore asks the bot to rebuild it over the job queue (`providers.reload`), and the page reports whether that landed — a change saved but not delivered is shown as such rather than as a success. The rebuild is staged and swapped only on success, so a failed reload leaves the bot on the set it already had. It also resets every circuit breaker and rate limiter, which is why it is operator-initiated and not on a timer.
+- **The bot falls back to its environment.** A venue with no key in the row still registers with `WALLEX_API_KEY` and friends, exactly as before this page existed. Nothing changes for a deployment that never opens it. The per-field "where is this coming from" the page shows is reported *by the bot*, because this service runs in a different container and cannot see that environment.
+- **Only known codes can be added.** The bot registers a fixed set (`nobitex`, `wallex`, `tabdeal`, `bitpin`, `ramzinex`, `abanprime`); any other code is logged as unknown and skipped. Adding a venue is a Go package in the bot first and a row second. The catalogue in `src/lib/providers.js` and the switch in `marketbot/internal/provider/registration` are one contract.
+- **Hosts are overrides, not the `base_url` column.** Each exchange package has its own host as a const; a value set here goes into `providers.config` and wins over it. The `providers.base_url` column is left alone and shown for reference only — three of the six values `marketbot seed` wrote named a host the bot has never called, so honouring it would have broken working venues. Aban Tether Prime is the exception: it publishes no fixed host, so it is required, and without one the bot skips the venue.
+- **Deactivate, never delete.** `providers.id` is a foreign key from `provider_symbol_map` and `hedge_orders`, so there is no delete: a venue is taken out of trading by deactivating it.
 
 ## Things that must stay in step with the bot
 
 - **Redis keys and the bot-config shape** are a contract with `marketbot/internal/botbridge`. Change both together.
+- **The credential envelope and the `providers.config` field names** are a contract with `marketbot/internal/provider/registration`. `src/lib/credentials.js` and that package's `credentials.go` must agree byte for byte — each pins a blob the other produced (`test/providers.test.js`, `credentials_test.go`) precisely so they cannot drift together. A change to either orphans every key already stored.
 - **Fees, trade sizes and order limits are never copied here.** They come from the bot's published config. A separate fee table once drifted and the dashboard advertised profit the executor would never trade.
 - **Ported calculations** — arbitrage scoring (`src/lib/arbitrage.js`), best-price projection (`src/lib/projection.js` and its SQL twin in `src/routes/opportunities.js`), verified profit (`src/lib/snapshots.js`), and the reconciliation threshold (`src/lib/reconciliation.js`) — mirror Go code in the bot. If the bot's model changes, these change with it.
 - **Money columns are `NUMERIC`**, which `pg` returns as strings. `src/lib/db.js` parses them to numbers once, because the pages do arithmetic on them.

@@ -9,6 +9,7 @@ import marketRoutes from './routes/market.js';
 import opportunityRoutes from './routes/opportunities.js';
 import pageRoutes from './routes/pages.js';
 import profitRoutes from './routes/profit.js';
+import providerSettingsRoutes from './routes/providers.js';
 import recordRoutes from './routes/records.js';
 import statisticsRoutes from './routes/statistics.js';
 
@@ -79,6 +80,7 @@ export async function buildApp({ pg, redis, logger = true }) {
       await api.register(statisticsRoutes);
       await api.register(botRoutes);
       await api.register(manualRoutes);
+      await api.register(providerSettingsRoutes);
     },
     { prefix: '/api/v1' },
   );
