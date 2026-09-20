@@ -1,162 +1,58 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" dir="ltr" data-theme="dark" data-i18n-doc-title="profit.docTitle">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MarketBot · Daily Profit</title>
     <link rel="stylesheet" href="/static/app.css">
+    <script src="/static/i18n.js"></script>
+    <script src="/static/locales/en.js"></script>
+    <script src="/static/locales/fa.js"></script>
 </head>
 <body>
 <div class="app-shell">
     <div class="sidebar-scrim" id="sidebarScrim"></div>
-
-    <aside class="sidebar">
-        <div class="sidebar-brand">
-            <div class="brand-mark">M</div>
-            <div>
-                <h1>MarketBot</h1>
-                <div class="sub">Arbitrage monitor</div>
-            </div>
-        </div>
-
-        <nav class="nav">
-            <div class="nav-group">
-                <div class="nav-label">Monitor</div>
-                <a class="nav-link" href="/dashboard">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
-                    Overview
-                </a>
-                <a class="nav-link" href="/statistics">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 15l3.5-4.5 3 2.5L18 7"/></svg>
-                    Statistics
-                </a>
-            </div>
-            <div class="nav-group">
-                <div class="nav-label">Trading</div>
-                <a class="nav-link" href="/manual-trade">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4"/><path d="M17 20V4M13 8l4-4 4 4"/></svg>
-                    Manual Trade
-                </a>
-            </div>
-            <div class="nav-group">
-                <div class="nav-label">Reports</div>
-                <a class="nav-link" href="/incidents">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 1 21h22L12 2z"/><path d="M12 9v5"/><circle cx="12" cy="17.5" r="0.6" fill="currentColor" stroke="none"/></svg>
-                    Incidents
-                </a>
-                <a class="nav-link" href="/balances">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M2.5 10h19"/><circle cx="17" cy="14.5" r="1" fill="currentColor" stroke="none"/></svg>
-                    Balances
-                </a>
-                <a class="nav-link" href="/reconciliation">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v14M4 6l3-3 3 3"/><path d="M17 21V7M14 18l3 3 3-3"/></svg>
-                    Reconciliation
-                </a>
-                <a class="nav-link active" href="/profit">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
-                    Daily Profit
-                </a>
-
-                <a class="nav-link" href="/orders">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l3 3v15H6z"/><path d="M9 11h6M9 15h6M9 7h3"/></svg>
-                    Recent Orders
-                </a>
-                <a class="nav-link" href="/opportunities">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><rect x="5" y="12" width="3.5" height="6" rx="1"/><rect x="10.25" y="8" width="3.5" height="10" rx="1"/><rect x="15.5" y="4" width="3.5" height="14" rx="1"/></svg>
-                    Profit Projections
-                </a>
-            </div>
-            <div class="nav-group">
-                <div class="nav-label">Diagnostics</div>
-                <a class="nav-link" href="/order-audit">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h7M4 12h7M4 18h7"/><path d="M15 8l2.5 2.5L22 6"/><path d="M15 18l2.5 2.5L22 16"/></svg>
-                    Order Audit
-                </a>
-                <a class="nav-link" href="/request-logs">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>
-                    Request Logs
-                </a>
-            </div>
-            <div class="nav-group">
-                <div class="nav-label">Configuration</div>
-                <a class="nav-link" href="/providers">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="7.5" cy="16.5" r="1" fill="currentColor" stroke="none"/></svg>
-                    Providers
-                </a>
-            </div>
-        </nav>
-
-        <div class="sidebar-footer">
-            <div class="theme-toggle">
-                <button data-theme="dark">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                    Dark
-                </button>
-                <button data-theme="light">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-                    Light
-                </button>
-            </div>
-            <div class="sidebar-meta">Cross-exchange arbitrage bot</div>
-        </div>
-    </aside>
+    <aside class="sidebar"></aside>
 
     <div class="main">
-        <div class="topbar">
-            <div class="topbar-title">
-                <button class="menu-btn" id="menuBtn" aria-label="Toggle menu">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
-                </button>
-                <div>
-                    <h1>Daily Profit</h1>
-                    <div class="sub">Real vs. simulated arbitrage profit, last 30 days</div>
-                </div>
-            </div>
-            <div class="topbar-right">
-                <a href="/dashboard" class="nav-pill-link">← Overview</a>
-                <div class="live-pill">
-                    <span class="status-dot" id="statusDot"></span>
-                    <span id="lastUpdated">Connecting…</span>
-                </div>
-            </div>
-        </div>
+        <div class="topbar"></div>
 
         <div class="container">
             <div class="content-body">
 
                 <div class="error-banner" id="errorBanner">
                     <span>⚠️</span>
-                    <span id="errorText">Unable to reach the API.</span>
+                    <span id="errorText" data-i18n="error.banner"></span>
                 </div>
 
                 <div class="stats">
                     <div class="stat">
-                        <div class="stat-label">Round-trip profit</div>
+                        <div class="stat-label" data-i18n="profit.stat.roundTrip"></div>
                         <div class="stat-value" id="statRoundTrip">&mdash;</div>
                         <div class="stat-sub" id="statRoundTripSub"></div>
                     </div>
                     <div class="stat">
-                        <div class="stat-label">Unmatched legs (not profit)</div>
+                        <div class="stat-label" data-i18n="profit.stat.unmatched"></div>
                         <div class="stat-value" id="statUnmatched">&mdash;</div>
                         <div class="stat-sub" id="statUnmatchedSub"></div>
                     </div>
                     <div class="stat">
-                        <div class="stat-label">Verified net (both axes)</div>
+                        <div class="stat-label" data-i18n="profit.stat.net"></div>
                         <div class="stat-value" id="statNet">&mdash;</div>
                         <div class="stat-sub" id="statNetSub"></div>
                     </div>
                     <div class="stat">
-                        <div class="stat-label">USDT change</div>
+                        <div class="stat-label" data-i18n="profit.stat.usdt"></div>
                         <div class="stat-value" id="statUSDT">&mdash;</div>
-                        <div class="stat-sub">base asset actually gained or lost</div>
+                        <div class="stat-sub" data-i18n="profit.stat.usdtSub"></div>
                     </div>
                     <div class="stat">
-                        <div class="stat-label">IRT change</div>
+                        <div class="stat-label" data-i18n="profit.stat.irt"></div>
                         <div class="stat-value" id="statIRT">&mdash;</div>
-                        <div class="stat-sub">model intends this near 0</div>
+                        <div class="stat-sub" data-i18n="profit.stat.irtSub"></div>
                     </div>
                     <div class="stat">
-                        <div class="stat-label">Trades measured</div>
+                        <div class="stat-label" data-i18n="profit.stat.trades"></div>
                         <div class="stat-value" id="statTrades">&mdash;</div>
                         <div class="stat-sub" id="statExcluded"></div>
                     </div>
@@ -164,64 +60,71 @@
 
                 <section class="panel">
                     <div class="panel-header">
-                        <h2>Verified Daily Profit</h2>
-                        <span class="panel-hint">Balances read back from the exchanges before and after each trade &mdash; the only figure here that measures rather than predicts</span>
+                        <h2 data-i18n="profit.verified.title"></h2>
+                        <span class="panel-hint" data-i18n="profit.verified.hint"></span>
                     </div>
                     <div id="verifiedContent">
-                        <div class="skeleton">Loading measured balance movements…</div>
+                        <div class="skeleton" data-i18n="profit.verified.loading"></div>
                     </div>
                 </section>
 
                 <section class="panel">
                     <div class="panel-header">
-                        <h2>Every measured trade</h2>
-                        <span class="panel-hint">One row per trade &mdash; a single unmatched leg can outweigh every round trip, and a daily total hides it</span>
+                        <h2 data-i18n="profit.trades.title"></h2>
+                        <span class="panel-hint" data-i18n="profit.trades.hint"></span>
                     </div>
                     <div id="tradesContent">
-                        <div class="skeleton">Loading per-trade movements…</div>
+                        <div class="skeleton" data-i18n="profit.trades.loading"></div>
                     </div>
                 </section>
 
                 <section class="panel">
                     <div class="panel-header">
-                        <h2>How this is calculated</h2>
-                        <span class="panel-hint">Which number answers &ldquo;am I in profit&rdquo;, and what each one cannot tell you</span>
+                        <h2 data-i18n="profit.method.title"></h2>
+                        <span class="panel-hint" data-i18n="profit.method.hint"></span>
                     </div>
                     <div class="table-scroll">
                         <table class="data-table">
                             <thead>
-                                <tr><th>Figure</th><th>Where it comes from</th><th>Trust it for</th></tr>
+                                <tr>
+                                    <th data-i18n="profit.method.col.figure"></th>
+                                    <th data-i18n="profit.method.col.source"></th>
+                                    <th data-i18n="profit.method.col.trust"></th>
+                                </tr>
                             </thead>
+                            <!-- The source and trust cells carry <em>/<code>
+                                 emphasis that is part of the sentence, so they
+                                 are translated as markup rather than text. -->
                             <tbody>
                                 <tr>
-                                    <td><strong>Round-trip profit</strong></td>
-                                    <td>Only trades that bought <em>and</em> sold inside their own before/after window, so the balance moved by the trade&rsquo;s margin rather than by a whole position.</td>
-                                    <td class="profit-positive">This is your profit. It is the number to answer &ldquo;how much did we make&rdquo;.</td>
+                                    <td><strong data-i18n="profit.method.roundTrip.name"></strong></td>
+                                    <td data-i18n-html="profit.method.roundTrip.source"></td>
+                                    <td class="profit-positive" data-i18n-html="profit.method.roundTrip.trust"></td>
                                 </tr>
                                 <tr>
-                                    <td><strong>Unmatched legs</strong></td>
-                                    <td>Trades where the window captured one leg only &mdash; typically a sell that went through after its buy failed. The base asset moves by the full traded size instead of a sliver.</td>
-                                    <td>Seeing inventory you converted rather than earned. Valuing a naked sell at the market price makes turning USDT into Toman look like income; it is a position change, so it is kept out of profit.</td>
+                                    <td><strong data-i18n="profit.method.unmatched.name"></strong></td>
+                                    <td data-i18n-html="profit.method.unmatched.source"></td>
+                                    <td data-i18n-html="profit.method.unmatched.trust"></td>
                                 </tr>
                                 <tr>
-                                    <td><strong>Verified net</strong></td>
-                                    <td>Exchange balances read before and after every trade, summed per day, then the two assets combined at that day&rsquo;s own average executed sell price.</td>
-                                    <td class="profit-positive">Whether you actually made money. It measures holdings, so no fee estimate or price model can bias it.</td>
+                                    <td><strong data-i18n="profit.method.net.name"></strong></td>
+                                    <td data-i18n-html="profit.method.net.source"></td>
+                                    <td class="profit-positive" data-i18n-html="profit.method.net.trust"></td>
                                 </tr>
                                 <tr>
-                                    <td><strong>USDT / IRT change</strong></td>
-                                    <td>The same balance readings, kept on separate axes.</td>
-                                    <td>Seeing <em>where</em> the result landed. The sell leg is sized so IRT nets near zero and the profit stays in unsold USDT &mdash; a large negative IRT column means Toman is draining even if the net is positive, and the bot eventually runs out of what it buys with.</td>
+                                    <td><strong data-i18n="profit.method.axes.name"></strong></td>
+                                    <td data-i18n-html="profit.method.axes.source"></td>
+                                    <td data-i18n-html="profit.method.axes.trust"></td>
                                 </tr>
                                 <tr>
-                                    <td><strong>Predicted profit</strong></td>
-                                    <td><code>ExpectedProfit</code>, written before each trade from the order sizing and the quoted spread.</td>
-                                    <td>Comparing intent against outcome only. It is a prediction: it never sees a partial fill, a re-priced leg, or the real commission.</td>
+                                    <td><strong data-i18n="profit.method.predicted.name"></strong></td>
+                                    <td data-i18n-html="profit.method.predicted.source"></td>
+                                    <td data-i18n-html="profit.method.predicted.trust"></td>
                                 </tr>
                                 <tr>
-                                    <td><strong>Excluded trades</strong></td>
-                                    <td>Trades whose before/after readings covered a different set of providers, because one balance fetch failed. Shown alongside <strong>never measured</strong> &mdash; trades that placed orders but produced no usable snapshot pair at all.</td>
-                                    <td>Judging coverage. These are dropped, not summed &mdash; diffing a partial reading against a complete one invents a whole provider&rsquo;s balance as profit. If either count is a large share of trades placed, the verified net describes only part of your trading and is not yet an answer.</td>
+                                    <td><strong data-i18n="profit.method.excluded.name"></strong></td>
+                                    <td data-i18n-html="profit.method.excluded.source"></td>
+                                    <td data-i18n-html="profit.method.excluded.trust"></td>
                                 </tr>
                             </tbody>
                         </table>
@@ -230,26 +133,29 @@
 
                 <section class="panel">
                     <div class="panel-header">
-                        <h2>Predicted Daily Profit</h2>
-                        <span class="panel-hint">Last 30 days · real vs. simulated · order-sizing estimate made before each trade, in IRT-equivalent value (see computeSellAmount)</span>
+                        <h2 data-i18n="profit.predicted.title"></h2>
+                        <span class="panel-hint" data-i18n="profit.predicted.hint"></span>
                     </div>
                     <div id="profitContent">
-                        <div class="skeleton">Loading profit history…</div>
+                        <div class="skeleton" data-i18n="profit.predicted.loading"></div>
                     </div>
                 </section>
 
-                <footer class="page-footer">MarketBot · Daily Profit · polling /api/v1</footer>
+                <footer class="page-footer" data-i18n="profit.footer"></footer>
             </div>
         </div>
     </div>
 </div>
 
+<script src="/static/shell.js"></script>
 <script src="/static/app.js"></script>
 <script>
     const API_BASE = '/api/v1';
     const UI = window.MarketBotUI;
+    const I18N = window.MarketBotI18n;
     const fmtNum = (n) => UI.fmtNum(n);
     const esc = (s) => UI.escapeHtml(s);
+    const dec = (v, d) => I18N.format.decimal(v || 0, d);
 
     function diffClass(v) {
         if (v === null || v === undefined || isNaN(v)) return '';
@@ -262,17 +168,17 @@
                 UI.fetchJSON(`${API_BASE}/profit/daily?days=30`),
                 UI.fetchJSON(`${API_BASE}/profit/daily-verified?days=30`),
             ]);
-            if (!predictedRes.ok) throw new Error((predictedRes.data && predictedRes.data.error) || 'Request failed');
-            if (!verifiedRes.ok) throw new Error((verifiedRes.data && verifiedRes.data.error) || 'Request failed');
+            if (!predictedRes.ok) throw new Error((predictedRes.data && predictedRes.data.error) || t('error.requestFailed'));
+            if (!verifiedRes.ok) throw new Error((verifiedRes.data && verifiedRes.data.error) || t('error.requestFailed'));
 
             renderProfit(predictedRes.data);
             renderVerified(verifiedRes.data);
             renderTrades(verifiedRes.data);
-            UI.setStatus(true, `Updated ${new Date().toLocaleTimeString()}`);
+            UI.setStatus(true, t('status.updated', { time: I18N.format.time(new Date()) }));
         } catch (error) {
             console.error('Error fetching profit history:', error);
-            UI.setStatus(false, 'Connection lost');
-            UI.showError('Unable to reach the API at ' + API_BASE + '. Is the server running?');
+            UI.setStatus(false, t('status.connectionLost'));
+            UI.showError(t('error.unreachable', { base: API_BASE }));
         }
     }
 
@@ -282,7 +188,7 @@
         const sim = (data && data.simulated_daily) || [];
 
         if (real.length === 0 && sim.length === 0) {
-            container.innerHTML = `<div class="empty-state"><span class="big">📈</span>No completed executions yet to report profit on</div>`;
+            container.innerHTML = `<div class="empty-state"><span class="big">📈</span>${t('profit.predicted.empty')}</div>`;
             return;
         }
 
@@ -307,11 +213,11 @@
             const profitClass = realProfit >= 0 ? 'profit-positive' : 'profit-negative';
             return `
                 <tr>
-                    <td>${d}</td>
+                    <td>${I18N.format.date(d)}</td>
                     <td class="${profitClass}">${fmtNum(Math.round(realProfit))}</td>
-                    <td class="fee-text">${v.realTrades || 0}</td>
+                    <td class="fee-text">${fmtNum(v.realTrades || 0)}</td>
                     <td class="fee-text">${fmtNum(Math.round(v.simProfit || 0))}</td>
-                    <td class="fee-text">${v.simTrades || 0}</td>
+                    <td class="fee-text">${fmtNum(v.simTrades || 0)}</td>
                 </tr>
             `;
         }).join('');
@@ -321,11 +227,11 @@
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Date</th>
-                            <th>Real profit (IRT)</th>
-                            <th>Real trades</th>
-                            <th>Simulated profit (IRT)</th>
-                            <th>Simulated trades</th>
+                            <th>${t('common.date')}</th>
+                            <th>${t('profit.predicted.col.realProfit')}</th>
+                            <th>${t('profit.predicted.col.realTrades')}</th>
+                            <th>${t('profit.predicted.col.simProfit')}</th>
+                            <th>${t('profit.predicted.col.simTrades')}</th>
                         </tr>
                     </thead>
                     <tbody>${rows}</tbody>
@@ -340,7 +246,7 @@
     function renderVerified(data) {
         const container = document.getElementById('verifiedContent');
         const rows = (data && data.daily) || [];
-        const t = (data && data.totals) || {};
+        const totals = (data && data.totals) || {};
 
         const setStat = (id, text, cls) => {
             const el = document.getElementById(id);
@@ -354,64 +260,64 @@
             setStat('statNet', '—');
             setStat('statUSDT', '—');
             setStat('statIRT', '—');
-            setStat('statTrades', '0');
-            document.getElementById('statNetSub').textContent = 'no before/after balance pairs recorded yet';
+            setStat('statTrades', I18N.format.number(0));
+            document.getElementById('statNetSub').textContent = t('profit.verified.noPairs');
             document.getElementById('statExcluded').textContent = '';
-            container.innerHTML = `<div class="empty-state"><span class="big">⚖️</span>
-                No verified trades yet. Each real trade records a balance snapshot before and after itself;
-                until one completes there is nothing measured to report.</div>`;
+            container.innerHTML = `<div class="empty-state"><span class="big">⚖️</span>${t('profit.verified.empty')}</div>`;
             return;
         }
 
         // Profit first and on its own. The combined net is kept, demoted, and
         // labelled - it is the honest total of everything that moved, but it
         // answers "how did the balance change", not "did we earn".
-        setStat('statRoundTrip', fmtNum(Math.round(t.round_trip_net_irt || 0)) + ' IRT', diffClass(t.round_trip_net_irt));
+        setStat('statRoundTrip', fmtNum(Math.round(totals.round_trip_net_irt || 0)) + ' IRT', diffClass(totals.round_trip_net_irt));
         document.getElementById('statRoundTripSub').textContent =
-            `${t.round_trip_trades || 0} completed round trip(s) — this is the profit figure`;
+            t('profit.verified.roundTripSub', { count: fmtNum(totals.round_trip_trades || 0) });
 
-        const unm = t.unmatched_trades || 0;
-        setStat('statUnmatched', unm ? fmtNum(Math.round(t.unmatched_net_irt || 0)) + ' IRT' : 'none',
-            unm ? diffClass(t.unmatched_net_irt) : '');
-        document.getElementById('statUnmatchedSub').textContent = unm
-            ? `${unm} trade(s) moved a whole position, not a margin`
-            : 'every trade round-tripped';
+        const unmatched = totals.unmatched_trades || 0;
+        setStat('statUnmatched',
+            unmatched ? fmtNum(Math.round(totals.unmatched_net_irt || 0)) + ' IRT' : t('common.none'),
+            unmatched ? diffClass(totals.unmatched_net_irt) : '');
+        document.getElementById('statUnmatchedSub').textContent = unmatched
+            ? t('profit.verified.unmatchedSub', { count: fmtNum(unmatched) })
+            : t('profit.verified.allRoundTripped');
 
-        setStat('statNet', fmtNum(Math.round(t.net_irt || 0)) + ' IRT', diffClass(t.net_irt));
-        setStat('statUSDT', (t.usdt || 0).toFixed(4), diffClass(t.usdt));
-        setStat('statIRT', fmtNum(Math.round(t.irt || 0)), diffClass(t.irt));
-        setStat('statTrades', String(t.trades || 0));
+        setStat('statNet', fmtNum(Math.round(totals.net_irt || 0)) + ' IRT', diffClass(totals.net_irt));
+        setStat('statUSDT', dec(totals.usdt, 4), diffClass(totals.usdt));
+        setStat('statIRT', fmtNum(Math.round(totals.irt || 0)), diffClass(totals.irt));
+        setStat('statTrades', fmtNum(totals.trades || 0));
 
-        const netUsdt = (t.net_usdt || 0).toFixed(4);
-        let netSub = `${netUsdt} USDT equiv · balance change, not earnings`;
-        if (t.days_unvalued) netSub += ` · ${t.days_unvalued} unvalued (no traded price)`;
+        let netSub = t('profit.verified.netSub', { usdt: dec(totals.net_usdt, 4) });
+        if (totals.days_unvalued) {
+            netSub += ' · ' + t('profit.verified.unvalued', { count: fmtNum(totals.days_unvalued) });
+        }
         document.getElementById('statNetSub').textContent = netSub;
 
         // Coverage before profit: a net computed over half the trades is not
         // an answer, so say plainly how much of the trading it covers.
-        const excluded = t.excluded_trades || 0;
-        const unmeasured = t.unmeasured_trades || 0;
-        const placed = t.placed_trades || 0;
+        const excluded = totals.excluded_trades || 0;
+        const unmeasured = totals.unmeasured_trades || 0;
+        const placed = totals.placed_trades || 0;
         const gaps = [];
-        if (excluded) gaps.push(`${excluded} excluded (incomplete reading)`);
-        if (unmeasured) gaps.push(`${unmeasured} never measured (no snapshot pair)`);
+        if (excluded) gaps.push(t('profit.verified.excluded', { count: fmtNum(excluded) }));
+        if (unmeasured) gaps.push(t('profit.verified.unmeasured', { count: fmtNum(unmeasured) }));
         document.getElementById('statExcluded').textContent = gaps.length
-            ? `⚠️ of ${placed} placed · ` + gaps.join(' · ')
-            : `all ${placed} placed trade(s) measured`;
+            ? t('profit.verified.gaps', { placed: fmtNum(placed), gaps: gaps.join(' · ') })
+            : t('profit.verified.allMeasured', { placed: fmtNum(placed) });
 
         const body = rows.map(r => {
             const net = r.valued
                 ? `<td class="${diffClass(r.net_irt)}">${fmtNum(Math.round(r.net_irt))}</td>
                    <td class="fee-text">${fmtNum(Math.round(r.valuation_price))}</td>`
-                : `<td class="fee-text">not valued</td><td class="fee-text">no traded price</td>`;
+                : `<td class="fee-text">${t('profit.verified.notValued')}</td><td class="fee-text">${t('profit.verified.noTradedPrice')}</td>`;
             return `
                 <tr>
-                    <td>${r.date}</td>
-                    <td class="${diffClass(r.usdt)}">${(r.usdt || 0).toFixed(4)}</td>
+                    <td>${I18N.format.date(r.date)}</td>
+                    <td class="${diffClass(r.usdt)}">${dec(r.usdt, 4)}</td>
                     <td class="${diffClass(r.irt)}">${fmtNum(Math.round(r.irt || 0))}</td>
                     ${net}
-                    <td class="fee-text">${r.trades || 0}</td>
-                    <td class="${r.excluded_trades ? 'profit-negative' : 'fee-text'}">${r.excluded_trades || 0}</td>
+                    <td class="fee-text">${fmtNum(r.trades || 0)}</td>
+                    <td class="${r.excluded_trades ? 'profit-negative' : 'fee-text'}">${fmtNum(r.excluded_trades || 0)}</td>
                 </tr>`;
         }).join('');
 
@@ -420,13 +326,13 @@
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>Date</th>
-                            <th>USDT change</th>
-                            <th>IRT change</th>
-                            <th>Net (IRT)</th>
-                            <th>Priced at</th>
-                            <th>Trades</th>
-                            <th>Excluded</th>
+                            <th>${t('common.date')}</th>
+                            <th>${t('profit.stat.usdt')}</th>
+                            <th>${t('profit.stat.irt')}</th>
+                            <th>${t('profit.col.net')}</th>
+                            <th>${t('profit.col.pricedAt')}</th>
+                            <th>${t('profit.col.trades')}</th>
+                            <th>${t('profit.col.excluded')}</th>
                         </tr>
                     </thead>
                     <tbody>${body}</tbody>
@@ -439,24 +345,24 @@
         const container = document.getElementById('tradesContent');
         const trades = (data && data.trades) || [];
         if (trades.length === 0) {
-            container.innerHTML = `<div class="empty-state"><span class="big">📋</span>No measured trades in this window</div>`;
+            container.innerHTML = `<div class="empty-state"><span class="big">📋</span>${t('profit.trades.empty')}</div>`;
             return;
         }
-        const body = trades.map(t => {
-            const shape = !t.reliable
-                ? `<span class="status-badge stale">unreliable reading</span>`
-                : (t.unmatched
-                    ? `<span class="status-badge failed">unmatched leg</span>`
-                    : `<span class="status-badge completed">round trip</span>`);
+        const body = trades.map(trade => {
+            const shape = !trade.reliable
+                ? `<span class="status-badge stale">${t('profit.trades.unreliable')}</span>`
+                : (trade.unmatched
+                    ? `<span class="status-badge failed">${t('profit.trades.unmatchedLeg')}</span>`
+                    : `<span class="status-badge completed">${t('profit.trades.roundTrip')}</span>`);
             return `
                 <tr>
-                    <td>${new Date(t.at).toLocaleString()}</td>
-                    <td class="fee-text">${esc(t.buy_provider)} &rarr; ${esc(t.sell_provider)}</td>
-                    <td class="${diffClass(t.usdt)}">${(t.usdt || 0).toFixed(4)}</td>
-                    <td class="${diffClass(t.irt)}">${fmtNum(Math.round(t.irt || 0))}</td>
-                    <td class="${t.unmatched ? 'fee-text' : diffClass(t.net_irt)}">${fmtNum(Math.round(t.net_irt || 0))}</td>
+                    <td>${I18N.format.dateTime(trade.at)}</td>
+                    <td class="fee-text">${esc(trade.buy_provider)} &rarr; ${esc(trade.sell_provider)}</td>
+                    <td class="${diffClass(trade.usdt)}">${dec(trade.usdt, 4)}</td>
+                    <td class="${diffClass(trade.irt)}">${fmtNum(Math.round(trade.irt || 0))}</td>
+                    <td class="${trade.unmatched ? 'fee-text' : diffClass(trade.net_irt)}">${fmtNum(Math.round(trade.net_irt || 0))}</td>
                     <td>${shape}</td>
-                    <td class="fee-text">${esc(t.status || '')}</td>
+                    <td class="fee-text">${esc(trade.status || '')}</td>
                 </tr>`;
         }).join('');
         container.innerHTML = `
@@ -464,14 +370,21 @@
                 <table class="data-table">
                     <thead>
                         <tr>
-                            <th>When</th><th>Route</th><th>USDT change</th><th>IRT change</th>
-                            <th>Net (IRT)</th><th>Shape</th><th>Recorded</th>
+                            <th>${t('profit.trades.col.when')}</th>
+                            <th>${t('common.route')}</th>
+                            <th>${t('profit.stat.usdt')}</th>
+                            <th>${t('profit.stat.irt')}</th>
+                            <th>${t('profit.col.net')}</th>
+                            <th>${t('profit.trades.col.shape')}</th>
+                            <th>${t('profit.trades.col.recorded')}</th>
                         </tr>
                     </thead>
                     <tbody>${body}</tbody>
                 </table>
             </div>`;
     }
+
+    document.addEventListener('marketbot:languagechange', fetchData);
 
     fetchData();
     setInterval(fetchData, 15000);

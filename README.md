@@ -87,6 +87,18 @@ It still holds no exchange credentials in the sense that matters: it encrypts a 
 - **Hosts are overrides, not the `base_url` column.** Each exchange package has its own host as a const; a value set here goes into `providers.config` and wins over it. The `providers.base_url` column is left alone and shown for reference only — three of the six values `marketbot seed` wrote named a host the bot has never called, so honouring it would have broken working venues. Aban Tether Prime is the exception: it publishes no fixed host, so it is required, and without one the bot skips the venue.
 - **Deactivate, never delete.** `providers.id` is a foreign key from `provider_symbol_map` and `hedge_orders`, so there is no delete: a venue is taken out of trading by deactivating it.
 
+## Languages
+
+The dashboard ships in English and Persian (فارسی) and switches without a reload, from the toggle in the sidebar footer. The choice is remembered per browser; `?lang=fa` forces one for a single visit, and a first-time visitor gets whatever their browser asks for.
+
+- **One catalogue per language**, `web/static/locales/<code>.js`, loaded synchronously in `<head>`. They register themselves, so a third language is that file plus a `<script>` tag on each page — the switcher lists whatever registered. English is the fallback: a key missing from a translation falls back to it rather than putting a raw key on screen.
+- **No page holds a user-visible string.** Static markup carries `data-i18n="key"` (or `data-i18n-html` for the few strings with an `<em>` in them, or `data-i18n-<attribute>` for a placeholder, title or aria-label); scripts call the global `t('key', { vars })`. `web/static/i18n.js` is the whole runtime.
+- **Numbers, dates and plurals are locale properties, not strings.** Persian keeps Latin digits and Western grouping, because that is how Iranian exchanges print prices — but takes the Jalali calendar for dates, via `Intl`. Both are one line in `locales/fa.js`. Plural forms come from `Intl.PluralRules`, so `MarketBotI18n.plural('audit.mismatches', n)` picks a language's own buckets rather than testing `n === 1`.
+- **RTL is layout, not a stylesheet swap.** `app.css` uses logical properties (`margin-inline-start`, `inset-inline-start`, `text-align: start`), so the shell mirrors from `<html dir>` alone. The handful of things that carry a direction of their own — a `buy → sell` route, an order id, the ECharts canvas — are pinned LTR in one `[dir="rtl"]` block at the foot of the file.
+- **The sidebar and topbar are rendered, not copied.** `web/static/shell.js` holds the nav table and the per-page title strip, keyed by URL path the same way `src/routes/pages.js` is. A new page needs a route there and an entry here; it no longer needs a hundred lines of nav pasted into it.
+- **Charts rebuild rather than get relabelled.** ECharts paints its axes and tooltips into a canvas, which a DOM sweep cannot reach, so `charts.js` rebuilds every mounted option on `marketbot:languagechange` exactly as it already did on a theme change.
+- **`npm test` is the guard.** `test/i18n.test.js` fails if a locale is missing a key the English catalogue has, if a translation drops a `{placeholder}`, if a page uses a key no catalogue defines, or if a page forgets to load the runtime.
+
 ## Things that must stay in step with the bot
 
 - **Redis keys and the bot-config shape** are a contract with `marketbot/internal/botbridge`. Change both together.

@@ -13,6 +13,7 @@
 // exists to prevent.
 (function () {
     const UI = window.MarketBotUI;
+    const I18N = window.MarketBotI18n;
 
     // ---- Theme tokens -------------------------------------------------------
     // Read from the stylesheet rather than restated, so the charts inherit the
@@ -40,40 +41,43 @@
     }
 
     // ---- Formatters ---------------------------------------------------------
-    const fmtInt = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
-    const fmt2 = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    // All of them go through the i18n runtime: a chart axis and the table
+    // beside it showing the same number two ways is the drift this file exists
+    // to prevent, and that now includes grouping, digits and the calendar.
+    //
+    // fmtInt keeps the `.format(n)` shape the call sites already use, so it
+    // reads as a formatter object rather than a function that looks different
+    // from the rest.
+    const fmtInt = { format: (n) => I18N.format.number(n, { maximumFractionDigits: 0 }) };
+    const fmt2 = { format: (n) => I18N.format.decimal(n, 2) };
 
     function fmtToman(n) {
-        if (n === null || n === undefined || !isFinite(n)) return 'N/A';
         // Toman has no sub-unit, so fractions of one are noise on a chart axis.
-        return fmtInt.format(n);
+        return I18N.format.number(n, { maximumFractionDigits: 0 });
     }
 
     function fmtPrice(n) {
-        if (n === null || n === undefined || !isFinite(n)) return 'N/A';
-        return fmtInt.format(n);
+        return I18N.format.number(n, { maximumFractionDigits: 0 });
     }
 
     function fmtPct(n, decimals = 3) {
-        if (n === null || n === undefined || !isFinite(n)) return 'N/A';
-        return n.toFixed(decimals) + '%';
+        return I18N.format.percent(n, decimals);
     }
 
+    // Trailing zeros are dropped so a column of quantities reads at a glance,
+    // which has to happen on the digits the locale actually produced.
     function fmtQty(n, decimals = 4) {
-        if (n === null || n === undefined || !isFinite(n)) return 'N/A';
-        return n.toFixed(decimals).replace(/\.?0+$/, '');
+        if (n === null || n === undefined || !isFinite(n)) return I18N.t('common.na');
+        return I18N.format.number(n, { minimumFractionDigits: decimals, maximumFractionDigits: decimals })
+            .replace(/[.,٫]?0+$/, '');
     }
 
     function fmtClock(ts) {
-        const d = ts instanceof Date ? ts : new Date(ts);
-        if (isNaN(d)) return '—';
-        return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        return I18N.format.time(ts, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     }
 
     function fmtDateTime(ts) {
-        const d = ts instanceof Date ? ts : new Date(ts);
-        if (isNaN(d)) return '—';
-        return d.toLocaleString('en-GB', {
+        return I18N.format.dateTime(ts, {
             day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit',
         });
     }
@@ -82,12 +86,12 @@
     // The chrome every chart shares: hairline solid axes and gridlines one shade
     // off the surface (never dashed - a dashed grid reads as a threshold), thin
     // marks, generous padding, and a legend that is always present.
-    function baseOption(t, opts = {}) {
+    function baseOption(tokens, opts = {}) {
         const o = Object.assign({ xType: 'time', legend: true, legendTop: 0 }, opts);
         return {
             animationDuration: 220,
             backgroundColor: 'transparent',
-            textStyle: { fontFamily: t.sans, fontSize: 11.5, color: t.textDim },
+            textStyle: { fontFamily: tokens.sans, fontSize: 11.5, color: tokens.textDim },
             grid: {
                 left: 8, right: 18,
                 top: o.legend ? 44 : 14,
@@ -107,11 +111,11 @@
                 // nothing and left the legend as bare text, which is exactly the
                 // colour-only identity a legend exists to prevent.
                 lineStyle: { width: 2 },
-                textStyle: { color: t.textDim, fontSize: 11.5 },
-                inactiveColor: t.textFaint,
-                pageIconColor: t.textDim,
-                pageIconInactiveColor: t.borderSoft,
-                pageTextStyle: { color: t.textFaint },
+                textStyle: { color: tokens.textDim, fontSize: 11.5 },
+                inactiveColor: tokens.textFaint,
+                pageIconColor: tokens.textDim,
+                pageIconInactiveColor: tokens.borderSoft,
+                pageTextStyle: { color: tokens.textFaint },
             } : { show: false },
             tooltip: {
                 trigger: 'axis',
@@ -119,22 +123,22 @@
                     type: 'line',
                     // The crosshair finds the X so the reader aims at a time,
                     // never at a 2px line.
-                    lineStyle: { color: t.textFaint, width: 1 },
+                    lineStyle: { color: tokens.textFaint, width: 1 },
                     snap: true,
                 },
-                backgroundColor: t.surface,
-                borderColor: t.border,
+                backgroundColor: tokens.surface,
+                borderColor: tokens.border,
                 borderWidth: 1,
                 padding: [9, 11],
                 extraCssText: 'border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,0.28);',
-                textStyle: { color: t.text, fontSize: 12 },
+                textStyle: { color: tokens.text, fontSize: 12 },
                 confine: true,
             },
             xAxis: {
                 type: o.xType,
-                axisLine: { lineStyle: { color: t.border, width: 1, type: 'solid' } },
+                axisLine: { lineStyle: { color: tokens.border, width: 1, type: 'solid' } },
                 axisTick: { show: false },
-                axisLabel: { color: t.textFaint, fontSize: 10.5, hideOverlap: true },
+                axisLabel: { color: tokens.textFaint, fontSize: 10.5, hideOverlap: true },
                 splitLine: { show: false },
             },
             yAxis: {
@@ -142,8 +146,8 @@
                 scale: true,
                 axisLine: { show: false },
                 axisTick: { show: false },
-                axisLabel: { color: t.textFaint, fontSize: 10.5, fontFamily: t.mono },
-                splitLine: { lineStyle: { color: t.borderSoft, width: 1, type: 'solid' } },
+                axisLabel: { color: tokens.textFaint, fontSize: 10.5, fontFamily: tokens.mono },
+                splitLine: { lineStyle: { color: tokens.borderSoft, width: 1, type: 'solid' } },
             },
             series: [],
         };
@@ -187,8 +191,8 @@
     const Y_TITLE_BAND = 24;
     const X_TITLE_BAND = 20;
 
-    function axisTitles(option, t, opts = {}) {
-        const style = { color: t.textDim, fontSize: 11, fontWeight: 600 };
+    function axisTitles(option, tokens, opts = {}) {
+        const style = { color: tokens.textDim, fontSize: 11, fontWeight: 600 };
 
         if (opts.y) {
             Object.assign(option.yAxis, {
@@ -216,17 +220,17 @@
     // ---- Tooltip rendering --------------------------------------------------
     // Series names come from the API - provider codes, route names - so every one
     // is escaped on the way into the tooltip's markup.
-    function tooltipShell(t, title, rows) {
-        const head = `<div style="color:${t.textDim};font-size:11px;margin-bottom:6px">${UI.escapeHtml(title)}</div>`;
+    function tooltipShell(tokens, title, rows) {
+        const head = `<div style="color:${tokens.textDim};font-size:11px;margin-bottom:6px">${UI.escapeHtml(title)}</div>`;
         const body = rows.map(r => {
             const key = r.color
                 ? `<span style="display:inline-block;width:14px;height:2px;background:${r.color};vertical-align:middle;margin-right:7px;border-radius:1px"></span>`
                 : '<span style="display:inline-block;width:14px;margin-right:7px"></span>';
-            const dim = r.muted ? t.textFaint : t.textDim;
+            const dim = r.muted ? tokens.textFaint : tokens.textDim;
             // Value leads: it is the high-contrast element, the name is secondary.
             return `<div style="display:flex;align-items:center;gap:10px;justify-content:space-between;line-height:1.75">`
                 + `<span style="color:${dim};font-size:11.5px;white-space:nowrap">${key}${UI.escapeHtml(r.label)}</span>`
-                + `<span style="color:${t.text};font-family:${t.mono};font-weight:600;white-space:nowrap">${UI.escapeHtml(r.value)}</span>`
+                + `<span style="color:${tokens.text};font-family:${tokens.mono};font-weight:600;white-space:nowrap">${UI.escapeHtml(r.value)}</span>`
                 + `</div>`;
         }).join('');
         return head + body;
@@ -256,8 +260,7 @@
             // theme change correct rather than approximately restyled: the whole
             // option is rebuilt against the new tokens.
             render() {
-                const t = tokens();
-                const option = build(t);
+                const option = build(tokens());
                 if (!option) { this.showEmpty(); return; }
                 host.hidden = false;
                 empty.hidden = true;
@@ -307,15 +310,16 @@
         return inst;
     }
 
-    document.addEventListener('marketbot:themechange', () => {
-        mounted.forEach(m => { if (!m.host.hidden) m.render(); });
-    });
+    const rerenderAll = () => mounted.forEach(m => { if (!m.host.hidden) m.render(); });
+    document.addEventListener('marketbot:themechange', rerenderAll);
+    // Axis titles, legends and tooltips are painted into the canvas, so a DOM
+    // translation sweep cannot reach them - the option has to be rebuilt.
+    document.addEventListener('marketbot:languagechange', rerenderAll);
     // The OS theme can change while the page is open, and "system" is the
     // default, so the same rebuild has to follow it.
     if (window.matchMedia) {
         const mq = window.matchMedia('(prefers-color-scheme: light)');
-        const onChange = () => mounted.forEach(m => { if (!m.host.hidden) m.render(); });
-        mq.addEventListener ? mq.addEventListener('change', onChange) : mq.addListener(onChange);
+        mq.addEventListener ? mq.addEventListener('change', rerenderAll) : mq.addListener(rerenderAll);
     }
 
     // ---- Series primitives --------------------------------------------------
@@ -323,12 +327,12 @@
     // hue per venue, the bid sharp and solid at full strength, the ask softer and
     // dashed. Colour carries the venue; weight and dash carry the side. Neither
     // is ever the only encoding - the legend names both halves.
-    function bidLine(code, data, t, opts = {}) {
+    function bidLine(code, data, tokens, opts = {}) {
         const color = UI.providerColor(code);
         // The side name is passed in rather than fixed: the same solid line means
         // "bid" on raw prices and "sell net" once fees are priced in, and a legend
         // that says the wrong one is worse than no legend.
-        const side = opts.side || 'bid';
+        const side = opts.side || I18N.t('stats.side.bid');
         return {
             id: `${code}:${side}`,
             name: `${UI.providerLabel(code)} · ${side}`,
@@ -341,7 +345,7 @@
             sampling: 'lttb',
             z: 3,
             lineStyle: { color, width: 2, type: 'solid', opacity: 1 },
-            itemStyle: { color, borderColor: t.surface, borderWidth: 2 },
+            itemStyle: { color, borderColor: tokens.surface, borderWidth: 2 },
             emphasis: { focus: 'series', lineStyle: { width: 2.6 } },
             // Venues quoting the same asset sit within a fraction of a percent of
             // each other, so the endpoint labels would land on one another. Shift
@@ -354,7 +358,7 @@
             endLabel: opts.endLabel ? {
                 show: true,
                 color,
-                fontFamily: t.mono,
+                fontFamily: tokens.mono,
                 fontSize: 10.5,
                 distance: 6,
                 formatter: () => UI.providerLabel(code),
@@ -362,10 +366,10 @@
         };
     }
 
-    function askLine(code, data, t, opts = {}) {
+    function askLine(code, data, tokens, opts = {}) {
         const color = UI.providerColor(code);
         const soft = UI.providerColorSoft(code, 0.6);
-        const side = opts.side || 'ask';
+        const side = opts.side || I18N.t('stats.side.ask');
         return {
             id: `${code}:${side}`,
             name: `${UI.providerLabel(code)} · ${side}`,
@@ -378,7 +382,7 @@
             sampling: 'lttb',
             z: 2,
             lineStyle: { color: soft, width: 1.5, type: [5, 4] },
-            itemStyle: { color: soft, borderColor: t.surface, borderWidth: 2 },
+            itemStyle: { color: soft, borderColor: tokens.surface, borderWidth: 2 },
             emphasis: { focus: 'series', lineStyle: { width: 2.2 } },
         };
     }
@@ -393,7 +397,7 @@
         if (!rows.length) {
             const p = document.createElement('div');
             p.className = 'empty-state';
-            p.textContent = opts.emptyText || 'No data in this range.';
+            p.textContent = opts.emptyText || I18N.t('charts.tableEmpty');
             container.appendChild(p);
             return;
         }
@@ -437,7 +441,10 @@
         if (rows.length > (opts.limit || 500)) {
             const note = document.createElement('div');
             note.className = 'summary-caption';
-            note.textContent = `Showing the first ${opts.limit || 500} of ${rows.length} rows.`;
+            note.textContent = I18N.t('charts.tableTruncated', {
+                limit: I18N.format.number(opts.limit || 500),
+                total: I18N.format.number(rows.length),
+            });
             container.appendChild(note);
         }
     }

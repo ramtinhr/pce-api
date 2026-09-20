@@ -1,5 +1,45 @@
 /* MarketBot shared UI shell — sidebar layout, dark/light themes (DeepSeek-inspired) */
 
+/* ---------- Persian typeface ----------
+   Vazirmatn, vendored rather than fetched from a font CDN for the same reason
+   ECharts is (see static/lib/README.md): this dashboard is served from a host
+   behind a proxy, and a page that only has readable Persian when the browser
+   can reach Google Fonts is unreadable exactly when someone is diagnosing
+   something.
+
+   Shipped because no machine reliably has a Persian UI face. The obvious
+   stack - Vazirmatn, IRANSans, Tahoma - is three names a stock Linux desktop
+   resolves to none of, and the browser then falls through to DejaVu Sans,
+   which has the glyphs but not the shaping: the text renders, joined wrongly,
+   and looks broken rather than missing.
+
+   The variable file out of the upstream distribution in static/fonts/. One
+   file covers the whole 100-900 axis, so the 400/600/650/700 this stylesheet
+   asks for cost one request between them - and 650 is drawn at 650 rather
+   than snapped to the nearest shipped weight. The static weights beside it in
+   webfonts/ are what a browser without variable-font support would need, and
+   nothing has needed that since 2018; ttf/ and variable/ are desktop install
+   formats. Nothing here references them.
+
+   The brackets in the filename are percent-encoded: they are legal in a URL
+   path and Fastify serves them either way, but written raw they are a
+   character class to anything that treats this as a pattern.
+
+   It is fetched only when something is actually painted in it, which means
+   never on an English page: --sans points here only while the Persian locale
+   is active (locales/fa.js). */
+@font-face {
+    font-family: 'Vazirmatn';
+    src: url('/static/fonts/webfonts/Vazirmatn%5Bwght%5D.woff2') format('woff2-variations'),
+         url('/static/fonts/webfonts/Vazirmatn%5Bwght%5D.woff2') format('woff2');
+    font-weight: 100 900;
+    font-style: normal;
+    /* Swap, not block: a dashboard that is being read for a number should show
+       it in the fallback face rather than show nothing for 100ms. */
+    font-display: swap;
+}
+
+
 :root {
     --radius: 14px;
     --radius-sm: 10px;
@@ -117,11 +157,12 @@ a { color: inherit; }
     width: var(--sidebar-w);
     flex: none;
     background: var(--sidebar-bg);
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
     display: flex;
     flex-direction: column;
     position: fixed;
-    top: 0; bottom: 0; left: 0;
+    inset-block: 0;
+    inset-inline-start: 0;
     z-index: 40;
     transition: transform 0.2s ease;
 }
@@ -196,7 +237,8 @@ a { color: inherit; }
     flex-direction: column;
     gap: 8px;
 }
-.theme-toggle {
+.theme-toggle,
+.lang-toggle {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -207,7 +249,8 @@ a { color: inherit; }
     font-size: 11.5px;
     color: var(--text-dim);
 }
-.theme-toggle button {
+.theme-toggle button,
+.lang-toggle button {
     flex: 1;
     display: flex;
     align-items: center;
@@ -222,7 +265,8 @@ a { color: inherit; }
     cursor: pointer;
     transition: background 0.12s ease, color 0.12s ease;
 }
-.theme-toggle button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
+.theme-toggle button.active,
+.lang-toggle button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
 .sidebar-meta {
     font-size: 10.5px;
     color: var(--text-faint);
@@ -254,7 +298,7 @@ a { color: inherit; }
 /* ---------- Main content ---------- */
 .main {
     flex: 1;
-    margin-left: var(--sidebar-w);
+    margin-inline-start: var(--sidebar-w);
     min-width: 0;
 }
 .container {
@@ -313,7 +357,8 @@ a { color: inherit; }
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 999px;
-    padding: 6px 14px 6px 10px;
+    padding-block: 6px;
+    padding-inline: 10px 14px;
     font-size: 12.5px;
     color: var(--text-dim);
 }
@@ -551,7 +596,7 @@ section.panel {
 .data-table thead th {
     position: sticky;
     top: 0;
-    text-align: left;
+    text-align: start;
     padding: 9px 12px;
     background: var(--surface-2);
     color: var(--text-faint);
@@ -762,24 +807,25 @@ footer.page-footer {
 .audit-time { font-family: var(--mono); font-size: 12.5px; color: var(--text-dim); }
 .audit-legs { display: grid; grid-template-columns: 1fr 1fr; }
 .audit-leg { padding: 14px 16px; }
-.audit-leg + .audit-leg { border-left: 1px solid var(--border-soft); }
+.audit-leg + .audit-leg { border-inline-start: 1px solid var(--border-soft); }
 @media (max-width: 900px) {
     .audit-legs { grid-template-columns: 1fr; }
-    .audit-leg + .audit-leg { border-left: none; border-top: 1px solid var(--border-soft); }
+    .audit-leg + .audit-leg { border-inline-start: none; border-top: 1px solid var(--border-soft); }
 }
 .audit-leg-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
 .audit-leg-order { font-family: var(--mono); font-size: 11.5px; color: var(--text-faint); }
 .audit-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .audit-table th {
-    text-align: right; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em;
+    text-align: end; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em;
     color: var(--text-faint); font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--border-soft);
 }
-.audit-table th:first-child { text-align: left; }
-.audit-table td { padding: 6px 8px; text-align: right; font-family: var(--mono); border-bottom: 1px solid var(--border-soft); }
-.audit-table td:first-child { text-align: left; font-family: var(--sans); color: var(--text-dim); }
+.audit-table th:first-child { text-align: start; }
+.audit-table td { padding: 6px 8px; text-align: end; font-family: var(--mono); border-bottom: 1px solid var(--border-soft); }
+.audit-table td:first-child { text-align: start; font-family: var(--sans); color: var(--text-dim); }
 .audit-table tr:last-child td { border-bottom: none; }
 .audit-table tr.mismatch td { background: var(--red-soft); }
 .audit-table tr.mismatch td:first-child { box-shadow: inset 2px 0 0 var(--red); color: var(--text); font-weight: 600; }
+[dir="rtl"] .audit-table tr.mismatch td:first-child { box-shadow: inset -2px 0 0 var(--red); }
 .audit-table .diff-pos { color: var(--green); }
 .audit-table .diff-neg { color: var(--red); }
 .audit-missing { color: var(--text-faint); }
@@ -798,9 +844,11 @@ footer.page-footer {
 /* ---------- Responsive ---------- */
 @media (max-width: 980px) {
     .sidebar { transform: translateX(-100%); box-shadow: var(--shadow); }
-    body.sidebar-open .sidebar { transform: translateX(0); }
+    [dir="rtl"] .sidebar { transform: translateX(100%); }
+    body.sidebar-open .sidebar,
+    [dir="rtl"] body.sidebar-open .sidebar { transform: translateX(0); }
     body.sidebar-open .sidebar-scrim { display: block; }
-    .main { margin-left: 0; }
+    .main { margin-inline-start: 0; }
     .menu-btn { display: flex; }
 }
 @media (max-width: 640px) {
@@ -812,11 +860,11 @@ footer.page-footer {
 /* ---------- Opportunity projection breakdown ---------- */
 .sortable { cursor: pointer; user-select: none; white-space: nowrap; }
 .sortable:hover { color: var(--accent-text); }
-.sort-caret { color: var(--accent); font-size: 10px; margin-left: 4px; }
+.sort-caret { color: var(--accent); font-size: 10px; margin-inline-start: 4px; }
 
 .breakdown { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 12px; }
 .breakdown td { padding: 5px 0; border-bottom: 1px solid var(--border-soft); color: var(--text-dim); }
-.breakdown td:last-child { text-align: right; color: var(--text); white-space: nowrap; }
+.breakdown td:last-child { text-align: end; color: var(--text); white-space: nowrap; }
 .breakdown tr:last-child td { border-bottom: none; }
 .breakdown tr.total td { font-weight: 700; color: var(--text); border-top: 1px solid var(--border); border-bottom: none; padding-top: 8px; }
 .breakdown td.pos { color: var(--green); }
@@ -826,7 +874,7 @@ footer.page-footer {
 .note-line { margin-top: 10px; font-size: 11.5px; color: var(--amber); line-height: 1.5; }
 .summary-caption { font-size: 11.5px; color: var(--text-faint); margin-top: 12px; line-height: 1.5; }
 .book-side { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; font-family: var(--mono); font-size: 11.5px; }
-.book-side div:nth-child(even) { text-align: right; color: var(--text-dim); }
+.book-side div:nth-child(even) { text-align: end; color: var(--text-dim); }
 
 /* ---------- Charts (statistics page) ---------- */
 /* Chart chrome lives here; colours come from MarketBotUI.providerColor so the
@@ -943,7 +991,8 @@ footer.page-footer {
     background: var(--surface-2);
     border: 1px solid var(--border);
     border-radius: 999px;
-    padding: 5px 12px 5px 9px;
+    padding-block: 5px;
+    padding-inline: 9px 12px;
     font-size: 12px;
     color: var(--text);
     cursor: pointer;
@@ -995,7 +1044,8 @@ footer.page-footer {
 .switch .track::after {
     content: '';
     position: absolute;
-    top: 2px; left: 2px;
+    top: 2px;
+    inset-inline-start: 2px;
     width: 12px; height: 12px;
     border-radius: 50%;
     background: var(--text-faint);
@@ -1006,6 +1056,7 @@ footer.page-footer {
     border-color: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 .switch input:checked + .track::after { transform: translateX(14px); background: var(--accent); }
+[dir="rtl"] .switch input:checked + .track::after { transform: translateX(-14px); }
 .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .switch:hover { color: var(--text); }
 
@@ -1252,3 +1303,44 @@ code {
     color: var(--text-faint);
     margin-top: 2px;
 }
+
+/* ---------- Right-to-left ---------- */
+/* Direction itself is handled by logical properties above; what is left here is
+   the handful of things that carry a direction of their own. The typeface is
+   not among them: each locale supplies its own --sans (see locales/*.js), so a
+   Persian page is not Latin metrics with Persian glyphs dropped into them. */
+
+/* A buy -> sell route is an ordered pair of Latin venue codes. Mirrored by the
+   RTL flow it would read as sell -> buy, so the pair keeps its own direction
+   and is aligned to the start of the row instead. */
+[dir="rtl"] .route-cell,
+[dir="rtl"] .audit-leg-order,
+[dir="rtl"] .prov-mono,
+[dir="rtl"] .prov-code,
+[dir="rtl"] .json-view,
+[dir="rtl"] code {
+    direction: ltr;
+    text-align: right;
+}
+
+/* Identifiers, hosts and timestamps are Latin runs whose punctuation the bidi
+   algorithm would otherwise reorder: an order id ending in "-a12" is a
+   different id once its trailing group moves. */
+[dir="rtl"] .audit-time,
+[dir="rtl"] .meta-chip,
+[dir="rtl"] .op-tag {
+    direction: ltr;
+    unicode-bidi: isolate;
+}
+
+/* Charts are drawn on a canvas by ECharts, which lays its own axes, legends and
+   tooltips out left to right. Flipping the box around them would move the
+   tooltip away from the point it belongs to. */
+[dir="rtl"] .chart-box,
+[dir="rtl"] .chart-canvas {
+    direction: ltr;
+}
+
+/* A disclosure triangle points at the content it opens. */
+[dir="rtl"] .expand-arrow { transform: scaleX(-1); }
+[dir="rtl"] .log-row.expanded .expand-arrow { transform: rotate(90deg); }

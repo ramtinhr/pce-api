@@ -33,6 +33,18 @@ export default async function pageRoutes(app) {
     prefix: '/static/',
     // Pages poll the API constantly; the assets themselves are the part worth caching briefly.
     maxAge: '5m',
+    // Except the vendored font: it is 110KB, its name carries no hash, and at
+    // five minutes a Persian reader re-downloads it all day. It only changes
+    // when someone replaces the file, which is a deploy.
+    //
+    // The first argument is the Fastify reply, not a raw ServerResponse - so
+    // `reply.header`, not `setHeader`. Covered by a test, because getting it
+    // wrong throws inside the send pipeline on every static asset.
+    setHeaders(reply, path) {
+      if (path.endsWith('.woff2')) {
+        reply.header('cache-control', 'public, max-age=31536000, immutable');
+      }
+    },
   });
 
   for (const [path, file] of Object.entries(PAGES)) {

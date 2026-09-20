@@ -4,50 +4,66 @@
 
     function applyTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
-        document.querySelectorAll('.theme-toggle button').forEach(btn => {
-            btn.classList.toggle('active', btn.dataset.theme === theme);
-        });
+        syncThemeButtons(theme);
         // Charts pick their colours from CSS custom properties and from the
         // theme-specific provider palette, neither of which a stylesheet swap
         // can update inside an already-rendered canvas. They listen for this.
         document.dispatchEvent(new CustomEvent('marketbot:themechange', { detail: { theme } }));
     }
 
-    function initTheme() {
-        let saved = null;
-        try { saved = localStorage.getItem(THEME_KEY); } catch (e) { /* ignore */ }
-        const theme = saved || 'dark';
-        applyTheme(theme);
+    function currentTheme() {
+        return document.documentElement.getAttribute('data-theme') || 'dark';
+    }
+
+    function syncThemeButtons(theme) {
         document.querySelectorAll('.theme-toggle button').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const t = btn.dataset.theme;
-                applyTheme(t);
-                try { localStorage.setItem(THEME_KEY, t); } catch (e) { /* ignore */ }
-            });
+            btn.classList.toggle('active', btn.dataset.theme === theme);
         });
     }
 
-    function initSidebar() {
-        const menuBtn = document.getElementById('menuBtn');
-        const scrim = document.getElementById('sidebarScrim');
-        const close = () => document.body.classList.remove('sidebar-open');
-        const open = () => document.body.classList.add('sidebar-open');
-        if (menuBtn) menuBtn.addEventListener('click', () => {
-            document.body.classList.contains('sidebar-open') ? close() : open();
-        });
-        if (scrim) scrim.addEventListener('click', close);
-        document.querySelectorAll('.nav-link').forEach(link => link.addEventListener('click', close));
+    function readTheme() {
+        try { return localStorage.getItem(THEME_KEY); } catch (e) { return null; }
     }
 
+    // The theme buttons, the menu button and the nav links all live in markup
+    // shell.js owns and re-renders whenever the language changes, so these are
+    // delegated from the document rather than bound to the elements. A listener
+    // attached to a button that is about to be replaced is a dead listener.
+    function initShellControls() {
+        document.addEventListener('click', (event) => {
+            const target = event.target.closest && event.target.closest(
+                '.theme-toggle button[data-theme], #menuBtn, .sidebar-scrim, .nav-link');
+            if (!target) return;
+
+            if (target.matches('.theme-toggle button[data-theme]')) {
+                applyTheme(target.dataset.theme);
+                try { localStorage.setItem(THEME_KEY, target.dataset.theme); } catch (e) { /* ignore */ }
+                return;
+            }
+            if (target.id === 'menuBtn') {
+                document.body.classList.toggle('sidebar-open');
+                return;
+            }
+            // A scrim tap or a followed link both close the mobile drawer.
+            document.body.classList.remove('sidebar-open');
+        });
+    }
+
+    applyTheme(readTheme() || 'dark');
     document.addEventListener('DOMContentLoaded', () => {
-        initTheme();
-        initSidebar();
-    });
+        initShellControls();
+        syncThemeButtons(currentTheme());
+    }, { once: true });
+    // A re-rendered shell brings fresh buttons that do not know the theme yet.
+    document.addEventListener('marketbot:languagechange', () => syncThemeButtons(currentTheme()));
+
+    const I18N = () => window.MarketBotI18n;
 
     window.MarketBotUI = {
-        numberFmt: new Intl.NumberFormat('en-US'),
+        // Grouping separators and digits are a locale's business, so this hands
+        // off to the i18n formatter rather than holding an en-US one of its own.
         fmtNum(n) {
-            return (n === null || n === undefined || isNaN(n)) ? 'N/A' : this.numberFmt.format(n);
+            return I18N().format.number(n);
         },
         escapeHtml(s) {
             return String(s).replace(/[&<>"']/g, c => ({
@@ -137,7 +153,7 @@
         // Venue codes are lowercase in the DB and title-case on screen.
         providerLabel(code) {
             const s = String(code || '').trim();
-            return s ? s.charAt(0).toUpperCase() + s.slice(1) : 'Unknown';
+            return s ? s.charAt(0).toUpperCase() + s.slice(1) : I18N().t('common.unknown');
         },
         async fetchJSON(url) {
             const res = await fetch(url);

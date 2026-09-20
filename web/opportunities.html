@@ -1,226 +1,116 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" dir="ltr" data-theme="dark" data-i18n-doc-title="opps.docTitle">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MarketBot · Provider Request Logs</title>
+    <title>MarketBot · Opportunity Projections</title>
     <link rel="stylesheet" href="/static/app.css">
+    <script src="/static/i18n.js"></script>
+    <script src="/static/locales/en.js"></script>
+    <script src="/static/locales/fa.js"></script>
 </head>
 <body>
 <div class="app-shell">
     <div class="sidebar-scrim" id="sidebarScrim"></div>
-
-    <aside class="sidebar">
-        <div class="sidebar-brand">
-            <div class="brand-mark">M</div>
-            <div>
-                <h1>MarketBot</h1>
-                <div class="sub">Arbitrage monitor</div>
-            </div>
-        </div>
-
-        <nav class="nav">
-            <div class="nav-group">
-                <div class="nav-label">Monitor</div>
-                <a class="nav-link" href="/dashboard">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
-                    Overview
-                </a>
-                <a class="nav-link" href="/statistics">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M7 15l3.5-4.5 3 2.5L18 7"/></svg>
-                    Statistics
-                </a>
-            </div>
-            <div class="nav-group">
-                <div class="nav-label">Trading</div>
-                <a class="nav-link" href="/manual-trade">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4"/><path d="M17 20V4M13 8l4-4 4 4"/></svg>
-                    Manual Trade
-                </a>
-            </div>
-            <div class="nav-group">
-                <div class="nav-label">Reports</div>
-                <a class="nav-link" href="/incidents">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 1 21h22L12 2z"/><path d="M12 9v5"/><circle cx="12" cy="17.5" r="0.6" fill="currentColor" stroke="none"/></svg>
-                    Incidents
-                </a>
-                <a class="nav-link" href="/balances">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M2.5 10h19"/><circle cx="17" cy="14.5" r="1" fill="currentColor" stroke="none"/></svg>
-                    Balances
-                </a>
-                <a class="nav-link" href="/reconciliation">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v14M4 6l3-3 3 3"/><path d="M17 21V7M14 18l3 3 3-3"/></svg>
-                    Reconciliation
-                </a>
-                <a class="nav-link" href="/profit">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>
-                    Daily Profit
-                </a>
-
-                <a class="nav-link" href="/orders">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l3 3v15H6z"/><path d="M9 11h6M9 15h6M9 7h3"/></svg>
-                    Recent Orders
-                </a>
-                <a class="nav-link active" href="/opportunities">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><rect x="5" y="12" width="3.5" height="6" rx="1"/><rect x="10.25" y="8" width="3.5" height="10" rx="1"/><rect x="15.5" y="4" width="3.5" height="14" rx="1"/></svg>
-                    Profit Projections
-                </a>
-            </div>
-            <div class="nav-group">
-                <div class="nav-label">Diagnostics</div>
-                <a class="nav-link" href="/order-audit">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h7M4 12h7M4 18h7"/><path d="M15 8l2.5 2.5L22 6"/><path d="M15 18l2.5 2.5L22 16"/></svg>
-                    Order Audit
-                </a>
-                <a class="nav-link" href="/request-logs">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 13h6M9 17h6"/></svg>
-                    Request Logs
-                </a>
-            </div>
-            <div class="nav-group">
-                <div class="nav-label">Configuration</div>
-                <a class="nav-link" href="/providers">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><circle cx="7.5" cy="7.5" r="1" fill="currentColor" stroke="none"/><circle cx="7.5" cy="16.5" r="1" fill="currentColor" stroke="none"/></svg>
-                    Providers
-                </a>
-            </div>
-        </nav>
-
-        <div class="sidebar-footer">
-            <div class="theme-toggle">
-                <button data-theme="dark">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                    Dark
-                </button>
-                <button data-theme="light">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
-                    Light
-                </button>
-            </div>
-            <div class="sidebar-meta">Cross-exchange arbitrage bot</div>
-        </div>
-    </aside>
+    <aside class="sidebar"></aside>
 
     <div class="main">
-        <div class="topbar">
-            <div class="topbar-title">
-                <button class="menu-btn" id="menuBtn" aria-label="Toggle menu">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
-                </button>
-                <div>
-                    <h1>Opportunity Projections</h1>
-                    <div class="sub">What each detected spread was worth at 70% of the size it could have absorbed</div>
-                </div>
-            </div>
-            <div class="topbar-right">
-                <a class="nav-pill-link" href="/dashboard">← Overview</a>
-                <div class="live-pill">
-                    <span class="status-dot" id="statusDot"></span>
-                    <span id="lastUpdated">Connecting…</span>
-                </div>
-            </div>
-        </div>
+        <div class="topbar"></div>
 
         <div class="container">
             <div class="content-body">
 
                 <div class="error-banner" id="errorBanner">
                     <span>⚠️</span>
-                    <span id="errorText">Unable to reach the API.</span>
+                    <span id="errorText" data-i18n="error.banner"></span>
                 </div>
 
                 <section class="panel">
                     <div class="panel-header">
-                        <h2>Summary</h2>
-                        <span class="panel-hint">Across everything matching the filters below, not just this page</span>
+                        <h2 data-i18n="opps.summary.title"></h2>
+                        <span class="panel-hint" data-i18n="opps.summary.hint"></span>
                     </div>
                     <div id="summaryStats">
-                        <div class="skeleton">Loading summary…</div>
+                        <div class="skeleton" data-i18n="opps.summary.loading"></div>
                     </div>
-                    <div class="summary-caption">
-                        Every figure here is <strong>potential</strong>, not realized. A spread standing across several ticks is
-                        recorded more than once (at most one row per route every 30s), and nothing here accounts for what
-                        actually placing an order that size would have done to the price. Read it as the size of the opportunity,
-                        never as a profit and loss. The best-price figures above are sized from the order book alone — they take
-                        no account of what either wallet held, so they are what the book offered, not what could have been funded.
-                    </div>
+                    <div class="summary-caption" data-i18n-html="opps.summary.caption"></div>
                 </section>
 
                 <section class="panel">
                     <div class="panel-header">
-                        <h2>Projections <span class="count" id="rowCount">0</span></h2>
-                        <span class="panel-hint">Click a row for the full calculation</span>
+                        <h2><span data-i18n="opps.panel.title"></span> <span class="count" id="rowCount">0</span></h2>
+                        <span class="panel-hint" data-i18n="opps.panel.hint"></span>
                     </div>
 
                     <div class="filters">
                         <div class="filter-field">
-                            <label for="fFrom">From</label>
+                            <label for="fFrom" data-i18n="opps.filter.from"></label>
                             <input type="date" id="fFrom">
                         </div>
                         <div class="filter-field">
-                            <label for="fTo">To</label>
+                            <label for="fTo" data-i18n="opps.filter.to"></label>
                             <input type="date" id="fTo">
                         </div>
                         <div class="filter-field">
-                            <label for="fBuy">Buy venue</label>
-                            <select id="fBuy"><option value="">All</option></select>
+                            <label for="fBuy" data-i18n="opps.filter.buyVenue"></label>
+                            <select id="fBuy"><option value="" data-i18n="common.all"></option></select>
                         </div>
                         <div class="filter-field">
-                            <label for="fSell">Sell venue</label>
-                            <select id="fSell"><option value="">All</option></select>
+                            <label for="fSell" data-i18n="opps.filter.sellVenue"></label>
+                            <select id="fSell"><option value="" data-i18n="common.all"></option></select>
                         </div>
                         <div class="filter-field">
-                            <label for="fOutcome">Outcome</label>
+                            <label for="fOutcome" data-i18n="opps.filter.outcome"></label>
                             <select id="fOutcome">
-                                <option value="">All</option>
-                                <option value="executed">Executed</option>
-                                <option value="skipped_below_min_trade">Skipped · below min trade</option>
-                                <option value="skipped_order_circuit">Skipped · order circuit</option>
-                                <option value="skipped_quantity_too_small">Skipped · quantity too small</option>
-                                <option value="refused_implausible">Refused · implausible data</option>
-                                <option value="skipped_not_best">Skipped · better route traded</option>
+                                <option value="" data-i18n="common.all"></option>
+                                <option value="executed" data-i18n="opps.outcome.executed"></option>
+                                <option value="skipped_below_min_trade" data-i18n="opps.outcome.belowMinTrade"></option>
+                                <option value="skipped_order_circuit" data-i18n="opps.outcome.orderCircuit"></option>
+                                <option value="skipped_quantity_too_small" data-i18n="opps.outcome.quantityTooSmall"></option>
+                                <option value="refused_implausible" data-i18n="opps.outcome.implausible"></option>
+                                <option value="skipped_not_best" data-i18n="opps.outcome.notBest"></option>
                             </select>
                         </div>
                         <div class="filter-field">
-                            <label for="fLimitedBy">Limited by</label>
+                            <label for="fLimitedBy" data-i18n="opps.filter.limitedBy"></label>
                             <select id="fLimitedBy">
-                                <option value="">All</option>
-                                <option value="depth">Book depth</option>
-                                <option value="buy_balance">Buy-venue balance</option>
-                                <option value="sell_balance">Sell-venue balance</option>
-                                <option value="config">Config (depth unknown)</option>
+                                <option value="" data-i18n="common.all"></option>
+                                <option value="depth" data-i18n="opps.limitOption.depth"></option>
+                                <option value="buy_balance" data-i18n="opps.limitOption.buyBalance"></option>
+                                <option value="sell_balance" data-i18n="opps.limitOption.sellBalance"></option>
+                                <option value="config" data-i18n="opps.limitOption.config"></option>
                             </select>
                         </div>
                         <div class="filter-field">
-                            <label for="fMinProfit">Min net profit (Toman)</label>
-                            <input type="number" id="fMinProfit" placeholder="e.g. 1000" step="any">
+                            <label for="fMinProfit" data-i18n="opps.filter.minProfit"></label>
+                            <input type="number" id="fMinProfit" data-i18n-placeholder="opps.filter.minProfitPlaceholder" step="any">
                         </div>
                         <div class="filter-field">
-                            <label for="fMaxProfit">Max net profit (Toman)</label>
-                            <input type="number" id="fMaxProfit" placeholder="no limit" step="any">
+                            <label for="fMaxProfit" data-i18n="opps.filter.maxProfit"></label>
+                            <input type="number" id="fMaxProfit" data-i18n-placeholder="opps.filter.maxProfitPlaceholder" step="any">
                         </div>
                         <div class="filter-field">
-                            <label for="fMinPct">Min net %</label>
-                            <input type="number" id="fMinPct" placeholder="e.g. 0.1" step="any">
+                            <label for="fMinPct" data-i18n="opps.filter.minPct"></label>
+                            <input type="number" id="fMinPct" data-i18n-placeholder="opps.filter.minPctPlaceholder" step="any">
                         </div>
                         <div class="filter-field">
-                            <label for="fPlaceable">Placeable</label>
+                            <label for="fPlaceable" data-i18n="opps.filter.placeable"></label>
                             <select id="fPlaceable">
-                                <option value="">All</option>
-                                <option value="true">Placeable only</option>
-                                <option value="false">Below venue minimum</option>
+                                <option value="" data-i18n="common.all"></option>
+                                <option value="true" data-i18n="opps.filter.placeableOnly"></option>
+                                <option value="false" data-i18n="opps.filter.belowMinimum"></option>
                             </select>
                         </div>
                         <div class="filter-field">
-                            <label for="fSimulated">Mode</label>
+                            <label for="fSimulated" data-i18n="opps.filter.mode"></label>
                             <select id="fSimulated">
-                                <option value="">All</option>
-                                <option value="false">Real trading</option>
-                                <option value="true">Simulation</option>
+                                <option value="" data-i18n="common.all"></option>
+                                <option value="false" data-i18n="opps.filter.realTrading"></option>
+                                <option value="true" data-i18n="opps.filter.simulation"></option>
                             </select>
                         </div>
                         <div class="filter-field">
-                            <label for="fPageSize">Page size</label>
+                            <label for="fPageSize" data-i18n="common.pageSize"></label>
                             <select id="fPageSize">
                                 <option value="10">10</option>
                                 <option value="25" selected>25</option>
@@ -228,14 +118,14 @@
                                 <option value="100">100</option>
                             </select>
                         </div>
-                        <button class="btn primary" id="applyFilters">Apply</button>
-                        <button class="btn" id="resetFilters">Reset</button>
-                        <button class="btn" id="refreshNow" title="Refresh now">⟳ Refresh</button>
-                        <button class="btn" id="exportCsv" title="Download the filtered set as CSV (opens in Excel)">⤓ Export CSV</button>
+                        <button class="btn primary" id="applyFilters" data-i18n="common.apply"></button>
+                        <button class="btn" id="resetFilters" data-i18n="common.reset"></button>
+                        <button class="btn" id="refreshNow" data-i18n="common.refresh" data-i18n-title="common.refreshNow"></button>
+                        <button class="btn" id="exportCsv" data-i18n="opps.export" data-i18n-title="opps.exportHint"></button>
                     </div>
 
                     <div id="rowsContent">
-                        <div class="skeleton">Loading projections…</div>
+                        <div class="skeleton" data-i18n="opps.loading"></div>
                     </div>
 
                     <div class="pagination" id="paginationRow" style="display:none;">
@@ -244,32 +134,34 @@
                     </div>
                 </section>
 
-                <footer class="page-footer">MarketBot · Opportunity Projections · polling /api/v1</footer>
+                <footer class="page-footer" data-i18n="opps.footer"></footer>
             </div>
         </div>
     </div>
 </div>
 
+<script src="/static/shell.js"></script>
 <script src="/static/app.js"></script>
 <script>
     const API = '/api/v1/opportunity-projections';
     const UI = window.MarketBotUI;
+    const I18N = window.MarketBotI18n;
     const esc = (s) => UI.escapeHtml(s === null || s === undefined ? '' : s);
 
     // Toman figures run to millions, quantities to eight decimals - one
     // formatter for both would make every column unreadable at one end or the
     // other.
     const toman = (n) => (n === null || n === undefined || isNaN(n))
-        ? '—' : new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(n);
+        ? '—' : I18N.format.number(n, { maximumFractionDigits: 0 });
     const qty = (n, d = 4) => (n === null || n === undefined || isNaN(n))
-        ? '—' : new Intl.NumberFormat('en-US', { maximumFractionDigits: d }).format(n);
+        ? '—' : I18N.format.number(n, { maximumFractionDigits: d });
     const pct = (n, d = 4) => (n === null || n === undefined || isNaN(n))
-        ? '—' : (n >= 0 ? '+' : '') + n.toFixed(d) + '%';
+        ? '—' : (n >= 0 ? '+' : '') + I18N.format.percent(n, d);
     const signClass = (n) => (n || 0) >= 0 ? 'profit-positive' : 'profit-negative';
 
     // A cap of -1 is "not known" and must never render as a venue holding
     // nothing - see OpportunityProjection.BuyBalanceMaxAmount.
-    const cap = (n) => n === -1 ? 'not known' : qty(n, 4) + ' USDT';
+    const cap = (n) => n === -1 ? t('opps.notKnown') : qty(n, 4) + ' USDT';
 
     // Every best-price figure is computed server-side (models.bestPrice) and
     // arrives on the row, so the table, the detail panel, the CSV and the
@@ -280,41 +172,48 @@
     // Three-valued on purpose: the minimums are not on the row, so "unknown"
     // is a real answer and must not be dressed up as a yes.
     const PLACEABILITY = {
-        yes: ['✓ placeable', 'completed', 'at least as large as a projected order the venues accepted'],
-        no: ['✗ below minimum', 'failed', 'no larger than a projected order the venues refused - this size could not be placed'],
-        unknown: ['? unverified', 'pending', 'the venue minimums cannot be inferred for this size from what the row records'],
+        yes: ['opps.placeable.yes', 'completed', 'opps.placeable.yesHint'],
+        no: ['opps.placeable.no', 'failed', 'opps.placeable.noHint'],
+        unknown: ['opps.placeable.unknown', 'pending', 'opps.placeable.unknownHint'],
+    };
+    const placeabilityOf = (state) => {
+        const [label, badge, hint] = PLACEABILITY[state] || PLACEABILITY.unknown;
+        return { label: t(label), badge, hint: t(hint) };
     };
 
+    // The outcome codes are the bot's own enum; each maps to a short badge for
+    // the table and a full sentence for the detail view, where there is room
+    // for one and the abbreviation would be guesswork.
     const OUTCOMES = {
-        executed: ['Executed', 'completed'],
-        skipped_below_min_trade: ['Below min', 'pending'],
-        skipped_order_circuit: ['Circuit open', 'failed'],
-        skipped_quantity_too_small: ['Too small', 'pending'],
-        refused_implausible: ['Implausible', 'failed'],
-        skipped_not_best: ['Not best', 'pending'],
+        executed: ['opps.outcomeShort.executed', 'completed', 'opps.outcomeLong.executed'],
+        skipped_below_min_trade: ['opps.outcomeShort.belowMinTrade', 'pending', 'opps.outcomeLong.belowMinTrade'],
+        skipped_order_circuit: ['opps.outcomeShort.orderCircuit', 'failed', 'opps.outcomeLong.orderCircuit'],
+        skipped_quantity_too_small: ['opps.outcomeShort.quantityTooSmall', 'pending', 'opps.outcomeLong.quantityTooSmall'],
+        refused_implausible: ['opps.outcomeShort.implausible', 'failed', 'opps.outcomeLong.implausible'],
+        skipped_not_best: ['opps.outcomeShort.notBest', 'pending', 'opps.outcomeLong.notBest'],
     };
-    // Spelled out for the detail view, where a full sentence fits and the
-    // table's abbreviation would be guesswork.
-    const OUTCOME_LONG = {
-        executed: 'Executed — the bot traded this route',
-        skipped_below_min_trade: 'Skipped — trade size below the configured minimum',
-        skipped_order_circuit: 'Skipped — a leg\'s order circuit was open',
-        skipped_quantity_too_small: 'Skipped — below a venue\'s minimum order quantity',
-        refused_implausible: 'Refused — market data implausible, no order placed',
-        skipped_not_best: 'Skipped — a more profitable route on another pair was traded that tick',
+    // An outcome the server grows and this page has not learned yet shows its
+    // raw code rather than nothing at all.
+    const outcomeOf = (code) => {
+        const hit = OUTCOMES[code];
+        return hit
+            ? { label: t(hit[0]), badge: hit[1], long: t(hit[2]) }
+            : { label: code, badge: 'pending', long: code };
     };
-    const LIMITS = {
-        depth: 'book depth',
-        buy_balance: 'buy-venue balance',
-        sell_balance: 'sell-venue balance',
-        config: 'config (depth unknown)',
+
+    const LIMIT_KEYS = {
+        depth: ['opps.limit.depth', 'opps.limitShort.depth'],
+        buy_balance: ['opps.limit.buyBalance', 'opps.limitShort.buyBalance'],
+        sell_balance: ['opps.limit.sellBalance', 'opps.limitShort.sellBalance'],
+        config: ['opps.limit.config', 'opps.limitShort.config'],
     };
-    const LIMITS_SHORT = { depth: 'depth', buy_balance: 'buy bal', sell_balance: 'sell bal', config: 'config' };
+    const limitLabel = (code) => (LIMIT_KEYS[code] ? t(LIMIT_KEYS[code][0]) : code);
+    const limitShort = (code) => (LIMIT_KEYS[code] ? t(LIMIT_KEYS[code][1]) : code);
 
     // Short enough that ten columns fit the panel without a horizontal scroll:
     // the expanded detail row shares the table's width, so a table that
     // overflows takes half of every breakdown off-screen with it.
-    const shortTime = (iso) => new Date(iso).toLocaleString([], {
+    const shortTime = (iso) => I18N.format.dateTime(iso, {
         month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
     });
 
@@ -346,23 +245,23 @@
     async function load() {
         try {
             const { ok, data } = await UI.fetchJSON(`${API}?${query()}`);
-            if (!ok) throw new Error((data && data.error) || 'Request failed');
+            if (!ok) throw new Error((data && data.error) || t('error.requestFailed'));
             renderSummary(data.summary || {});
             renderRows(data);
             renderPagination(data);
-            UI.setStatus(true, `Updated ${new Date().toLocaleTimeString()}`);
+            UI.setStatus(true, t('status.updated', { time: I18N.format.time(new Date()) }));
         } catch (err) {
             console.error('projections:', err);
-            UI.setStatus(false, 'Connection lost');
-            UI.showError('Unable to load opportunity projections: ' + err.message);
+            UI.setStatus(false, t('status.connectionLost'));
+            UI.showError(t('opps.loadError', { error: err.message }));
         }
     }
 
     function renderSummary(s) {
         const el = document.getElementById('summaryStats');
         const span = (s.first_detected_at && s.last_detected_at)
-            ? `${new Date(s.first_detected_at).toLocaleDateString()} → ${new Date(s.last_detected_at).toLocaleDateString()}`
-            : 'no detections in range';
+            ? `${I18N.format.date(s.first_detected_at)} → ${I18N.format.date(s.last_detected_at)}`
+            : t('opps.summary.noDetections');
 
         // Two strips, deliberately in this order. The first is sized from the
         // order book alone - 70% of min(top ask size, top bid size) - which is
@@ -375,90 +274,94 @@
         // The fraction actually applied, recovered from the totals rather than
         // hardcoded, so it stays right if OPPORTUNITY_PROJECTION_FRACTION is
         // changed (it is stored per row, not on the summary).
-        const fraction = (s.best_price_matched_qty > 0)
+        const fractionValue = (s.best_price_matched_qty > 0)
             ? Math.round(s.best_price_qty / s.best_price_matched_qty * 100)
             : 70;
+        const fraction = I18N.format.number(fractionValue);
+        const notVerifiable = rows > (s.best_price_placeable_count || 0)
+            ? ' · ' + t('opps.summary.notVerifiable', { count: qty(rows - (s.best_price_placeable_count || 0), 0) })
+            : '';
 
         const bookStats = `
             <div class="stat">
-                <div class="stat-label">Opportunities</div>
+                <div class="stat-label">${t('opps.summary.opportunities')}</div>
                 <div class="stat-value">${qty(s.count, 0)}</div>
-                <div class="stat-sub">${esc(span)}${unsized > 0 ? ` · ${qty(unsized, 0)} publish no top-level size` : ''}</div>
+                <div class="stat-sub">${esc(span)}${unsized > 0 ? ` · ${t('opps.summary.unsized', { count: qty(unsized, 0) })}` : ''}</div>
             </div>
             <div class="stat">
-                <div class="stat-label">Net at best prices</div>
+                <div class="stat-label">${t('opps.summary.netAtBest')}</div>
                 <div class="stat-value ${(s.best_price_net || 0) >= 0 ? 'green' : 'red'}">${toman(s.best_price_net)}</div>
-                <div class="stat-sub">Toman, after fees · no slippage: neither leg leaves its best price</div>
+                <div class="stat-sub">${t('opps.summary.netAtBestSub')}</div>
             </div>
             <div class="stat">
-                <div class="stat-label">Average per opportunity</div>
+                <div class="stat-label">${t('opps.summary.avgPer')}</div>
                 <div class="stat-value">${toman(s.best_price_avg_net)}</div>
-                <div class="stat-sub">Toman · best single ${toman(s.best_price_max_net)}</div>
+                <div class="stat-sub">${t('opps.summary.avgPerSub', { value: toman(s.best_price_max_net) })}</div>
             </div>
             <div class="stat">
-                <div class="stat-label">Average net margin</div>
+                <div class="stat-label">${t('opps.summary.avgMargin')}</div>
                 <div class="stat-value accent">${pct(s.best_price_avg_net_pct, 4)}</div>
-                <div class="stat-sub">best ${pct(s.best_price_max_net_pct, 4)} · per unit, so the same at any size</div>
+                <div class="stat-sub">${t('opps.summary.avgMarginSub', { value: pct(s.best_price_max_net_pct, 4) })}</div>
             </div>
             <div class="stat">
-                <div class="stat-label">Average best-price size</div>
+                <div class="stat-label">${t('opps.summary.avgSize')}</div>
                 <div class="stat-value">${qty(s.best_price_avg_qty)} <span class="fee-text">USDT</span></div>
-                <div class="stat-sub">${fraction}% of an average ${qty(s.best_price_avg_matched_qty)} USDT resting at both best prices</div>
+                <div class="stat-sub">${t('opps.summary.avgSizeSub', { fraction, value: qty(s.best_price_avg_matched_qty) })}</div>
             </div>
             <div class="stat">
-                <div class="stat-label">Volume at best prices</div>
+                <div class="stat-label">${t('opps.summary.volume')}</div>
                 <div class="stat-value">${qty(s.best_price_qty)} <span class="fee-text">USDT</span></div>
-                <div class="stat-sub">of ${qty(s.best_price_matched_qty)} USDT matched at the top of book</div>
+                <div class="stat-sub">${t('opps.summary.volumeSub', { value: qty(s.best_price_matched_qty) })}</div>
             </div>
             <div class="stat">
-                <div class="stat-label">Fees at best prices</div>
+                <div class="stat-label">${t('opps.summary.fees')}</div>
                 <div class="stat-value amber">${toman(s.best_price_fees)}</div>
-                <div class="stat-sub">Toman · the whole cost of these orders, slippage is zero by construction</div>
+                <div class="stat-sub">${t('opps.summary.feesSub')}</div>
             </div>
             <div class="stat">
-                <div class="stat-label">Capital deployed</div>
+                <div class="stat-label">${t('opps.summary.capital')}</div>
                 <div class="stat-value">${toman(s.best_price_deployed)}</div>
-                <div class="stat-sub">Toman the buy legs would have turned over · ignores what either wallet held</div>
+                <div class="stat-sub">${t('opps.summary.capitalSub')}</div>
             </div>
             <div class="stat">
-                <div class="stat-label">Placeable</div>
+                <div class="stat-label">${t('opps.summary.placeable')}</div>
                 <div class="stat-value">${qty(s.best_price_placeable_count, 0)}</div>
-                <div class="stat-sub">best-price size clears both venues' minimum order quantity${rows > (s.best_price_placeable_count || 0) ? ` · ${qty(rows - (s.best_price_placeable_count || 0), 0)} not verifiable` : ''}</div>
+                <div class="stat-sub">${t('opps.summary.placeableSub')}${notVerifiable}</div>
             </div>
         `;
 
         const cappedStats = `
             <div class="stat">
-                <div class="stat-label">Total potential net</div>
+                <div class="stat-label">${t('opps.summary.totalNet')}</div>
                 <div class="stat-value ${(s.total_net_profit || 0) >= 0 ? 'green' : 'red'}">${toman(s.total_net_profit)}</div>
-                <div class="stat-sub">Toman, after fees and slippage at the projected size</div>
+                <div class="stat-sub">${t('opps.summary.totalNetSub')}</div>
             </div>
             <div class="stat">
-                <div class="stat-label">Average projected size</div>
+                <div class="stat-label">${t('opps.summary.avgProjected')}</div>
                 <div class="stat-value">${qty(s.avg_projected_qty)} <span class="fee-text">USDT</span></div>
-                <div class="stat-sub">${fraction}% of an average ${qty(s.avg_max_amount)} USDT maximum, after every cap</div>
+                <div class="stat-sub">${t('opps.summary.avgProjectedSub', { fraction, value: qty(s.avg_max_amount) })}</div>
             </div>
             <div class="stat">
-                <div class="stat-label">Costs at projected size</div>
+                <div class="stat-label">${t('opps.summary.costs')}</div>
                 <div class="stat-value amber">${toman((s.total_fees || 0) + (s.total_slippage || 0))}</div>
-                <div class="stat-sub">Toman · ${toman(s.total_fees)} fees + ${toman(s.total_slippage)} slippage</div>
+                <div class="stat-sub">${t('opps.summary.costsSub', { fees: toman(s.total_fees), slippage: toman(s.total_slippage) })}</div>
             </div>
             <div class="stat">
-                <div class="stat-label">Placeable</div>
+                <div class="stat-label">${t('opps.summary.placeable')}</div>
                 <div class="stat-value">${qty(s.placeable_count, 0)}</div>
-                <div class="stat-sub">projected size clears both venues' minimum order quantity</div>
+                <div class="stat-sub">${t('opps.summary.placeableProjectedSub')}</div>
             </div>
             <div class="stat">
-                <div class="stat-label">Actually traded</div>
+                <div class="stat-label">${t('opps.summary.traded')}</div>
                 <div class="stat-value">${qty(s.total_traded_qty)} <span class="fee-text">USDT</span></div>
-                <div class="stat-sub">${qty(s.executed_count, 0)} executed of ${qty(s.count, 0)} · ${qty(s.total_projected_qty)} USDT projected</div>
+                <div class="stat-sub">${t('opps.summary.tradedSub', { executed: qty(s.executed_count, 0), count: qty(s.count, 0), projected: qty(s.total_projected_qty) })}</div>
             </div>
         `;
 
         el.innerHTML = `
-            <div class="stat-group-label">At the best prices — ${fraction}% of min(top ask size, top bid size), order book only</div>
+            <div class="stat-group-label">${t('opps.summary.bookGroup', { fraction })}</div>
             <div class="stats">${bookStats}</div>
-            <div class="stat-group-label">Capped to what this bot could take — book depth, wallet balances and the configured trade cap</div>
+            <div class="stat-group-label">${t('opps.summary.cappedGroup')}</div>
             <div class="stats">${cappedStats}</div>
         `;
     }
@@ -471,16 +374,16 @@
     // The best-price columns carry no sort key: they are derived on read, not
     // stored, so there is no column for the API's ORDER BY whitelist to accept.
     const COLUMNS = [
-        { key: null, label: '' },
-        { key: 'detected_at', label: 'Detected' },
-        { key: 'buy_provider', label: 'Route' },
-        { key: 'max_amount', label: 'Max size' },
-        { key: 'projected_amount', label: 'Projected' },
-        { key: 'net_profit', label: 'Net (Toman)' },
-        { key: 'net_profit_pct', label: 'Net %' },
-        { key: null, label: 'Best-price 70%', hint: '70% of the quantity resting at the best ask and best bid - the size that can be taken with neither leg leaving its best price' },
-        { key: null, label: 'Net @ best', hint: 'Profit on that size at the two best prices, after fees. No slippage by construction.' },
-        { key: 'outcome', label: 'Outcome' },
+        { key: null, label: null },
+        { key: 'detected_at', label: 'opps.col.detected' },
+        { key: 'buy_provider', label: 'common.route' },
+        { key: 'max_amount', label: 'opps.col.maxSize' },
+        { key: 'projected_amount', label: 'opps.col.projected' },
+        { key: 'net_profit', label: 'opps.col.net' },
+        { key: 'net_profit_pct', label: 'opps.col.netPct' },
+        { key: null, label: 'opps.col.bestPrice', hint: 'opps.col.bestPriceHint' },
+        { key: null, label: 'opps.col.netAtBest', hint: 'opps.col.netAtBestHint' },
+        { key: 'outcome', label: 'common.outcome' },
     ];
 
     function renderRows(data) {
@@ -492,42 +395,42 @@
         refreshProviderOptions();
 
         if (rows.length === 0) {
-            container.innerHTML = `<div class="empty-state"><span class="big">🧮</span>No opportunities recorded for these filters yet</div>`;
+            container.innerHTML = `<div class="empty-state"><span class="big">🧮</span>${t('opps.empty')}</div>`;
             return;
         }
 
         const head = COLUMNS.map(col => {
             if (!col.key) {
                 if (!col.label) return '<th></th>'; // the expand arrow
-                return `<th title="${esc(col.hint || '')}">${esc(col.label)}</th>`;
+                return `<th title="${esc(t(col.hint))}">${esc(t(col.label))}</th>`;
             }
             const active = state.sort === col.key;
             const caret = active ? `<span class="sort-caret">${state.dir === 'asc' ? '▲' : '▼'}</span>` : '';
-            return `<th class="sortable" data-sort="${col.key}">${col.label}${caret}</th>`;
+            return `<th class="sortable" data-sort="${col.key}">${esc(t(col.label))}${caret}</th>`;
         }).join('');
 
         const body = rows.map(r => {
-            const [label, badge] = OUTCOMES[r.outcome] || [r.outcome, 'pending'];
+            const outcome = outcomeOf(r.outcome);
             const bp = bestPriceOf(r);
-            const [placeLabel, placeBadge, placeHint] = PLACEABILITY[bp.placeable] || PLACEABILITY.unknown;
+            const place = placeabilityOf(bp.placeable);
             return `
                 <tr class="log-row" data-id="${r.id}">
                     <td><span class="expand-arrow">▶</span></td>
-                    <td class="audit-time" title="${esc(new Date(r.detected_at).toLocaleString())}">${esc(shortTime(r.detected_at))}</td>
+                    <td class="audit-time" title="${esc(I18N.format.dateTime(r.detected_at))}">${esc(shortTime(r.detected_at))}</td>
                     <td class="route-cell">
                         <span class="provider-tag">${esc(r.buy_provider)}</span><span class="arrow">→</span><span class="provider-tag">${esc(r.sell_provider)}</span>
                     </td>
-                    <td>${qty(r.max_amount)} <span class="fee-text" title="limited by ${esc(LIMITS[r.limited_by] || r.limited_by)}">${esc(LIMITS_SHORT[r.limited_by] || r.limited_by)}</span></td>
-                    <td>${qty(r.projected_amount)}${r.placeable ? '' : ' <span class="fee-text" title="below a venue\'s minimum order quantity - this size could not have been placed as-is">⚠</span>'}</td>
+                    <td>${qty(r.max_amount)} <span class="fee-text" title="${esc(t('opps.row.limitedBy', { limit: limitLabel(r.limited_by) }))}">${esc(limitShort(r.limited_by))}</span></td>
+                    <td>${qty(r.projected_amount)}${r.placeable ? '' : ` <span class="fee-text" title="${esc(t('opps.row.belowMinimum'))}">⚠</span>`}</td>
                     <td class="${signClass(r.net_profit)}">${toman(r.net_profit)}</td>
                     <td class="${signClass(r.net_profit_pct)}">${pct(r.net_profit_pct)}</td>
                     ${bp.known ? `
-                    <td>${qty(bp.amount)} <span class="fee-text" title="of ${qty(bp.matched_qty, 4)} USDT matched at the best prices · ${esc(placeHint)}">of ${qty(bp.matched_qty)} · ${esc(placeLabel)}</span></td>
+                    <td>${qty(bp.amount)} <span class="fee-text" title="${esc(t('opps.row.matchedHint', { matched: qty(bp.matched_qty, 4), hint: place.hint }))}">${esc(t('opps.row.ofMatched', { matched: qty(bp.matched_qty), placeable: place.label }))}</span></td>
                     <td class="${signClass(bp.net)}">${toman(bp.net)} <span class="fee-text">${pct(bp.net_pct, 3)}</span></td>
                     ` : `
-                    <td colspan="2" class="audit-missing" title="one venue publishes no size at its top level, so this cannot be measured - not zero">depth not published</td>
+                    <td colspan="2" class="audit-missing" title="${esc(t('opps.row.depthNotPublishedHint'))}">${t('opps.row.depthNotPublished')}</td>
                     `}
-                    <td><span class="status-badge ${badge}">${esc(label)}</span>${r.simulated ? ' <span class="fee-text">sim</span>' : ''}</td>
+                    <td><span class="status-badge ${outcome.badge}">${esc(outcome.label)}</span>${r.simulated ? ` <span class="fee-text">${t('common.sim')}</span>` : ''}</td>
                 </tr>
                 <tr class="detail-row hidden" data-detail-for="${r.id}">
                     <td colspan="${COLUMNS.length}"><div class="detail-wrap" data-body-for="${r.id}">${detail(r)}</div></td>
@@ -583,21 +486,21 @@
             const e = data.execution;
             holder.innerHTML = `
                 <table class="breakdown">
-                    <tr><td>Traded size</td><td>${qty(e.amount, 8)} USDT bought / ${qty(e.sell_amount, 8)} sold</td></tr>
-                    <tr><td>Prices</td><td>${toman(e.buy_price)} → ${toman(e.sell_price)}</td></tr>
-                    <tr><td>Expected profit</td><td class="${signClass(e.expected_profit)}">${toman(e.expected_profit)} Toman (${pct(e.expected_profit_pct, 3)})</td></tr>
-                    <tr><td>Status</td><td>${esc(e.status)} · buy ${esc(e.buy_status)} · sell ${esc(e.sell_status)}</td></tr>
-                    <tr><td>Execution</td><td>${esc(e.id)}</td></tr>
+                    <tr><td>${t('opps.detail.tradedSize')}</td><td>${t('opps.detail.tradedSizeValue', { bought: qty(e.amount, 8), sold: qty(e.sell_amount, 8) })}</td></tr>
+                    <tr><td>${t('opps.detail.prices')}</td><td>${toman(e.buy_price)} → ${toman(e.sell_price)}</td></tr>
+                    <tr><td>${t('opps.detail.expectedProfit')}</td><td class="${signClass(e.expected_profit)}">${t('opps.detail.netWithPct', { value: toman(e.expected_profit), pct: pct(e.expected_profit_pct, 3) })}</td></tr>
+                    <tr><td>${t('common.status')}</td><td>${esc(t('opps.detail.statusValue', { status: e.status, buy: e.buy_status, sell: e.sell_status }))}</td></tr>
+                    <tr><td>${t('opps.detail.execution')}</td><td>${esc(e.id)}</td></tr>
                 </table>`;
         } catch (err) {
-            holder.innerHTML = `<div class="error-line">Could not load the execution: ${esc(err.message)}</div>`;
+            holder.innerHTML = `<div class="error-line">${esc(t('opps.detail.executionFailed', { error: err.message }))}</div>`;
         }
     }
 
-    function bookTable(levels, label) {
-        if (!levels || !levels.length) return `<div class="audit-missing">No ${label} recorded</div>`;
+    function bookTable(levels, emptyKey) {
+        if (!levels || !levels.length) return `<div class="audit-missing">${t(emptyKey)}</div>`;
         const cells = levels.slice(0, 10).map(([price, size]) =>
-            `<div>${toman(price)}</div><div>${size > 0 ? qty(size, 4) : 'size not published'}</div>`).join('');
+            `<div>${toman(price)}</div><div>${size > 0 ? qty(size, 4) : t('opps.detail.sizeNotPublished')}</div>`).join('');
         return `<div class="book-side">${cells}</div>`;
     }
 
@@ -605,8 +508,10 @@
         const book = r.book || {};
         const fees = (r.buy_fee || 0) + (r.sell_fee || 0);
         const bp = bestPriceOf(r);
-        const [placeLabel, placeBadge, placeHint] = PLACEABILITY[bp.placeable] || PLACEABILITY.unknown;
-        const fractionPct = ((r.projected_fraction || 0.70) * 100).toFixed(0);
+        const place = placeabilityOf(bp.placeable);
+        const outcome = outcomeOf(r.outcome);
+        const fractionPct = I18N.format.number(Math.round((r.projected_fraction || 0.70) * 100));
+        const projectedPct = I18N.format.number(Math.round((r.projected_fraction || 0) * 100));
 
         // The best prices on their own: no depth walked, so no slippage. This
         // is the size that can be taken with neither leg leaving its best
@@ -614,92 +519,96 @@
         // projection beside it.
         const bestPrice = bp.known ? `
             <table class="breakdown">
-                <tr><td>Resting at the best ask / best bid</td><td>${qty(r.top_ask_size, 4)} / ${qty(r.top_bid_size, 4)} USDT</td></tr>
-                <tr><td>Matched — the thinner side</td><td>${qty(bp.matched_qty, 6)} USDT</td></tr>
-                <tr class="total"><td>Order at ${fractionPct}% of that</td><td>${qty(bp.amount, 8)} USDT</td></tr>
-                <tr><td>Filled at</td><td>${toman(r.top_ask)} → ${toman(r.top_bid)} <span class="fee-text">no slippage</span></td></tr>
-                <tr><td>Gross</td><td class="${signClass(bp.gross)}">${toman(bp.gross)}</td></tr>
-                <tr><td>Buy fee on ${esc(r.buy_provider)}</td><td class="neg">−${toman(bp.buy_fee)}</td></tr>
-                <tr><td>Sell fee on ${esc(r.sell_provider)}</td><td class="neg">−${toman(bp.sell_fee)}</td></tr>
-                <tr class="total"><td>Net at the best price</td><td class="${signClass(bp.net)}">${toman(bp.net)} Toman (${pct(bp.net_pct, 4)})</td></tr>
-                <tr><td>Capital deployed</td><td>${toman(bp.deployed)} Toman</td></tr>
-                <tr><td>Clears both venues' minimums</td><td><span class="status-badge ${placeBadge}" title="${esc(placeHint)}">${esc(placeLabel)}</span></td></tr>
-                <tr><td>vs. the deep-book order beside it</td><td>${qty(r.projected_amount, 4)} USDT for ${toman(r.net_profit)} Toman</td></tr>
+                <tr><td>${t('opps.detail.resting')}</td><td>${qty(r.top_ask_size, 4)} / ${qty(r.top_bid_size, 4)} USDT</td></tr>
+                <tr><td>${t('opps.detail.matched')}</td><td>${qty(bp.matched_qty, 6)} USDT</td></tr>
+                <tr class="total"><td>${t('opps.detail.orderAt', { fraction: fractionPct })}</td><td>${qty(bp.amount, 8)} USDT</td></tr>
+                <tr><td>${t('opps.detail.filledAt')}</td><td>${toman(r.top_ask)} → ${toman(r.top_bid)} <span class="fee-text">${t('opps.detail.noSlippage')}</span></td></tr>
+                <tr><td>${t('opps.detail.gross')}</td><td class="${signClass(bp.gross)}">${toman(bp.gross)}</td></tr>
+                <tr><td>${t('opps.detail.buyFee', { provider: esc(r.buy_provider) })}</td><td class="neg">−${toman(bp.buy_fee)}</td></tr>
+                <tr><td>${t('opps.detail.sellFee', { provider: esc(r.sell_provider) })}</td><td class="neg">−${toman(bp.sell_fee)}</td></tr>
+                <tr class="total"><td>${t('opps.detail.netAtBest')}</td><td class="${signClass(bp.net)}">${t('opps.detail.netWithPct', { value: toman(bp.net), pct: pct(bp.net_pct, 4) })}</td></tr>
+                <tr><td>${t('opps.detail.capital')}</td><td>${t('opps.detail.tomanValue', { value: toman(bp.deployed) })}</td></tr>
+                <tr><td>${t('opps.detail.clearsMinimums')}</td><td><span class="status-badge ${place.badge}" title="${esc(place.hint)}">${esc(place.label)}</span></td></tr>
+                <tr><td>${t('opps.detail.vsDeepBook')}</td><td>${t('opps.detail.vsDeepBookValue', { qty: qty(r.projected_amount, 4), net: toman(r.net_profit) })}</td></tr>
             </table>`
-            : `<div class="audit-missing">${esc(r.buy_provider)} or ${esc(r.sell_provider)} publishes no size at its top level, so the best-price quantity is unknown — which is not the same as zero (see domain.Ticker).</div>`;
+            : `<div class="audit-missing">${esc(t('opps.detail.bestPriceUnknown', { buy: r.buy_provider, sell: r.sell_provider }))}</div>`;
 
         const sizing = `
             <table class="breakdown">
-                <tr><td>Book depth still clearing the profit bar</td><td class="${r.depth_known ? '' : 'muted'}">${qty(r.depth_max_amount, 4)} USDT${r.depth_known ? '' : ' (depth unknown)'}</td></tr>
-                <tr><td>Buy venue quote balance affords</td><td>${cap(r.buy_balance_max_amount)}</td></tr>
-                <tr><td>Sell venue base inventory affords</td><td>${cap(r.sell_balance_max_amount)}</td></tr>
-                <tr><td>Configured trade size</td><td>${qty(r.config_max_amount, 4)} USDT</td></tr>
-                <tr class="total"><td>Maximum — limited by ${esc(LIMITS[r.limited_by] || r.limited_by)}</td><td>${qty(r.max_amount, 6)} USDT</td></tr>
-                <tr><td>Projected order at ${((r.projected_fraction || 0) * 100).toFixed(0)}%</td><td>${qty(r.projected_amount, 8)} USDT</td></tr>
-                <tr><td>Sell leg (retains the spread as USDT)</td><td>${qty(r.projected_sell_amount, 8)} USDT</td></tr>
-                <tr><td>Retained</td><td class="pos">${qty(r.retained_usdt, 8)} USDT</td></tr>
+                <tr><td>${t('opps.detail.depthClearing')}</td><td class="${r.depth_known ? '' : 'muted'}">${qty(r.depth_max_amount, 4)} USDT${r.depth_known ? '' : t('opps.detail.depthUnknown')}</td></tr>
+                <tr><td>${t('opps.detail.buyAffords')}</td><td>${cap(r.buy_balance_max_amount)}</td></tr>
+                <tr><td>${t('opps.detail.sellAffords')}</td><td>${cap(r.sell_balance_max_amount)}</td></tr>
+                <tr><td>${t('opps.detail.configuredSize')}</td><td>${qty(r.config_max_amount, 4)} USDT</td></tr>
+                <tr class="total"><td>${t('opps.detail.maximum', { limit: limitLabel(r.limited_by) })}</td><td>${qty(r.max_amount, 6)} USDT</td></tr>
+                <tr><td>${t('opps.detail.projectedOrder', { fraction: projectedPct })}</td><td>${qty(r.projected_amount, 8)} USDT</td></tr>
+                <tr><td>${t('opps.detail.sellLeg')}</td><td>${qty(r.projected_sell_amount, 8)} USDT</td></tr>
+                <tr><td>${t('opps.detail.retained')}</td><td class="pos">${qty(r.retained_usdt, 8)} USDT</td></tr>
             </table>`;
 
         const pricing = `
             <table class="breakdown">
-                <tr><td>Top of book — ask / bid</td><td>${toman(r.top_ask)} / ${toman(r.top_bid)}</td></tr>
-                <tr><td>Resting there</td><td>${r.top_ask_size > 0 ? qty(r.top_ask_size, 4) : 'not published'} / ${r.top_bid_size > 0 ? qty(r.top_bid_size, 4) : 'not published'} USDT</td></tr>
-                <tr><td>Scored at (route size)</td><td>${toman(r.scored_buy_price)} → ${toman(r.scored_sell_price)} (${pct(r.scored_profit_pct)})</td></tr>
-                <tr class="total"><td>Filling the projected size costs</td><td>${toman(r.projected_buy_price)} → ${toman(r.projected_sell_price)}</td></tr>
-                <tr><td>Raw spread</td><td>${toman(r.raw_spread)} Toman/USDT (${pct(r.raw_spread_pct)})</td></tr>
-                <tr><td>Fees</td><td>buy ${(r.buy_fee_pct || 0).toFixed(2)}% · sell ${(r.sell_fee_pct || 0).toFixed(2)}% · ${(r.total_fee_pct || 0).toFixed(4)}% of capital</td></tr>
+                <tr><td>${t('opps.detail.topOfBook')}</td><td>${toman(r.top_ask)} / ${toman(r.top_bid)}</td></tr>
+                <tr><td>${t('opps.detail.restingThere')}</td><td>${r.top_ask_size > 0 ? qty(r.top_ask_size, 4) : t('opps.detail.notPublished')} / ${r.top_bid_size > 0 ? qty(r.top_bid_size, 4) : t('opps.detail.notPublished')} USDT</td></tr>
+                <tr><td>${t('opps.detail.scoredAt')}</td><td>${toman(r.scored_buy_price)} → ${toman(r.scored_sell_price)} (${pct(r.scored_profit_pct)})</td></tr>
+                <tr class="total"><td>${t('opps.detail.fillingCosts')}</td><td>${toman(r.projected_buy_price)} → ${toman(r.projected_sell_price)}</td></tr>
+                <tr><td>${t('opps.detail.rawSpread')}</td><td>${t('opps.detail.rawSpreadValue', { value: toman(r.raw_spread), pct: pct(r.raw_spread_pct) })}</td></tr>
+                <tr><td>${t('common.fees')}</td><td>${t('opps.detail.feesValue', {
+                    buy: I18N.format.decimal(r.buy_fee_pct || 0, 2),
+                    sell: I18N.format.decimal(r.sell_fee_pct || 0, 2),
+                    total: I18N.format.decimal(r.total_fee_pct || 0, 4),
+                })}</td></tr>
             </table>`;
 
         const money = `
             <table class="breakdown">
-                <tr><td>Gross (${qty(r.projected_amount, 4)} USDT × ${toman((r.projected_sell_price || 0) - (r.projected_buy_price || 0))})</td><td class="${signClass(r.gross_profit)}">${toman(r.gross_profit)}</td></tr>
-                <tr><td>Buy fee on ${esc(r.buy_provider)}</td><td class="neg">−${toman(r.buy_fee)}</td></tr>
-                <tr><td>Sell fee on ${esc(r.sell_provider)}</td><td class="neg">−${toman(r.sell_fee)}</td></tr>
-                <tr class="total"><td>Net profit</td><td class="${signClass(r.net_profit)}">${toman(r.net_profit)} Toman (${pct(r.net_profit_pct)})</td></tr>
-                <tr><td>Capital deployed</td><td>${toman(r.deployed)} Toman</td></tr>
-                <tr><td>Of which slippage vs top of book</td><td class="${(r.slippage_cost || 0) > 0 ? 'neg' : 'muted'}">${toman(r.slippage_cost)} Toman</td></tr>
-                <tr><td>Total cost of the round trip</td><td>${toman(fees + (r.slippage_cost || 0))} Toman</td></tr>
+                <tr><td>${t('opps.detail.grossFormula', { qty: qty(r.projected_amount, 4), delta: toman((r.projected_sell_price || 0) - (r.projected_buy_price || 0)) })}</td><td class="${signClass(r.gross_profit)}">${toman(r.gross_profit)}</td></tr>
+                <tr><td>${t('opps.detail.buyFee', { provider: esc(r.buy_provider) })}</td><td class="neg">−${toman(r.buy_fee)}</td></tr>
+                <tr><td>${t('opps.detail.sellFee', { provider: esc(r.sell_provider) })}</td><td class="neg">−${toman(r.sell_fee)}</td></tr>
+                <tr class="total"><td>${t('opps.detail.netProfit')}</td><td class="${signClass(r.net_profit)}">${t('opps.detail.netWithPct', { value: toman(r.net_profit), pct: pct(r.net_profit_pct) })}</td></tr>
+                <tr><td>${t('opps.detail.capital')}</td><td>${t('opps.detail.tomanValue', { value: toman(r.deployed) })}</td></tr>
+                <tr><td>${t('opps.detail.slippage')}</td><td class="${(r.slippage_cost || 0) > 0 ? 'neg' : 'muted'}">${t('opps.detail.tomanValue', { value: toman(r.slippage_cost) })}</td></tr>
+                <tr><td>${t('opps.detail.totalCost')}</td><td>${t('opps.detail.tomanValue', { value: toman(fees + (r.slippage_cost || 0)) })}</td></tr>
             </table>`;
 
         const outcomeBlock = `
             <table class="breakdown">
-                <tr><td>Outcome</td><td>${esc(OUTCOME_LONG[r.outcome] || r.outcome)}</td></tr>
-                ${r.outcome_detail ? `<tr><td>Reason</td><td>${esc(r.outcome_detail)}</td></tr>` : ''}
-                <tr><td>Actually traded</td><td>${r.traded_amount > 0 ? qty(r.traded_amount, 8) + ' USDT' : 'nothing'}</td></tr>
-                <tr><td>Mode</td><td>${r.simulated ? 'simulation' : 'real trading'}</td></tr>
-                <tr><td>Projection id</td><td>${esc(r.id)}</td></tr>
+                <tr><td>${t('common.outcome')}</td><td>${esc(outcome.long)}</td></tr>
+                ${r.outcome_detail ? `<tr><td>${t('opps.detail.reason')}</td><td>${esc(r.outcome_detail)}</td></tr>` : ''}
+                <tr><td>${t('opps.detail.actuallyTraded')}</td><td>${r.traded_amount > 0 ? qty(r.traded_amount, 8) + ' USDT' : t('opps.detail.nothing')}</td></tr>
+                <tr><td>${t('opps.detail.mode')}</td><td>${t(r.simulated ? 'opps.detail.simulation' : 'opps.detail.realTrading')}</td></tr>
+                <tr><td>${t('opps.detail.projectionId')}</td><td>${esc(r.id)}</td></tr>
             </table>
-            ${r.execution_id ? '<div class="detail-col-label" style="margin-top:14px;">Execution it produced</div><div data-execution-slot><div class="skeleton">Loading execution…</div></div>' : ''}`;
+            ${r.execution_id ? `<div class="detail-col-label" style="margin-top:14px;">${t('opps.detail.executionProduced')}</div><div data-execution-slot><div class="skeleton">${t('opps.detail.loadingExecution')}</div></div>` : ''}`;
 
         return `
             <div class="detail-grid">
                 <div>
-                    <div class="detail-col-label">At the best prices only — ${fractionPct}% of what is resting there</div>
+                    <div class="detail-col-label">${t('opps.detail.bestPriceLabel', { fraction: fractionPct })}</div>
                     ${bestPrice}
                 </div>
                 <div>
-                    <div class="detail-col-label">How large this could have been (walking both books)</div>
+                    <div class="detail-col-label">${t('opps.detail.sizingLabel')}</div>
                     ${sizing}
                 </div>
                 <div>
-                    <div class="detail-col-label">What that size actually costs</div>
+                    <div class="detail-col-label">${t('opps.detail.pricingLabel')}</div>
                     ${pricing}
                 </div>
                 <div>
-                    <div class="detail-col-label">Profit at the projected size (Toman)</div>
+                    <div class="detail-col-label">${t('opps.detail.moneyLabel')}</div>
                     ${money}
                 </div>
                 <div>
-                    <div class="detail-col-label">What the bot did</div>
+                    <div class="detail-col-label">${t('opps.detail.outcomeLabel')}</div>
                     ${outcomeBlock}
                 </div>
                 <div>
-                    <div class="detail-col-label">${esc(r.buy_provider)} asks — bought into</div>
-                    ${bookTable(book.asks, 'asks')}
+                    <div class="detail-col-label">${t('opps.detail.asksLabel', { provider: esc(r.buy_provider) })}</div>
+                    ${bookTable(book.asks, 'opps.detail.noAsks')}
                 </div>
                 <div>
-                    <div class="detail-col-label">${esc(r.sell_provider)} bids — sold into</div>
-                    ${bookTable(book.bids, 'bids')}
+                    <div class="detail-col-label">${t('opps.detail.bidsLabel', { provider: esc(r.sell_provider) })}</div>
+                    ${bookTable(book.bids, 'opps.detail.noBids')}
                 </div>
                 ${r.notes ? `<div class="detail-meta"><div class="note-line">⚠️ ${esc(r.notes)}</div></div>` : ''}
             </div>`;
@@ -728,9 +637,10 @@
         if (total <= 1) { row.style.display = 'none'; return; }
         row.style.display = 'flex';
 
+        const num = (n) => I18N.format.number(n);
         const first = (cur - 1) * data.page_size + 1;
         const last = Math.min(cur * data.page_size, data.total);
-        info.textContent = `${first}–${last} of ${data.total}`;
+        info.textContent = t('common.shortRange', { start: num(first), end: num(last), total: num(data.total) });
 
         const pages = [];
         for (let p = 1; p <= total; p++) {
@@ -741,7 +651,7 @@
         let prev = null;
         pages.forEach(p => {
             if (prev && p - prev > 1) html += `<span class="page-btn" style="border:none;cursor:default;">…</span>`;
-            html += `<button class="page-btn ${p === cur ? 'active' : ''}" data-page="${p}">${p}</button>`;
+            html += `<button class="page-btn ${p === cur ? 'active' : ''}" data-page="${p}">${num(p)}</button>`;
             prev = p;
         });
         html += `<button class="page-btn" id="nextPage" ${cur >= total ? 'disabled' : ''}>›</button>`;
@@ -776,6 +686,8 @@
     document.querySelectorAll('.filters select, .filters input').forEach(el => {
         el.addEventListener('keydown', e => { if (e.key === 'Enter') { state.page = 1; load(); } });
     });
+
+    document.addEventListener('marketbot:languagechange', load);
 
     load();
     // Slower than the trading pages: a projection is a historical record, and a

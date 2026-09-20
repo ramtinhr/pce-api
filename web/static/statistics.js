@@ -7,6 +7,8 @@
 (function () {
     const UI = window.MarketBotUI;
     const C = window.MarketBotCharts;
+    const I18N = window.MarketBotI18n;
+    const t = window.t;
 
     // How far back each range preset reaches, mirroring the server's own
     // historyRanges so the two can't disagree about what "24H" means. Null is
@@ -141,8 +143,8 @@
 
     function sideLabels() {
         return effective()
-            ? { strong: 'sell net', soft: 'buy cost' }
-            : { strong: 'bid', soft: 'ask' };
+            ? { strong: t('stats.side.sellNet'), soft: t('stats.side.buyCost') }
+            : { strong: t('stats.side.bid'), soft: t('stats.side.ask') };
     }
 
     function median(values) {
@@ -160,7 +162,7 @@
     async function fetchLimits() {
         const params = new URLSearchParams({ symbol: state.symbol });
         const { ok, data: res } = await UI.fetchJSON('/api/v1/order-limits?' + params);
-        if (!ok) throw new Error(res.error || 'order limits unavailable');
+        if (!ok) throw new Error(res.error || t('stats.limitsUnavailable'));
         data.limits = res;
         renderSymbolOptions(res.symbols);
         return res;
@@ -190,7 +192,7 @@
         // filter exists for callers that aren't a togglable chart.
         const params = new URLSearchParams({ range: state.range, symbol: state.symbol });
         const { ok, data: res } = await UI.fetchJSON('/api/v1/ticker-history?' + params);
-        if (!ok) throw new Error(res.error || 'ticker history unavailable');
+        if (!ok) throw new Error(res.error || t('error.requestFailed'));
         data.history = res;
         return res;
     }
@@ -213,7 +215,7 @@
             if (to) params.set('to', to.toISOString());
 
             const { ok, data: res } = await UI.fetchJSON('/api/v1/opportunity-projections?' + params);
-            if (!ok) throw new Error(res.error || 'projections unavailable');
+            if (!ok) throw new Error(res.error || t('error.requestFailed'));
 
             total = res.total || 0;
             const batch = res.projections || [];
@@ -251,7 +253,7 @@
         if (!data.knownProviders.length) {
             const hint = document.createElement('span');
             hint.className = 'panel-hint';
-            hint.textContent = 'No providers in this range';
+            hint.textContent = t('stats.noProviders');
             host.appendChild(hint);
             return;
         }
@@ -350,7 +352,7 @@
         return windows;
     }
 
-    function buildPriceOption(t) {
+    function buildPriceOption(tokens) {
         const series = (data.history && data.history.series) || [];
         const visible = series.filter(s => isEnabled(s.provider));
         if (!visible.length) return null;
@@ -362,20 +364,20 @@
             const pairs = points.map(p => ({ t: p.t, q: quoteOf(p, s.provider) }));
             if (state.showBid) {
                 out.push(C.bidLine(s.provider,
-                    pairs.map(x => [x.t, x.q.strong]), t,
+                    pairs.map(x => [x.t, x.q.strong]), tokens,
                     // Direct endpoint labels only when the ask lines aren't also
                     // competing for that margin, and only up to a count where
                     // they don't collide.
                     { endLabel: visible.length <= 5, side: labels.strong }));
             }
             if (state.showAsk) {
-                out.push(C.askLine(s.provider, pairs.map(x => [x.t, x.q.soft]), t,
+                out.push(C.askLine(s.provider, pairs.map(x => [x.t, x.q.soft]), tokens,
                     { side: labels.soft }));
             }
         });
         if (!out.length) return null;
 
-        const option = C.baseOption(t, { xType: 'time' });
+        const option = C.baseOption(tokens, { xType: 'time' });
         option.series = out;
         option.grid.right = (state.showBid && visible.length <= 5) ? 78 : 20;
         option.yAxis.axisLabel.formatter = v => C.fmtPrice(v);
@@ -388,7 +390,7 @@
         if (windows.length && windows.length <= 400 && out.length) {
             out[0].markArea = {
                 silent: true,
-                itemStyle: { color: UI.withAlpha(t.green, 0.13) },
+                itemStyle: { color: UI.withAlpha(tokens.green, 0.13) },
                 emphasis: { disabled: true },
                 data: windows.map(w => [
                     { xAxis: new Date(w.from).getTime() },
@@ -400,12 +402,12 @@
             // empty series purely to claim the legend entry; green is the status
             // colour for "good" here, which is what the band actually says.
             out.push({
-                name: `Arbitrage window (${windows.length})`,
+                name: t('stats.price.arbWindow', { count: I18N.format.number(windows.length) }),
                 type: 'line',
                 data: [],
                 silent: true,
-                itemStyle: { color: UI.withAlpha(t.green, 0.45) },
-                lineStyle: { color: UI.withAlpha(t.green, 0.45), width: 8 },
+                itemStyle: { color: UI.withAlpha(tokens.green, 0.45) },
+                lineStyle: { color: UI.withAlpha(tokens.green, 0.45), width: 8 },
                 symbol: 'none',
             });
         }
@@ -427,12 +429,12 @@
             if (best) {
                 const route = `${UI.providerLabel(best.buy)} → ${UI.providerLabel(best.sell)}`;
                 rows.push({
-                    label: best.edge > 0 ? `Arbitrage · ${route}` : `Best route · ${route}`,
+                    label: t(best.edge > 0 ? 'stats.price.arbRoute' : 'stats.price.bestRoute', { route }),
                     value: (best.edge > 0 ? '+' : '') + C.fmtPct(best.edge, 3),
                     muted: best.edge <= 0,
                 });
             }
-            return C.tooltipShell(t, C.fmtDateTime(params[0].value[0]), rows);
+            return C.tooltipShell(tokens, C.fmtDateTime(params[0].value[0]), rows);
         };
 
         // Zoom is part of reading a price series: the interesting move is usually
@@ -442,22 +444,22 @@
             {
                 type: 'slider', height: 18, bottom: 0,
                 borderColor: 'transparent',
-                backgroundColor: t.surface2,
-                fillerColor: UI.withAlpha(t.accent, 0.12),
-                handleStyle: { color: t.border, borderColor: t.textFaint },
-                moveHandleStyle: { color: t.border },
-                dataBackground: { lineStyle: { color: t.borderSoft }, areaStyle: { color: 'transparent' } },
-                selectedDataBackground: { lineStyle: { color: t.textFaint }, areaStyle: { color: 'transparent' } },
-                textStyle: { color: t.textFaint, fontSize: 10 },
+                backgroundColor: tokens.surface2,
+                fillerColor: UI.withAlpha(tokens.accent, 0.12),
+                handleStyle: { color: tokens.border, borderColor: tokens.textFaint },
+                moveHandleStyle: { color: tokens.border },
+                dataBackground: { lineStyle: { color: tokens.borderSoft }, areaStyle: { color: 'transparent' } },
+                selectedDataBackground: { lineStyle: { color: tokens.textFaint }, areaStyle: { color: 'transparent' } },
+                textStyle: { color: tokens.textFaint, fontSize: 10 },
                 labelFormatter: v => C.fmtClock(v),
             },
         ];
         option.grid.bottom = 30;
 
         // Last, so the margin it reserves survives - see charts.js.
-        C.axisTitles(option, t, {
-            y: effective() ? 'Effective price per USDT (Toman)' : 'Quoted price per USDT (Toman)',
-            x: 'Time',
+        C.axisTitles(option, tokens, {
+            y: t(effective() ? 'stats.price.axisY.effective' : 'stats.price.axisY.raw'),
+            x: t('stats.price.axisX'),
         });
         return option;
     }
@@ -476,7 +478,7 @@
         }));
 
         const labels = sideLabels();
-        const columns = [{ label: 'Time', render: r => C.fmtDateTime(r.t) }];
+        const columns = [{ label: t('common.time'), render: r => C.fmtDateTime(r.t) }];
         visible.forEach(s => {
             const cell = half => r => {
                 const p = r.byProvider[s.provider];
@@ -494,7 +496,7 @@
 
         C.renderTable(host, columns, rows, {
             limit: 300,
-            emptyText: 'No recorded prices in this range.',
+            emptyText: t('stats.price.tableEmpty'),
         });
     }
 
@@ -534,7 +536,7 @@
         return data.projections.filter(p => inScope(p) && !isReal(p)).length;
     }
 
-    function buildOppOption(t) {
+    function buildOppOption(tokens) {
         const rows = visibleProjections();
         if (!rows.length) return null;
 
@@ -572,7 +574,7 @@
                 })),
                 lineStyle: asLines ? { color, width: 1.6, type: 'solid', opacity: 0.9 } : undefined,
                 // A 2px surface ring, so overlapping marks stay countable.
-                itemStyle: { color, borderColor: t.surface, borderWidth: 2, opacity: 0.95 },
+                itemStyle: { color, borderColor: tokens.surface, borderWidth: 2, opacity: 0.95 },
                 emphasis: { focus: 'series', scale: 1.25 },
                 z: 3,
             };
@@ -581,17 +583,17 @@
         if (folded.length) {
             const foldedPoints = folded.flatMap(([, pts]) => pts);
             series.push({
-                name: `Other (${folded.length} route${folded.length === 1 ? '' : 's'})`,
+                name: I18N.plural('stats.opp.other', folded.length, { count: I18N.format.number(folded.length) }),
                 type: 'scatter',
                 symbol: 'circle',
                 symbolSize: 7,
                 data: foldedPoints.map(p => ({ value: [p.detected_at, valueOf(p)], raw: p })),
-                itemStyle: { color: t.textFaint, borderColor: t.surface, borderWidth: 2, opacity: 0.8 },
+                itemStyle: { color: tokens.textFaint, borderColor: tokens.surface, borderWidth: 2, opacity: 0.8 },
                 z: 2,
             });
         }
 
-        const option = C.baseOption(t, { xType: 'time' });
+        const option = C.baseOption(tokens, { xType: 'time' });
         option.series = series;
         // The percent sign goes on the tick itself, not only in the title: a
         // column of bare "0.20"s is the thing that made this chart unreadable.
@@ -601,14 +603,14 @@
         // visibly an opportunity that was never eligible.
         if (isPct && data.limits) {
             option.series.push({
-                name: `Bot threshold (${C.fmtPct(data.limits.min_profit_pct, 2)})`,
+                name: t('stats.opp.threshold', { value: C.fmtPct(data.limits.min_profit_pct, 2) }),
                 type: 'line',
                 data: [],
                 markLine: {
                     silent: true,
                     symbol: 'none',
                     label: { show: false },
-                    lineStyle: { color: t.textFaint, width: 1, type: [4, 4] },
+                    lineStyle: { color: tokens.textFaint, width: 1, type: [4, 4] },
                     data: [{ yAxis: data.limits.min_profit_pct }],
                 },
             });
@@ -622,23 +624,32 @@
             const r = p.data && p.data.raw;
             if (!r) return '';
             const rows = [
-                { color: p.color, label: 'Route', value: `${UI.providerLabel(r.buy_provider)} → ${UI.providerLabel(r.sell_provider)}` },
-                { label: 'Edge after fees', value: C.fmtPct(r.scored_profit_pct, 3) },
-                { label: 'Net (projected)', value: C.fmtToman(r.net_profit) + ' T' },
-                { label: 'Buy / sell', value: `${C.fmtPrice(r.scored_buy_price)} / ${C.fmtPrice(r.scored_sell_price)} T` },
-                { label: 'Projected size', value: C.fmtQty(r.projected_amount) + ' USDT' },
-                { label: 'Max the book allowed', value: C.fmtQty(r.max_amount) + ' USDT (' + r.limited_by + ')' },
-                { label: 'Placeable', value: r.placeable ? 'yes' : 'no — below a venue minimum', muted: !r.placeable },
-                { label: 'Outcome', value: r.outcome, muted: r.outcome !== 'executed' },
+                { color: p.color, label: t('common.route'), value: `${UI.providerLabel(r.buy_provider)} → ${UI.providerLabel(r.sell_provider)}` },
+                { label: t('stats.opp.tip.edge'), value: C.fmtPct(r.scored_profit_pct, 3) },
+                { label: t('stats.opp.tip.net'), value: C.fmtToman(r.net_profit) + ' T' },
+                { label: t('stats.opp.tip.buySell'), value: `${C.fmtPrice(r.scored_buy_price)} / ${C.fmtPrice(r.scored_sell_price)} T` },
+                { label: t('stats.opp.tip.size'), value: C.fmtQty(r.projected_amount) + ' USDT' },
+                {
+                    label: t('stats.opp.tip.maxBook'),
+                    value: t('stats.opp.tip.maxBookValue', { qty: C.fmtQty(r.max_amount), limit: r.limited_by }),
+                },
+                {
+                    label: t('stats.opp.tip.placeable'),
+                    value: r.placeable ? t('common.yes') : t('stats.opp.tip.notPlaceable'),
+                    muted: !r.placeable,
+                },
+                // The outcome is the bot's own enum value and appears in its
+                // logs, so it is shown verbatim rather than paraphrased.
+                { label: t('common.outcome'), value: r.outcome, muted: r.outcome !== 'executed' },
             ];
-            return C.tooltipShell(t, C.fmtDateTime(r.detected_at), rows);
+            return C.tooltipShell(tokens, C.fmtDateTime(r.detected_at), rows);
         };
 
         option.dataZoom = [{ type: 'inside', throttle: 60 }];
 
-        C.axisTitles(option, t, {
-            y: isPct ? 'Edge after both fees (%)' : 'Net profit on the projected order (Toman)',
-            x: 'Time detected',
+        C.axisTitles(option, tokens, {
+            y: t(isPct ? 'stats.opp.axisY.pct' : 'stats.opp.axisY.net'),
+            x: t('stats.opp.axisX'),
         });
         return option;
     }
@@ -647,9 +658,9 @@
         const host = document.getElementById('oppTable');
         const rows = visibleProjections().slice().reverse();
         C.renderTable(host, [
-            { label: 'Detected', render: r => C.fmtDateTime(r.detected_at) },
+            { label: t('opps.col.detected'), render: r => C.fmtDateTime(r.detected_at) },
             {
-                label: 'Route',
+                label: t('common.route'),
                 render: r => {
                     const wrap = document.createElement('span');
                     wrap.appendChild(C.swatch(r.buy_provider));
@@ -660,12 +671,12 @@
                     return wrap;
                 },
             },
-            { label: 'Edge %', render: r => C.fmtPct(r.scored_profit_pct, 3), className: r => (r.scored_profit_pct > 0 ? 'profit-positive' : 'profit-negative') },
-            { label: 'Net Toman', render: r => C.fmtToman(r.net_profit) },
-            { label: 'Size USDT', render: r => C.fmtQty(r.projected_amount) },
-            { label: 'Placeable', render: r => (r.placeable ? 'yes' : 'no') },
-            { label: 'Outcome', render: r => r.outcome },
-        ], rows, { limit: 400, emptyText: 'No opportunities detected in this range.' });
+            { label: t('stats.opp.col.edgePct'), render: r => C.fmtPct(r.scored_profit_pct, 3), className: r => (r.scored_profit_pct > 0 ? 'profit-positive' : 'profit-negative') },
+            { label: t('stats.opp.col.netToman'), render: r => C.fmtToman(r.net_profit) },
+            { label: t('stats.opp.col.sizeUsdt'), render: r => C.fmtQty(r.projected_amount) },
+            { label: t('stats.opp.tip.placeable'), render: r => t(r.placeable ? 'common.yes' : 'common.no') },
+            { label: t('common.outcome'), render: r => r.outcome },
+        ], rows, { limit: 400, emptyText: t('stats.opp.tableEmpty') });
     }
 
     // --------------------------------------------------- 3. threshold sweep
@@ -785,32 +796,35 @@
     // second scale. The secondary line is the "before fees" companion where one
     // exists, which is how the chart shows what a threshold *earns* next to what
     // it actually *keeps*.
+    // `label` and `caption` are catalogue keys rather than text: this table is
+    // built once at load, and a measure that captured its wording then would
+    // keep it after the language changed.
     const DELTA_MEASURES = {
         cumulative: {
-            label: 'Net profit kept (Toman)',
+            label: 'stats.threshold.label.cumulative',
             key: 'total', realKey: 'placeableTotal',
             grossKey: 'gross', realGrossKey: 'placeableGross',
             fmt: v => C.fmtToman(v), unit: 'T',
-            caption: 'Grey dashed = gross, before fees   ·   Blue solid = net kept   ·   Blue dotted = net including trades no venue would accept',
+            caption: 'stats.threshold.caption.cumulative',
         },
         average: {
-            label: 'Net profit per opportunity (Toman)',
+            label: 'stats.threshold.label.average',
             key: 'avg', realKey: 'placeableAvg',
             grossKey: 'avgGross', realGrossKey: 'placeableAvgGross',
             fmt: v => C.fmtToman(v), unit: 'T',
-            caption: 'Grey dashed = gross per opportunity   ·   Blue solid = net kept per opportunity   ·   Blue dotted = including untradeable',
+            caption: 'stats.threshold.caption.average',
         },
         volume: {
-            label: 'Volume traded (USDT)',
+            label: 'stats.threshold.label.volume',
             key: 'volume', realKey: 'placeableVolume',
             fmt: v => C.fmtQty(v, 2), unit: 'USDT',
-            caption: 'Base asset the buy legs would have moved   ·   Blue solid = tradeable only   ·   Blue dotted = including untradeable',
+            caption: 'stats.threshold.caption.volume',
         },
         capital: {
-            label: 'Capital deployed (Toman)',
+            label: 'stats.threshold.label.capital',
             key: 'deployed', realKey: 'placeableDeployed',
             fmt: v => C.fmtToman(v), unit: 'T',
-            caption: 'What the buy legs would have tied up   ·   Blue solid = tradeable only   ·   Blue dotted = including untradeable',
+            caption: 'stats.threshold.caption.capital',
         },
     };
 
@@ -818,17 +832,17 @@
         return DELTA_MEASURES[state.deltaMetric] || DELTA_MEASURES.cumulative;
     }
 
-    function buildDeltaOption(t, sweep) {
+    function buildDeltaOption(tokens, sweep) {
         if (!sweep) return null;
         const m = deltaMeasure();
         const allKey = m.key;
         const placeableKey = m.realKey;
 
-        const option = C.baseOption(t, { xType: 'value' });
+        const option = C.baseOption(tokens, { xType: 'value' });
         option.grid.top = 58; // clearance for the threshold markers' labels
         option.grid.bottom = 4;
         option.xAxis.name = '';
-        option.xAxis.axisLabel.formatter = v => v.toFixed(2) + '%';
+        option.xAxis.axisLabel.formatter = v => I18N.format.percent(v, 2);
         option.yAxis.axisLabel.formatter = m.fmt;
         option.yAxis.scale = false; // an axis that doesn't include zero misleads
 
@@ -844,26 +858,26 @@
                 // its highest on the left, so the bottom-left is the empty
                 // corner.
                 label: {
-                    formatter: 'bot setting',
-                    color: t.accent,
+                    formatter: t('stats.threshold.mark.botSetting'),
+                    color: tokens.accent,
                     fontSize: 10,
                     position: 'insideStartTop',
                     rotate: 0,
                 },
-                lineStyle: { color: t.accent, width: 1.5, type: [4, 4] },
+                lineStyle: { color: tokens.accent, width: 1.5, type: [4, 4] },
             });
         }
         if (sweep.breakEven) {
             markLines.push({
                 xAxis: sweep.breakEven.threshold,
                 label: {
-                    formatter: 'break-even',
-                    color: t.textDim,
+                    formatter: t('stats.threshold.mark.breakEven'),
+                    color: tokens.textDim,
                     fontSize: 10,
                     position: 'insideEndTop',
                     rotate: 0,
                 },
-                lineStyle: { color: t.textFaint, width: 1, type: [2, 3] },
+                lineStyle: { color: tokens.textFaint, width: 1, type: [2, 3] },
             });
         }
 
@@ -875,7 +889,7 @@
         // rather than filled with a duplicate line.
         if (m.grossKey) {
             option.series.push({
-                name: 'Gross, before fees',
+                name: t('stats.threshold.series.gross'),
                 type: 'line',
                 data: xy(m.realGrossKey),
                 showSymbol: false,
@@ -883,30 +897,30 @@
                 // across this dashboard, and gross is a reference line rather
                 // than a state. It also keeps both blue lines reading as one
                 // family - the money actually kept.
-                lineStyle: { color: t.textDim, width: 1.5, type: [5, 4] },
-                itemStyle: { color: t.textDim },
+                lineStyle: { color: tokens.textDim, width: 1.5, type: [5, 4] },
+                itemStyle: { color: tokens.textDim },
                 z: 2,
             });
         }
 
         option.series.push(
             {
-                name: 'All detections ≥ threshold',
+                name: t('stats.threshold.series.all'),
                 type: 'line',
                 data: xy(allKey),
                 showSymbol: false,
                 smooth: false,
-                lineStyle: { color: UI.withAlpha(t.accent, 0.45), width: 1.5, type: [2, 3] },
-                itemStyle: { color: t.accent },
+                lineStyle: { color: UI.withAlpha(tokens.accent, 0.45), width: 1.5, type: [2, 3] },
+                itemStyle: { color: tokens.accent },
                 z: 2,
             },
             {
-                name: 'Real — placeable & profitable',
+                name: t('stats.threshold.series.real'),
                 type: 'line',
                 data: xy(placeableKey),
                 showSymbol: false,
-                lineStyle: { color: t.accent, width: 2 },
-                itemStyle: { color: t.accent, borderColor: t.surface, borderWidth: 2 },
+                lineStyle: { color: tokens.accent, width: 2 },
+                itemStyle: { color: tokens.accent, borderColor: tokens.surface, borderWidth: 2 },
                 // No area fill: it is a large soft block where a thin mark does
                 // the job, and ECharts draws the legend swatch in the fill
                 // colour, which at that alpha is invisible against the surface.
@@ -915,16 +929,16 @@
                 markPoint: sweep.knee ? {
                     symbol: 'circle',
                     symbolSize: 9,
-                    itemStyle: { color: t.accent, borderColor: t.surface, borderWidth: 2 },
+                    itemStyle: { color: tokens.accent, borderColor: tokens.surface, borderWidth: 2 },
                     label: {
                         show: true,
                         // The knee is where *profit* stops paying for the trades
                         // it gives up. On a volume or capital axis it still marks
                         // that threshold, but calling it diminishing returns
                         // there would read as a claim about the plotted quantity.
-                        formatter: m.grossKey ? 'diminishing returns' : 'profit knee',
+                        formatter: t(m.grossKey ? 'stats.threshold.mark.diminishing' : 'stats.threshold.mark.knee'),
                         position: 'top',
-                        color: t.textDim,
+                        color: tokens.textDim,
                         fontSize: 10,
                     },
                     data: [{ coord: [sweep.knee.threshold, sweep.knee[placeableKey]] }],
@@ -941,37 +955,48 @@
             // is "what would this threshold have earned me", and profit without
             // the volume and capital behind it does not answer it.
             const rows = [
-                { label: 'Trades', value: `${C.fmtInt.format(p.placeableCount)} real of ${C.fmtInt.format(p.count)}` },
-                { label: 'Volume', value: C.fmtQty(p.placeableVolume, 2) + ' USDT', color: t.accent },
-                { label: 'Capital deployed', value: C.fmtToman(p.placeableDeployed) + ' T' },
-                { label: 'Gross, before fees', value: C.fmtToman(p.placeableGross) + ' T', color: t.textDim },
-                { label: 'Net kept', value: C.fmtToman(p.placeableTotal) + ' T', color: t.accent },
-                { label: 'Return on capital', value: C.fmtPct(p.placeableReturnPct, 3) },
                 {
-                    label: 'Per trade / median size',
-                    value: `${C.fmtToman(p.placeableAvg)} T · `
-                        + (p.medianSize === null ? 'size N/A' : C.fmtQty(p.medianSize) + ' USDT'),
+                    label: t('stats.threshold.tip.trades'),
+                    value: t('stats.threshold.tip.tradesValue', {
+                        real: C.fmtInt.format(p.placeableCount),
+                        total: C.fmtInt.format(p.count),
+                    }),
+                },
+                { label: t('stats.threshold.tip.volume'), value: C.fmtQty(p.placeableVolume, 2) + ' USDT', color: tokens.accent },
+                { label: t('stats.threshold.tip.capital'), value: C.fmtToman(p.placeableDeployed) + ' T' },
+                { label: t('stats.threshold.tip.gross'), value: C.fmtToman(p.placeableGross) + ' T', color: tokens.textDim },
+                { label: t('stats.threshold.tip.net'), value: C.fmtToman(p.placeableTotal) + ' T', color: tokens.accent },
+                { label: t('stats.threshold.tip.return'), value: C.fmtPct(p.placeableReturnPct, 3) },
+                {
+                    label: t('stats.threshold.tip.perTrade'),
+                    value: t('stats.threshold.tip.perTradeValue', {
+                        net: C.fmtToman(p.placeableAvg),
+                        size: p.medianSize === null ? t('stats.threshold.tip.sizeNA') : C.fmtQty(p.medianSize) + ' USDT',
+                    }),
                     muted: true,
                 },
                 {
-                    label: 'Including untradeable',
-                    value: `${C.fmtToman(p.total)} T net · ${C.fmtQty(p.volume, 2)} USDT`,
+                    label: t('stats.threshold.tip.including'),
+                    value: t('stats.threshold.tip.includingValue', {
+                        net: C.fmtToman(p.total),
+                        volume: C.fmtQty(p.volume, 2),
+                    }),
                     muted: true,
                 },
             ];
-            return C.tooltipShell(t, 'Threshold ' + C.fmtPct(p.threshold, 3), rows);
+            return C.tooltipShell(tokens, t('stats.threshold.tip.title', { value: C.fmtPct(p.threshold, 3) }), rows);
         };
 
-        C.axisTitles(option, t, {
-            y: m.label,
-            x: 'Minimum-profit threshold (%)',
+        C.axisTitles(option, tokens, {
+            y: t(m.label),
+            x: t('stats.threshold.axisX'),
         });
         return option;
     }
 
     // The companion chart: order size against the floor that decides whether any
     // of the profit above is reachable. Its own chart, its own unit, one axis.
-    function buildSizeOption(t, sweep) {
+    function buildSizeOption(tokens, sweep) {
         if (!sweep) return null;
 
         const floor = data.limits ? data.limits.strictest_min_order_qty : 0;
@@ -979,21 +1004,21 @@
         const known = sizes.filter(s => s[1] !== null);
         if (!known.length) return null;
 
-        const option = C.baseOption(t, { xType: 'value', legend: true, legendTop: 0 });
+        const option = C.baseOption(tokens, { xType: 'value', legend: true, legendTop: 0 });
         option.grid.top = 34;
         option.grid.bottom = 4;
-        option.xAxis.axisLabel.formatter = v => v.toFixed(2) + '%';
+        option.xAxis.axisLabel.formatter = v => I18N.format.percent(v, 2);
         option.yAxis.axisLabel.formatter = v => C.fmtQty(v, 2);
         option.yAxis.min = 0;
 
         const series = [{
-            name: 'Median projected order size',
+            name: t('stats.size.series'),
             type: 'line',
             data: sizes,
             showSymbol: false,
             connectNulls: false,
-            lineStyle: { color: t.textDim, width: 2 },
-            itemStyle: { color: t.textDim },
+            lineStyle: { color: tokens.textDim, width: 2 },
+            itemStyle: { color: tokens.textDim },
             z: 3,
         }];
 
@@ -1003,7 +1028,7 @@
         if (floor > 0) {
             series[0].markArea = {
                 silent: true,
-                itemStyle: { color: UI.withAlpha(t.amber, 0.1) },
+                itemStyle: { color: UI.withAlpha(tokens.amber, 0.1) },
                 // No label on the band itself: when the size range is wide the
                 // band is a sliver and its label lands on the rule above it. The
                 // markLine below carries the whole fact in one place.
@@ -1016,13 +1041,16 @@
                 label: {
                     show: true,
                     formatter: data.limits.strictest_provider
-                        ? `min order ${C.fmtQty(floor)} · ${UI.providerLabel(data.limits.strictest_provider)} — below this, unplaceable`
-                        : `min order ${C.fmtQty(floor)} — below this, unplaceable`,
-                    color: t.amber,
+                        ? t('stats.size.minOrder', {
+                            qty: C.fmtQty(floor),
+                            provider: UI.providerLabel(data.limits.strictest_provider),
+                        })
+                        : t('stats.size.minOrderPlain', { qty: C.fmtQty(floor) }),
+                    color: tokens.amber,
                     fontSize: 10,
                     position: 'insideEndTop',
                 },
-                lineStyle: { color: t.amber, width: 1.5, type: 'solid' },
+                lineStyle: { color: tokens.amber, width: 1.5, type: 'solid' },
                 data: [{ yAxis: floor }],
             };
         }
@@ -1035,27 +1063,27 @@
                 Math.abs(cur.threshold - x) < Math.abs(best.threshold - x) ? cur : best, sweep.points[0]);
             const rows = [
                 {
-                    label: 'Median projected size',
-                    value: p.medianSize === null ? 'N/A' : C.fmtQty(p.medianSize) + ' USDT',
-                    color: t.textDim,
+                    label: t('stats.size.tip.median'),
+                    value: p.medianSize === null ? t('common.na') : C.fmtQty(p.medianSize) + ' USDT',
+                    color: tokens.textDim,
                 },
             ];
             if (floor > 0) {
-                rows.push({ label: 'Strictest venue minimum', value: C.fmtQty(floor) + ' USDT', muted: true });
+                rows.push({ label: t('stats.size.tip.strictest'), value: C.fmtQty(floor) + ' USDT', muted: true });
                 if (p.medianSize !== null) {
                     rows.push({
-                        label: 'Actionable',
-                        value: p.medianSize >= floor ? 'yes' : 'no — under the minimum',
+                        label: t('stats.size.tip.actionable'),
+                        value: p.medianSize >= floor ? t('common.yes') : t('stats.size.tip.underMinimum'),
                         muted: p.medianSize < floor,
                     });
                 }
             }
-            return C.tooltipShell(t, 'Threshold ' + C.fmtPct(p.threshold, 3), rows);
+            return C.tooltipShell(tokens, t('stats.threshold.tip.title', { value: C.fmtPct(p.threshold, 3) }), rows);
         };
 
-        C.axisTitles(option, t, {
-            y: 'Order size (USDT)',
-            x: 'Minimum-profit threshold (%)',
+        C.axisTitles(option, tokens, {
+            y: t('stats.size.axisY'),
+            x: t('stats.threshold.axisX'),
         });
         return option;
     }
@@ -1064,18 +1092,18 @@
         const host = document.getElementById('deltaTable');
         const rows = sweep ? sweep.points : [];
         C.renderTable(host, [
-            { label: 'Threshold', render: r => C.fmtPct(r.threshold, 3) },
-            { label: 'Real trades', render: r => C.fmtInt.format(r.placeableCount) },
-            { label: 'Detections', render: r => C.fmtInt.format(r.count) },
-            { label: 'Volume USDT', render: r => C.fmtQty(r.placeableVolume, 2) },
-            { label: 'Capital Toman', render: r => C.fmtToman(r.placeableDeployed) },
-            { label: 'Gross Toman', render: r => C.fmtToman(r.placeableGross) },
-            { label: 'Net Toman', render: r => C.fmtToman(r.placeableTotal) },
-            { label: 'Return %', render: r => C.fmtPct(r.placeableReturnPct, 3) },
-            { label: 'Net / trade', render: r => C.fmtToman(r.placeableAvg) },
-            { label: 'Net incl. untradeable', render: r => C.fmtToman(r.total) },
-            { label: 'Median size USDT', render: r => (r.medianSize === null ? '—' : C.fmtQty(r.medianSize)) },
-        ], rows, { limit: 200, emptyText: 'No opportunities to sweep in this range.' });
+            { label: t('stats.threshold.col.threshold'), render: r => C.fmtPct(r.threshold, 3) },
+            { label: t('stats.threshold.col.realTrades'), render: r => C.fmtInt.format(r.placeableCount) },
+            { label: t('stats.threshold.col.detections'), render: r => C.fmtInt.format(r.count) },
+            { label: t('stats.threshold.col.volume'), render: r => C.fmtQty(r.placeableVolume, 2) },
+            { label: t('stats.threshold.col.capital'), render: r => C.fmtToman(r.placeableDeployed) },
+            { label: t('stats.threshold.col.gross'), render: r => C.fmtToman(r.placeableGross) },
+            { label: t('stats.threshold.col.net'), render: r => C.fmtToman(r.placeableTotal) },
+            { label: t('stats.threshold.col.return'), render: r => C.fmtPct(r.placeableReturnPct, 3) },
+            { label: t('stats.threshold.col.perTrade'), render: r => C.fmtToman(r.placeableAvg) },
+            { label: t('stats.threshold.col.inclUntradeable'), render: r => C.fmtToman(r.total) },
+            { label: t('stats.threshold.col.medianSize'), render: r => (r.medianSize === null ? '—' : C.fmtQty(r.medianSize)) },
+        ], rows, { limit: 200, emptyText: t('stats.threshold.tableEmpty') });
     }
 
     // ---------------------------------------------------------------- rendering
@@ -1087,18 +1115,16 @@
         const meta = document.getElementById('priceMeta');
 
         if (!data.history || data.history.empty) {
-            meta.textContent = 'no data';
-            box.showEmpty(
-                'No price history recorded yet.',
-                'The recorder writes one row per venue every few seconds while the bot runs. '
-                + 'If this stays empty, check that migrations are up to date (ticker_snapshots) '
-                + 'and that TICKER_HISTORY_ENABLED is not set to false.');
+            meta.textContent = t('stats.price.meta.noData');
+            box.showEmpty(t('stats.price.empty'), t('stats.price.emptyHint'));
         } else if (!visible.length) {
-            meta.textContent = '0 providers';
-            box.showEmpty('Every provider is hidden.', 'Re-enable one in the toolbar above.');
+            meta.textContent = t('stats.price.meta.noProviders');
+            box.showEmpty(t('stats.price.allHidden'), t('stats.price.allHiddenHint'));
         } else {
-            const bucket = data.history.bucket_seconds;
-            meta.textContent = `${visible.length} provider${visible.length === 1 ? '' : 's'} · ${bucket}s buckets`;
+            meta.textContent = I18N.plural('stats.price.meta', visible.length, {
+                count: I18N.format.number(visible.length),
+                bucket: I18N.format.number(data.history.bucket_seconds),
+            });
             box.render();
         }
         renderPriceTable();
@@ -1108,42 +1134,28 @@
         const labels = sideLabels();
         const bidLabel = document.getElementById('labelBid');
         const askLabel = document.getElementById('labelAsk');
-        if (bidLabel) bidLabel.textContent = labels.strong.replace(/^./, c => c.toUpperCase());
-        if (askLabel) askLabel.textContent = labels.soft.replace(/^./, c => c.toUpperCase());
+        // Capitalising the first letter is a Latin-script habit; the labels
+        // are taken as the catalogue wrote them.
+        if (bidLabel) bidLabel.textContent = labels.strong;
+        if (askLabel) askLabel.textContent = labels.soft;
 
         // Keys the marks rather than repeating the y-axis unit: the axis states
         // what is measured, this states how to read the two lines per venue.
         const unit = document.getElementById('priceUnit');
-        if (unit) {
-            unit.textContent = effective()
-                ? 'Solid = what a sale returns (bid − fee)   ·   Dashed = what a purchase costs (ask + fee)   ·   Shaded = a real arbitrage window'
-                : 'Solid = bid   ·   Dashed = ask   ·   fees not included, so crossings here are not opportunities';
-        }
+        if (unit) unit.textContent = t(effective() ? 'stats.price.unit.effective' : 'stats.price.unit.raw');
+
         const title = document.getElementById('priceTitle');
-        if (title) title.textContent = effective() ? 'Effective bid & ask' : 'Raw bid & ask';
+        if (title) title.textContent = t(effective() ? 'stats.price.title.effective' : 'stats.price.title.raw');
 
         const note = document.getElementById('priceNote');
-        if (note) {
-            note.innerHTML = effective()
-                ? '<strong>Final prices, commission included</strong> \u2014 the solid line is what a unit '
-                  + 'actually returns when sold there (bid \u2212 fee), the dashed line what it actually '
-                  + 'costs to buy (ask + fee), in the venue\u2019s own hue. Shaded bands mark every moment a '
-                  + 'solid line sat above another venue\u2019s dashed line: a real arbitrage, not a raw '
-                  + 'crossing. Prices are in <strong>Toman</strong>, already converted from each venue\u2019s '
-                  + 'native unit.'
-                : '<strong>Raw quotes, before commission.</strong> The solid line is the bid, the dashed line '
-                  + 'the ask, in the venue\u2019s own hue. Two venues crossing here is <em>not</em> an '
-                  + 'opportunity \u2014 the round trip still has to clear roughly 0.5% in fees. Switch to '
-                  + '<strong>Incl. fees</strong> to see which crossings were real.';
-        }
+        if (note) note.innerHTML = t(effective() ? 'stats.price.note.effective' : 'stats.price.note.raw');
 
         const caption = document.getElementById('priceCaption');
         if (data.history && !data.history.empty) {
-            caption.textContent =
-                `Averaged into ${data.history.bucket_seconds}s buckets server-side from `
-                + `${C.fmtInt.format(data.history.total_samples)} recorded observations, so a week and an hour `
-                + `both draw at the same density. A gap in a line is a gap in the record — a venue that was `
-                + `unreachable, or the bot not running — never a price of zero.`;
+            caption.textContent = t('stats.price.captionFull', {
+                bucket: I18N.format.number(data.history.bucket_seconds),
+                samples: C.fmtInt.format(data.history.total_samples),
+            });
         }
     }
 
@@ -1155,31 +1167,27 @@
         const excluded = excludedCount();
 
         if (!data.projections.length) {
-            meta.textContent = 'none';
-            box.showEmpty(
-                'No arbitrage opportunities detected in this range.',
-                'A row is written only when a spread clears the executor\'s minimum profit after both '
-                + 'venues\' fees. An empty chart here is a quiet market, not a broken bot.');
+            meta.textContent = t('stats.opp.meta.none');
+            box.showEmpty(t('stats.opp.empty'), t('stats.opp.emptyHint'));
         } else if (!rows.length && excluded > 0) {
-            meta.textContent = '0 real of ' + C.fmtInt.format(excluded + rows.length);
+            meta.textContent = t('stats.opp.meta.zeroRealOf', { total: C.fmtInt.format(excluded + rows.length) });
             box.showEmpty(
-                `None of the ${C.fmtInt.format(excluded)} detections here were tradeable.`,
-                'Each was either below a venue\'s minimum order quantity or did not survive its own '
-                + 'fees and slippage at the size the book could absorb. Switch to All detections to see '
-                + 'them.');
+                t('stats.opp.noneTradeable', { count: C.fmtInt.format(excluded) }),
+                t('stats.opp.noneTradeableHint'));
         } else if (!rows.length) {
-            meta.textContent = '0 of ' + C.fmtInt.format(data.projections.length);
-            box.showEmpty('No opportunities involve the enabled providers.', 'Re-enable one in the toolbar above.');
+            meta.textContent = t('stats.opp.meta.zeroOf', { total: C.fmtInt.format(data.projections.length) });
+            box.showEmpty(t('stats.opp.noneEnabled'), t('stats.price.allHiddenHint'));
         } else {
             meta.textContent = state.realOnly
-                ? `${C.fmtInt.format(rows.length)} real of ${C.fmtInt.format(rows.length + excluded)}`
-                : `${C.fmtInt.format(rows.length)} detection${rows.length === 1 ? '' : 's'}`;
+                ? t('stats.opp.meta.realOf', {
+                    real: C.fmtInt.format(rows.length),
+                    total: C.fmtInt.format(rows.length + excluded),
+                })
+                : I18N.plural('stats.opp.meta.detections', rows.length, { count: C.fmtInt.format(rows.length) });
             box.render();
         }
         const oppUnit = document.getElementById('oppUnit');
-        if (oppUnit) {
-            oppUnit.textContent = 'Colour = the venue it would have bought on   ·   Shape = the venue it would have sold on   ·   one mark = one detection';
-        }
+        if (oppUnit) oppUnit.textContent = t('stats.opp.unit');
         renderOppTable();
     }
 
@@ -1192,33 +1200,34 @@
         const meta = document.getElementById('deltaMeta');
 
         if (!sweep) {
-            meta.textContent = 'none';
-            charts.delta.showEmpty(
-                'Nothing to sweep.',
-                'The curve is computed from detected opportunities in the range above; there are none yet.');
-            charts.size.showEmpty('No projected order sizes to compare against the minimums.');
+            meta.textContent = t('stats.threshold.meta.none');
+            charts.delta.showEmpty(t('stats.threshold.empty'), t('stats.threshold.emptyHint'));
+            charts.size.showEmpty(t('stats.threshold.noSizes'));
         } else {
             meta.textContent = data.projectionTruncated
-                ? `${C.fmtInt.format(sweep.rowCount)} of ${C.fmtInt.format(data.projectionTotal)} detections`
-                : `${C.fmtInt.format(sweep.rowCount)} detections`;
+                ? t('stats.threshold.meta.of', {
+                    count: C.fmtInt.format(sweep.rowCount),
+                    total: C.fmtInt.format(data.projectionTotal),
+                })
+                : t('stats.threshold.meta.detections', { count: C.fmtInt.format(sweep.rowCount) });
             const unit = document.getElementById('deltaUnit');
-            if (unit) unit.textContent = deltaMeasure().caption;
+            if (unit) unit.textContent = t(deltaMeasure().caption);
             charts.delta.render();
             // render() falls back to the empty state when its builder returns
             // null, which is what happens when no venue published a size.
             charts.size.render();
             if (charts.size.host.hidden) {
-                charts.size.showEmpty('No venue publishes a size for these opportunities.');
+                charts.size.showEmpty(t('stats.threshold.noPublishedSize'));
             }
         }
         renderDeltaTable(sweep);
 
         // A truncated sample has to say so on the chart it shaped.
         if (data.projectionTruncated) {
-            UI.showError(
-                `Showing the most recent ${C.fmtInt.format(data.projections.length)} of `
-                + `${C.fmtInt.format(data.projectionTotal)} detections in this range — the threshold curve is `
-                + `computed from that sample. Narrow the range for the complete picture.`);
+            UI.showError(t('stats.threshold.truncated', {
+                shown: C.fmtInt.format(data.projections.length),
+                total: C.fmtInt.format(data.projectionTotal),
+            }));
         }
     }
 
@@ -1244,8 +1253,7 @@
                     console.warn('[marketbot] order limits unavailable:', err);
                     state.priceMode = 'raw';
                     syncPriceModeControl();
-                    UI.showError('Fees and order minimums are unavailable, so prices are shown as raw '
-                        + 'quotes and opportunities cannot be checked against venue minimums.');
+                    UI.showError(t('stats.limitsUnavailable'));
                 }
             }
 
@@ -1256,12 +1264,12 @@
             learnProviders(Array.from(codes));
             renderProviderToggles();
 
-            UI.setStatus(true, 'Updated ' + C.fmtClock(new Date()));
+            UI.setStatus(true, t('status.updated', { time: C.fmtClock(new Date()) }));
             if (!data.projectionTruncated) UI.hideError();
             renderAll();
         } catch (err) {
-            UI.setStatus(false, 'Failed');
-            UI.showError(err && err.message ? err.message : 'Unable to load statistics.');
+            UI.setStatus(false, t('status.failed'));
+            UI.showError(err && err.message ? err.message : t('stats.loadFailed'));
         } finally {
             Object.values(charts).forEach(c => c && c.setLoading(false));
         }
@@ -1323,10 +1331,10 @@
     }
 
     function init() {
-        charts.price = C.mount(document.getElementById('priceChart'), (t) => buildPriceOption(t));
-        charts.opp = C.mount(document.getElementById('oppChart'), (t) => buildOppOption(t));
-        charts.delta = C.mount(document.getElementById('deltaChart'), (t) => buildDeltaOption(t, currentSweep));
-        charts.size = C.mount(document.getElementById('sizeChart'), (t) => buildSizeOption(t, currentSweep));
+        charts.price = C.mount(document.getElementById('priceChart'), (tokens) => buildPriceOption(tokens));
+        charts.opp = C.mount(document.getElementById('oppChart'), (tokens) => buildOppOption(tokens));
+        charts.delta = C.mount(document.getElementById('deltaChart'), (tokens) => buildDeltaOption(tokens, currentSweep));
+        charts.size = C.mount(document.getElementById('sizeChart'), (tokens) => buildSizeOption(tokens, currentSweep));
 
         wireSegmented('rangeControl', 'range', (v) => { state.range = v; reload(); });
 
@@ -1362,6 +1370,14 @@
             renderPrices();
         });
         document.getElementById('refreshBtn').addEventListener('click', () => reload());
+
+        // A language change repaints from the data already fetched. The charts
+        // rebuild themselves off the same event (see charts.js); this covers
+        // the panel captions, metas and tables around them.
+        document.addEventListener('marketbot:languagechange', () => {
+            renderProviderToggles();
+            renderAll();
+        });
 
         reload();
     }
