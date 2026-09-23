@@ -1,0 +1,283 @@
+// The exchange: the market page's order book, orders, trades and balances.
+//
+// Orders are matched by marketbot-engine (src/exchange there), which is also
+// the only writer of the `exchange` schema in Postgres - except for test funds,
+// which this service credits to demo users. Placing and cancelling go through
+// Kafka (src/lib/exchange.js) and wait for the engine's answer; everything the
+// page reads comes from Postgres, or live over the WebSocket at /exchange/ws.
+
+import { NO_CACHE, parseIntParam } from '../lib/format.js';
+import {
+  INTENT_HEADER,
+  INTENT_VALUE,
+  REJECTIONS,
+  isSymbol,
+  isUUID,
+  normalizeOrderRequest,
+} from '../lib/exchange.js';
+
+// What a demo user is credited per top-up: Toman, plus this much Toman's worth
+// of the pair's base asset at the current price.
+const FAUCET_TOMAN = 1_000_000_000;
+const OPEN = ['open', 'partial'];
+
+function requireIntent(req, reply) {
+  if (req.headers[INTENT_HEADER] !== INTENT_VALUE) {
+    reply.code(403).send({ error: `missing ${INTENT_HEADER} header - orders are only placed from the market page` });
+    return false;
+  }
+  return true;
+}
+
+// The tables are created by marketbot-engine on start; say so rather than a raw pg error.
+async function query(pg, sql, params) {
+  try {
+    return await pg.query(sql, params);
+  } catch (err) {
+    if (err.code === '42P01' || err.code === '3F000') {
+      const e = new Error('the exchange tables do not exist yet - start marketbot-engine with EXCHANGE_ENABLED=true');
+      e.statusCode = 503;
+      throw e;
+    }
+    throw err;
+  }
+}
+
+/** Throws unless the user exists and is a demo user; the dashboard trades for nobody else. */
+async function requireDemoUser(pg, userId) {
+  if (!isUUID(userId)) {
+    const e = new Error('user_id must be a UUID');
+    e.statusCode = 400;
+    throw e;
+  }
+  const { rows } = await query(pg, 'SELECT id, username, display_name, is_demo FROM exchange.users WHERE id = $1', [userId]);
+  if (!rows.length) {
+    const e = new Error('no such exchange user');
+    e.statusCode = 404;
+    throw e;
+  }
+  if (!rows[0].is_demo) {
+    const e = new Error('only demo users can be traded for from the dashboard');
+    e.statusCode = 403;
+    throw e;
+  }
+  return rows[0];
+}
+
+async function balancesOf(pg, userId) {
+  const { rows } = await query(
+    pg,
+    'SELECT asset, available, locked, updated_at FROM exchange.balances WHERE user_id = $1 ORDER BY asset',
+    [userId],
+  );
+  return rows;
+}
+
+/** The engine's answer to a command, as an HTTP reply. */
+function answer(reply, event, status) {
+  if (event.rejected_reason) {
+    const reason = event.rejected_reason;
+    return reply.code(reason === 'internal_error' ? 502 : 409).send({ error: REJECTIONS[reason] ?? reason, reason, event });
+  }
+  return reply.code(status).send({ order: event.orders[0] ?? null, orders: event.orders, trades: event.trades, event });
+}
+
+/** @param {import('fastify').FastifyInstance} app */
+export default async function exchangeRoutes(app) {
+  const { pg, exchange, bot } = app;
+
+  // What mode the exchange trades in, and whether the bot would place its
+  // venue orders: live mode needs both the engine and the bot switched on.
+  app.get('/exchange/status', async (req, reply) => {
+    const cfg = await bot.config().catch(() => null);
+    reply.header('cache-control', NO_CACHE);
+    return {
+      kafka: exchange.status(),
+      symbols: exchange.symbols(),
+      trading_mode: exchange.tradingMode(),
+      hedging: cfg ? { bot_running: true, ...(cfg.exchange_hedging ?? { available: false }) } : { bot_running: false },
+    };
+  });
+
+  // Every pair the engine publishes a book for, plus what the bot trades, so a
+  // pair shows up before its first book has arrived.
+  app.get('/exchange/symbols', async (req, reply) => {
+    const traded = (await bot.tradedSymbols().catch(() => null)) ?? [];
+    const symbols = [...new Set([...exchange.symbols(), ...traded.filter(isSymbol)])].sort();
+    reply.header('cache-control', NO_CACHE);
+    return { symbols };
+  });
+
+  app.get('/exchange/depth/:symbol', async (req, reply) => {
+    const { symbol } = req.params;
+    if (!isSymbol(symbol)) return reply.code(400).send({ error: 'unknown symbol' });
+    reply.header('cache-control', NO_CACHE);
+    return { depth: exchange.depth(symbol) };
+  });
+
+  app.get('/exchange/users', async (req, reply) => {
+    const { rows: users } = await query(
+      pg,
+      'SELECT id, username, display_name, is_demo, created_at FROM exchange.users WHERE is_demo ORDER BY username',
+    );
+    const { rows: balances } = await query(
+      pg,
+      'SELECT user_id, asset, available, locked FROM exchange.balances WHERE user_id = ANY($1::uuid[]) ORDER BY asset',
+      [users.map((u) => u.id)],
+    );
+    reply.header('cache-control', NO_CACHE);
+    return { users: users.map((u) => ({ ...u, balances: balances.filter((b) => b.user_id === u.id) })) };
+  });
+
+  app.get('/exchange/users/:id/balances', async (req, reply) => {
+    await requireDemoUser(pg, req.params.id);
+    reply.header('cache-control', NO_CACHE);
+    return { balances: await balancesOf(pg, req.params.id) };
+  });
+
+  // Test funds for a demo user. The one write this service makes to the
+  // exchange's tables: a credit, which can never conflict with what the engine
+  // has locked, since it only ever adds to `available`.
+  app.post('/exchange/users/:id/faucet', async (req, reply) => {
+    if (!requireIntent(req, reply)) return reply;
+    const user = await requireDemoUser(pg, req.params.id);
+    const symbol = String(req.body?.symbol ?? '').toUpperCase();
+    if (!isSymbol(symbol)) return reply.code(400).send({ error: 'symbol must be a Toman pair such as USDT_IRT' });
+
+    const base = symbol.split('_')[0];
+    const depth = exchange.depth(symbol);
+    const reference = Number(depth?.last_price) || Number(depth?.asks?.[0]?.price) || Number(depth?.bids?.[0]?.price) || 0;
+    const baseAmount = reference > 0 ? (FAUCET_TOMAN / reference).toFixed(8) : '1000';
+
+    await query(
+      pg,
+      `INSERT INTO exchange.balances (user_id, asset, available) VALUES ($1, 'IRT', $2), ($1, $3, $4)
+       ON CONFLICT (user_id, asset) DO UPDATE SET available = exchange.balances.available + EXCLUDED.available, updated_at = now()`,
+      [user.id, FAUCET_TOMAN, base, baseAmount],
+    );
+    req.log.info({ user: user.username, symbol, toman: FAUCET_TOMAN, [base]: baseAmount }, 'exchange: demo funds credited');
+    const balances = await balancesOf(pg, user.id);
+    app.exchangeHub.balancesChanged(user.id, balances);
+    return { credited: { IRT: FAUCET_TOMAN, [base]: Number(baseAmount) }, balances };
+  });
+
+  app.get('/exchange/orders', async (req, reply) => {
+    const { user_id: userId, symbol, scope = 'open' } = req.query;
+    if (!isUUID(userId)) return reply.code(400).send({ error: 'user_id must be a UUID' });
+    if (symbol && !isSymbol(symbol)) return reply.code(400).send({ error: 'unknown symbol' });
+    if (!['open', 'history', 'all'].includes(scope)) return reply.code(400).send({ error: 'scope must be open, history or all' });
+    const limit = parseIntParam(req.query.limit, { max: 500, fallback: 100 });
+
+    const params = [userId];
+    let where = 'user_id = $1';
+    if (symbol) where += ` AND symbol = $${params.push(symbol)}`;
+    if (scope === 'open') where += ` AND status = ANY($${params.push(OPEN)})`;
+    if (scope === 'history') where += ` AND NOT status = ANY($${params.push(OPEN)})`;
+    const { rows } = await query(
+      pg,
+      `SELECT id, user_id, symbol, side, price, quantity, filled_quantity, filled_quote, status, created_at, updated_at
+       FROM exchange.orders WHERE ${where} ORDER BY created_at DESC LIMIT $${params.push(limit)}`,
+      params,
+    );
+    reply.header('cache-control', NO_CACHE);
+    return { orders: rows, count: rows.length };
+  });
+
+  // Market trades for a pair, or one user's trades when user_id is given.
+  app.get('/exchange/trades', async (req, reply) => {
+    const { user_id: userId, symbol } = req.query;
+    if (symbol && !isSymbol(symbol)) return reply.code(400).send({ error: 'unknown symbol' });
+    if (userId && !isUUID(userId)) return reply.code(400).send({ error: 'user_id must be a UUID' });
+    if (!symbol && !userId) return reply.code(400).send({ error: 'give a symbol, a user_id, or both' });
+    const limit = parseIntParam(req.query.limit, { max: 500, fallback: 50 });
+
+    const params = [];
+    const clauses = [];
+    if (symbol) clauses.push(`symbol = $${params.push(symbol)}`);
+    if (userId) clauses.push(`(buy_user_id = $${params.push(userId)} OR sell_user_id = $${params.length})`);
+    const { rows } = await query(
+      pg,
+      `SELECT id, symbol, price, quantity, taker_side, buy_order_id, sell_order_id, buy_user_id, sell_user_id, venue, executed_at
+       FROM exchange.trades WHERE ${clauses.join(' AND ')} ORDER BY seq DESC LIMIT $${params.push(limit)}`,
+      params,
+    );
+    reply.header('cache-control', NO_CACHE);
+    return { trades: rows, count: rows.length };
+  });
+
+  app.post('/exchange/orders', async (req, reply) => {
+    if (!requireIntent(req, reply)) return reply;
+    const { value, error } = normalizeOrderRequest(req.body);
+    if (error) return reply.code(400).send({ error });
+    await requireDemoUser(pg, value.user_id);
+
+    req.log.info({ exchange_order: value }, 'exchange: order submitted');
+    return answer(reply, await exchange.place(value), 201);
+  });
+
+  app.post('/exchange/orders/:id/cancel', async (req, reply) => {
+    if (!requireIntent(req, reply)) return reply;
+    const { id } = req.params;
+    const userId = req.body?.user_id;
+    if (!isUUID(id)) return reply.code(400).send({ error: 'order id must be a UUID' });
+    await requireDemoUser(pg, userId);
+
+    const { rows } = await query(pg, 'SELECT symbol FROM exchange.orders WHERE id = $1 AND user_id = $2', [id, userId]);
+    if (!rows.length) return reply.code(404).send({ error: REJECTIONS.order_not_found, reason: 'order_not_found' });
+    return answer(reply, await exchange.cancel({ symbol: rows[0].symbol, order_id: id, user_id: userId }), 200);
+  });
+
+  // Cancels every open order of a user (on one pair, if given). One command per
+  // order; the page shows what each did.
+  app.post('/exchange/orders/cancel-all', async (req, reply) => {
+    if (!requireIntent(req, reply)) return reply;
+    const userId = req.body?.user_id;
+    const symbol = req.body?.symbol;
+    await requireDemoUser(pg, userId);
+    if (symbol && !isSymbol(symbol)) return reply.code(400).send({ error: 'unknown symbol' });
+
+    const params = [userId, OPEN];
+    const { rows } = await query(
+      pg,
+      `SELECT id, symbol FROM exchange.orders WHERE user_id = $1 AND status = ANY($2)
+       ${symbol ? `AND symbol = $${params.push(symbol)}` : ''} ORDER BY created_at`,
+      params,
+    );
+    const results = await Promise.allSettled(
+      rows.map((o) => exchange.cancel({ symbol: o.symbol, order_id: o.id, user_id: userId })),
+    );
+    const cancelled = results.filter((r) => r.status === 'fulfilled' && !r.value.rejected_reason).length;
+    return { requested: rows.length, cancelled, failed: rows.length - cancelled };
+  });
+
+  // ---- Live ----------------------------------------------------------------
+
+  // Client -> server: {"type": "subscribe", "symbol": "USDT_IRT", "user_id": "<uuid>"},
+  // sent again to switch. Server -> client: "status", "depth" (the pair's book),
+  // "trades" (new market trades on the pair), "user" (the user's orders and
+  // trades an event changed) and "balances".
+  app.get('/exchange/ws', { websocket: true }, (socket) => {
+    const client = { socket, symbol: null, userId: null };
+    app.exchangeHub.add(client);
+    // A quiet pair sends nothing for a while; proxies (Cloudflare: 100s) close
+    // a connection that says nothing at all.
+    const ping = setInterval(() => socket.ping(), 30_000);
+    socket.on('close', () => {
+      clearInterval(ping);
+      app.exchangeHub.remove(client);
+    });
+    socket.on('message', (raw) => {
+      let msg;
+      try {
+        msg = JSON.parse(String(raw));
+      } catch {
+        return;
+      }
+      if (msg?.type !== 'subscribe') return;
+      client.symbol = isSymbol(msg.symbol) ? msg.symbol : null;
+      client.userId = isUUID(msg.user_id) ? msg.user_id : null;
+      app.exchangeHub.snapshot(client);
+    });
+    app.exchangeHub.send(client, { type: 'status', kafka: exchange.status() });
+  });
+}

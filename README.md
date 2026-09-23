@@ -13,6 +13,8 @@ It has **no exchange credentials and never talks to an exchange**. The manual tr
 | Redis `marketbot:rpc:*` | job queue for the endpoints that need a live exchange call | `internal/botbridge` |
 | Postgres `manual_orders`, `manual_order_legs` | operator orders and the per-venue legs placed for them | `arbitrage.ManualDesk` |
 | Postgres `providers` | which venues exist, which are active, and their credentials and hosts | `marketbot seed`, and this service's providers page |
+| Postgres schema `exchange` | the exchange's users, balances, orders and trades | **marketbot-engine**'s exchange module (not the bot) |
+| Kafka `exchange.*` | order commands out; the exchange's events and books in | marketbot-engine, see Market below |
 
 ## Running
 
@@ -70,9 +72,11 @@ All under `/api/v1`, with the same paths, parameters and response shapes the Go 
 
 **Manual trade** (`/manual-trade`): `GET /manual-orders/config`, `POST /manual-orders/quote`, `POST /manual-orders`, `POST /manual-orders/:id/cancel` (all run inside the bot), and `GET /manual-orders`, `/manual-orders/:id` (Postgres). Placing and cancelling require the header `x-marketbot-intent: manual-order` — a header another origin cannot send without a CORS preflight, which is what stops a cross-site form riding the browser's cached basic-auth credentials. Placing also needs `MANUAL_ORDERS_ENABLED=true` **on the bot**, and the preview's `expected_avg_price` / `expected_quantity`; the bot re-routes against live balances and answers 409 if the books moved past the tolerance.
 
+**Market** (`/market`): `GET /exchange/status`, `/exchange/symbols`, `/exchange/depth/:symbol`, `/exchange/users`, `/exchange/users/:id/balances`, `/exchange/orders`, `/exchange/trades` (Postgres and Kafka), `POST /exchange/orders`, `POST /exchange/orders/:id/cancel`, `POST /exchange/orders/cancel-all`, `POST /exchange/users/:id/faucet`, and the WebSocket `/exchange/ws`. Every POST needs `x-marketbot-intent: market-order`. See Market below.
+
 `POST /test-order` is kept for compatibility; like the Go original it only echoes the request.
 
-Pages: `/`, `/dashboard`, `/providers`, `/provider-edit`, `/manual-trade`, `/incidents`, `/balances`, `/reconciliation`, `/profit`, `/orders`, `/opportunities`, `/statistics`, `/order-audit`, `/request-logs`, plus `/static/*`.
+Pages: `/`, `/dashboard`, `/market`, `/providers`, `/provider-edit`, `/manual-trade`, `/incidents`, `/balances`, `/reconciliation`, `/profit`, `/orders`, `/opportunities`, `/statistics`, `/order-audit`, `/request-logs`, plus `/static/*`.
 
 ## Provider settings
 
@@ -86,6 +90,22 @@ It still holds no exchange credentials in the sense that matters: it encrypts a 
 - **Only known codes can be added.** The bot registers a fixed set (`nobitex`, `wallex`, `tabdeal`, `bitpin`, `ramzinex`, `abanprime`); any other code is logged as unknown and skipped. Adding a venue is a Go package in the bot first and a row second. The catalogue in `src/lib/providers.js` and the switch in `marketbot/internal/provider/registration` are one contract.
 - **Hosts are overrides, not the `base_url` column.** Each exchange package has its own host as a const; a value set here goes into `providers.config` and wins over it. The `providers.base_url` column is left alone and shown for reference only — three of the six values `marketbot seed` wrote named a host the bot has never called, so honouring it would have broken working venues. Aban Tether Prime is the exception: it publishes no fixed host, so it is required, and without one the bot skips the venue.
 - **Deactivate, never delete.** `providers.id` is a foreign key from `provider_symbol_map` and `hedge_orders`, so there is no delete: a venue is taken out of trading by deactivating it.
+
+## Market
+
+`/market` is a trading screen for the exchange's own order book, the way Nobitex, Wallex or Binance show theirs: the book with depth bars, buy and sell limit-order forms, balances, market trades, and the user's open orders, history and trades, updated live over a WebSocket, with a notification for every fill. It exists to test the matching engine with real books before real users do.
+
+- **The matching is not here.** It runs in marketbot-engine (`src/exchange`), which is the only writer of the `exchange` schema. This service validates an order, sends it on `exchange.commands.v1`, and waits (10s) for the engine's one answer on `exchange.events.v1`; the reply is whatever the engine did - resting, filled, partly filled, or refused with a reason (`insufficient_balance` and so on).
+- **What an order matches against.** Other users' resting orders, and every venue's liquidity from the consolidated book, fee-inclusive - price first, users first at an equal price. A resting order fills when the consolidated book later moves across it. No fee is charged to users yet.
+- **Demo or live.** In the engine's demo mode (the default) a fill against a venue's liquidity is recorded on the exchange only. In live mode (`EXCHANGE_TRADING_MODE=live` on the engine **and** `EXCHANGE_HEDGING_ENABLED=true` on the bot) the bot places it on the venue first and the user gets only what executed; with the bot's `SIMULATE_ORDERS` on, that whole path runs and nothing reaches a venue. The page shows which of these it is in (the **Mode** badge, with the reason in its tooltip), asks for confirmation before an order that would spend real money, and says in a notification whenever a venue filled less than it was asked for, and why. In live mode the dashboard waits up to 70s for the engine's answer, since it comes after real venue orders.
+- **Demo users only.** The engine creates `demo` and `demo2` (10,000,000,000 Toman and 100,000 USDT each) the first time it starts with `EXCHANGE_ENABLED=true`. Two, so orders can meet user against user. The page trades as either one, and **+ Test funds** credits the selected one 1,000,000,000 Toman plus that much of the pair's coin. The API refuses to trade for, or credit, a user that is not a demo user.
+- **The fill preview is an estimate** made from the book on screen, walking it the way the engine does. The engine's answer is what counts; comparing the two is half the point of the page.
+- **Without Kafka** (`KAFKA_BROKERS` empty or unreachable) every other page works and the market page says why it cannot trade. Without the engine, orders answer 504 after 10s, and the page says no book has arrived.
+- **Behind nginx** the WebSocket has its own `location` block, because the shared proxy snippet clears the `Connection` header an upgrade needs. The server pings every 30s so an idle socket survives Cloudflare.
+
+To try it locally: start Postgres, Redis and Kafka from the marketbot repo (`docker compose up -d`, which also creates the topics), publish real books with `KAFKA_BROKERS=localhost:9092 go run ./cmd/test-marketstream` there, run marketbot-engine with `EXCHANGE_ENABLED=true`, then `npm start` here and open `/market`.
+
+`src/gen` is generated from `../marketbot-contracts` by `npm run proto` and committed; never edit it by hand.
 
 ## Languages
 
@@ -101,6 +121,7 @@ The dashboard ships in English and Persian (فارسی) and switches without a r
 
 ## Things that must stay in step with the bot
 
+- **The `exchange.*` Kafka messages** are a contract with marketbot-engine, defined in `marketbot-contracts`. Change the `.proto`, then run `npm run proto` here and in the engine.
 - **Redis keys and the bot-config shape** are a contract with `marketbot/internal/botbridge`. Change both together.
 - **The credential envelope and the `providers.config` field names** are a contract with `marketbot/internal/provider/registration`. `src/lib/credentials.js` and that package's `credentials.go` must agree byte for byte — each pins a blob the other produced (`test/providers.test.js`, `credentials_test.go`) precisely so they cannot drift together. A change to either orphans every key already stored.
 - **Fees, trade sizes and order limits are never copied here.** They come from the bot's published config. A separate fee table once drifted and the dashboard advertised profit the executor would never trade.

@@ -1,0 +1,12 @@
+# Generates JavaScript for the exchange's Kafka contracts, which the market page
+# talks to the engine through. The schemas live in the sibling
+# marketbot-contracts repo; the output is committed so a build never needs it.
+version: v2
+inputs:
+  - directory: ../marketbot-contracts/proto
+    paths:
+      - ../marketbot-contracts/proto/marketbot/exchange
+plugins:
+  - local: protoc-gen-es
+    out: src/gen
+    opt: [target=js, import_extension=js]

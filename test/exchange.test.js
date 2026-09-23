@@ -1,0 +1,235 @@
+import assert from 'node:assert/strict';
+import { EventEmitter, once } from 'node:events';
+import { test } from 'node:test';
+
+import { buildApp } from '../src/app.js';
+import { normalizeOrderRequest } from '../src/lib/exchange.js';
+
+const DEMO = '11111111-1111-4111-8111-111111111111';
+const REAL = '22222222-2222-4222-8222-222222222222';
+const INTENT = { 'x-marketbot-intent': 'market-order' };
+
+/** The bridge's surface, with the engine's answers decided by `answer`. */
+class FakeExchange extends EventEmitter {
+  constructor(answer) {
+    super();
+    this.answer = answer;
+    this.sent = [];
+    this.books = new Map();
+  }
+  status() {
+    return { configured: true, connected: true, error: null, since: null };
+  }
+  depth(symbol) {
+    return this.books.get(symbol) ?? null;
+  }
+  symbols() {
+    return [...this.books.keys()];
+  }
+  tradingMode() {
+    return [...this.books.values()][0]?.trading_mode ?? null;
+  }
+  async place(value) {
+    this.sent.push({ kind: 'place', ...value });
+    return this.answer(value);
+  }
+  async cancel(value) {
+    this.sent.push({ kind: 'cancel', ...value });
+    return this.answer(value);
+  }
+  async close() {}
+}
+
+/** Answers the handful of queries the routes make, by what they select from. */
+function fakePg({ missingTables = false } = {}) {
+  const queries = [];
+  return {
+    queries,
+    async query(sql, params) {
+      queries.push({ sql, params });
+      if (missingTables) throw Object.assign(new Error('relation "exchange.users" does not exist'), { code: '42P01' });
+      if (sql.includes('FROM exchange.users WHERE id')) {
+        if (params[0] === DEMO) return { rows: [{ id: DEMO, username: 'demo', display_name: 'Demo trader', is_demo: true }] };
+        if (params[0] === REAL) return { rows: [{ id: REAL, username: 'real', display_name: 'Real', is_demo: false }] };
+        return { rows: [] };
+      }
+      if (sql.includes('FROM exchange.balances WHERE user_id = $1')) {
+        return { rows: [{ asset: 'IRT', available: 5, locked: 0 }] };
+      }
+      return { rows: [], rowCount: 1 };
+    },
+  };
+}
+
+const quietRedis = {
+  async get() { return null; },
+  async ping() { return 'PONG'; },
+  async smembers() { return []; },
+  async scan() { return ['0', []]; },
+  async mget() { return []; },
+};
+
+const order = (over = {}) => ({
+  id: 'o1', user_id: DEMO, symbol: 'USDT_IRT', side: 'buy', price: '100000', quantity: '2',
+  filled_quantity: '0', filled_quote: '0', status: 'open', ...over,
+});
+
+async function app(opts = {}) {
+  const exchange = opts.exchange ?? new FakeExchange(() => ({ command_id: 'c', rejected_reason: '', orders: [order()], trades: [] }));
+  const pg = opts.pg ?? fakePg();
+  const a = await buildApp({ pg, redis: quietRedis, exchange, logger: false });
+  return { app: a, exchange, pg };
+}
+
+test('order requests are checked before anything is sent', () => {
+  const ok = normalizeOrderRequest({ symbol: 'usdt_irt', side: 'buy', user_id: DEMO, price: 100000.5, quantity: '0.12345678' });
+  assert.deepEqual(ok.value, { symbol: 'USDT_IRT', side: 'buy', user_id: DEMO, price: '100000.5', quantity: '0.12345678' });
+
+  const bad = [
+    { symbol: 'USDT', side: 'buy', user_id: DEMO, price: '1', quantity: '1' },
+    { symbol: 'USDT_IRT', side: 'hold', user_id: DEMO, price: '1', quantity: '1' },
+    { symbol: 'USDT_IRT', side: 'buy', user_id: 'me', price: '1', quantity: '1' },
+    { symbol: 'USDT_IRT', side: 'buy', user_id: DEMO, price: '0', quantity: '1' },
+    { symbol: 'USDT_IRT', side: 'buy', user_id: DEMO, price: '1', quantity: '0.000000001' },
+    { symbol: 'USDT_IRT', side: 'buy', user_id: DEMO, price: '1e5', quantity: '1' },
+  ];
+  for (const body of bad) assert.ok(normalizeOrderRequest(body).error, JSON.stringify(body));
+});
+
+test('placing needs the page intent header, a valid order and a demo user', async () => {
+  const { app: a, exchange } = await app();
+  const body = { user_id: DEMO, symbol: 'USDT_IRT', side: 'buy', price: '100000', quantity: '2' };
+
+  let res = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', payload: body });
+  assert.equal(res.statusCode, 403);
+
+  res = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT, payload: { ...body, price: 'x' } });
+  assert.equal(res.statusCode, 400);
+
+  res = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT, payload: { ...body, user_id: REAL } });
+  assert.equal(res.statusCode, 403);
+  assert.match(res.json().error, /demo/);
+
+  res = await a.inject({
+    method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
+    payload: { ...body, user_id: '33333333-3333-4333-8333-333333333333' },
+  });
+  assert.equal(res.statusCode, 404);
+  assert.equal(exchange.sent.length, 0, 'nothing reached the engine');
+
+  res = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT, payload: body });
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.json().order.status, 'open');
+  assert.deepEqual(exchange.sent, [{ kind: 'place', ...body }]);
+  await a.close();
+});
+
+test("the engine's refusal comes back as 409 with its reason", async () => {
+  const exchange = new FakeExchange(() => ({ command_id: 'c', rejected_reason: 'insufficient_balance', orders: [], trades: [] }));
+  const { app: a } = await app({ exchange });
+  const res = await a.inject({
+    method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
+    payload: { user_id: DEMO, symbol: 'USDT_IRT', side: 'buy', price: '100000', quantity: '2000' },
+  });
+  assert.equal(res.statusCode, 409);
+  assert.equal(res.json().reason, 'insufficient_balance');
+  assert.match(res.json().error, /insufficient balance/);
+  await a.close();
+});
+
+test('without the exchange tables the API says to start the engine', async () => {
+  const { app: a } = await app({ pg: fakePg({ missingTables: true }) });
+  const res = await a.inject('/api/v1/exchange/users');
+  assert.equal(res.statusCode, 503);
+  assert.match(res.json().error, /EXCHANGE_ENABLED=true/);
+  await a.close();
+});
+
+test('without Kafka the page is served and orders answer 503', async () => {
+  const a = await buildApp({ pg: fakePg(), redis: quietRedis, logger: false });
+  assert.equal((await a.inject('/market')).statusCode, 200);
+  const res = await a.inject({
+    method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
+    payload: { user_id: DEMO, symbol: 'USDT_IRT', side: 'sell', price: '1', quantity: '1' },
+  });
+  assert.equal(res.statusCode, 503);
+  assert.match(res.json().error, /KAFKA_BROKERS/);
+  await a.close();
+});
+
+test('test funds are only for demo users, and credit Toman plus the base', async () => {
+  const { app: a, exchange, pg } = await app();
+  exchange.books.set('USDT_IRT', { symbol: 'USDT_IRT', last_price: '100000', bids: [], asks: [] });
+
+  let res = await a.inject({ method: 'POST', url: `/api/v1/exchange/users/${REAL}/faucet`, headers: INTENT, payload: { symbol: 'USDT_IRT' } });
+  assert.equal(res.statusCode, 403);
+
+  res = await a.inject({ method: 'POST', url: `/api/v1/exchange/users/${DEMO}/faucet`, headers: INTENT, payload: { symbol: 'USDT_IRT' } });
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json().credited, { IRT: 1_000_000_000, USDT: 10000 });
+  const credit = pg.queries.find((q) => q.sql.includes('INSERT INTO exchange.balances'));
+  assert.deepEqual(credit.params, [DEMO, 1_000_000_000, 'USDT', '10000.00000000']);
+  await a.close();
+});
+
+test('the websocket streams the book, trades, and the subscribed user\'s orders and balances', async () => {
+  const { app: a, exchange } = await app();
+  exchange.books.set('USDT_IRT', { symbol: 'USDT_IRT', bids: [{ price: '99000', quantity: '1' }], asks: [] });
+  await a.ready();
+
+  // The server speaks first (its status), so the listener goes on before the socket opens.
+  const inbox = [];
+  const ws = await a.injectWS('/api/v1/exchange/ws', {}, {
+    onInit: (socket) => socket.on('message', (raw) => inbox.push(JSON.parse(String(raw)))),
+  });
+  const waitFor = async (type) => {
+    for (;;) {
+      const i = inbox.findIndex((m) => m.type === type);
+      if (i >= 0) return inbox.splice(i, 1)[0];
+      await once(ws, 'message');
+    }
+  };
+
+  assert.equal((await waitFor('status')).kafka.connected, true);
+  ws.send(JSON.stringify({ type: 'subscribe', symbol: 'USDT_IRT', user_id: DEMO }));
+  assert.equal((await waitFor('depth')).depth.bids[0].price, '99000');
+  assert.deepEqual((await waitFor('balances')).balances, [{ asset: 'IRT', available: 5, locked: 0 }]);
+
+  // Another user's order fills against the demo user's resting bid.
+  exchange.emit('event', {
+    symbol: 'USDT_IRT',
+    command_id: 'someone-else',
+    rejected_reason: '',
+    orders: [order({ status: 'filled', filled_quantity: '2' }), order({ id: 'o2', user_id: 'other', side: 'sell' })],
+    trades: [{ id: 't1', symbol: 'USDT_IRT', price: '100000', quantity: '2', taker_side: 'sell', buy_user_id: DEMO, sell_user_id: 'other', venue: '' }],
+  });
+  assert.equal((await waitFor('trades')).trades[0].id, 't1');
+  const mine = await waitFor('user');
+  assert.deepEqual(mine.orders.map((o) => o.id), ['o1'], "only the subscribed user's orders");
+  assert.equal(mine.trades.length, 1);
+  await waitFor('balances');
+
+  // A book for another pair is not sent to this client.
+  exchange.emit('depth', { symbol: 'BTC_IRT', bids: [], asks: [] });
+  exchange.emit('depth', { symbol: 'USDT_IRT', bids: [], asks: [{ price: '101000', quantity: '3' }] });
+  assert.equal((await waitFor('depth')).depth.symbol, 'USDT_IRT');
+
+  ws.terminate();
+  await a.close();
+});
+
+test('status says which mode the exchange trades in and whether the bot would hedge', async () => {
+  const exchange = new FakeExchange(() => null);
+  exchange.books.set('USDT_IRT', { symbol: 'USDT_IRT', trading_mode: 'live', bids: [], asks: [] });
+  const cfg = { published_at: 'x', exchange_hedging: { available: true, enabled: true, simulated: true, max_notional_toman: 5_000_000 } };
+  const redis = { ...quietRedis, async get(key) { return key === 'marketbot:bot:config' ? JSON.stringify(cfg) : null; } };
+  const a = await buildApp({ pg: fakePg(), redis, exchange, logger: false });
+  const body = (await a.inject('/api/v1/exchange/status')).json();
+  assert.equal(body.trading_mode, 'live');
+  assert.deepEqual(body.hedging, { bot_running: true, available: true, enabled: true, simulated: true, max_notional_toman: 5_000_000 });
+  await a.close();
+
+  const offline = await buildApp({ pg: fakePg(), redis: quietRedis, exchange, logger: false });
+  assert.deepEqual((await offline.inject('/api/v1/exchange/status')).json().hedging, { bot_running: false });
+  await offline.close();
+});

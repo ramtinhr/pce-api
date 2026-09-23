@@ -1304,6 +1304,404 @@ code {
     margin-top: 2px;
 }
 
+/* ---------- Market page ---------- */
+/* Full width: a trading screen reads across, and a 1320px cap leaves the book,
+   the forms and the trades each too narrow for a price and its depth. */
+.page-market .container { max-width: none; padding: 16px 20px 40px; }
+.page-market .content-body { padding-top: 0; }
+
+.mk-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 26px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    margin-bottom: 14px;
+}
+.mk-pair { display: flex; align-items: center; gap: 10px; }
+.mk-pair-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), #8b5cf6);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    flex: none;
+}
+.mk-pair select {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    color: var(--text);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    padding: 4px 6px;
+    cursor: pointer;
+    outline: none;
+}
+.mk-pair select:hover, .mk-pair select:focus { border-color: var(--border); background: var(--surface-2); }
+.mk-pair select option { background: var(--surface); }
+.mk-stat { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.mk-stat > span {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-faint);
+    white-space: nowrap;
+}
+.mk-stat strong { font-family: var(--mono); font-size: 13.5px; font-weight: 650; white-space: nowrap; }
+.mk-stat strong.mk-last { font-size: 19px; }
+.mk-up { color: var(--green); }
+.mk-down { color: var(--red); }
+.mk-dim { color: var(--text-dim); }
+.mk-warn { color: var(--red); }
+.mk-spacer { flex: 1 1 0; }
+.mk-user { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.mk-user .filter-field select { min-width: 200px; }
+
+.mk-grid {
+    display: grid;
+    grid-template-columns: minmax(300px, 1fr) minmax(380px, 1.3fr) minmax(260px, 0.9fr);
+    gap: 14px;
+    align-items: start;
+    margin-bottom: 14px;
+}
+.mk-grid > section.panel { margin-bottom: 0; min-width: 0; padding: 14px; }
+.page-market section.panel .panel-header { margin-bottom: 10px; }
+@media (max-width: 1320px) {
+    .mk-grid { grid-template-columns: minmax(300px, 1fr) minmax(360px, 1.25fr); }
+    .mk-trades { grid-column: 1 / -1; }
+}
+@media (max-width: 880px) {
+    .mk-grid { grid-template-columns: minmax(0, 1fr); }
+    .page-market .container { padding: 12px 16px 32px; }
+    .mk-spacer { display: none; }
+}
+
+/* The book: three columns of figures, a depth bar behind each row growing
+   from the figures' end, asks above the spread and bids below it. */
+.mk-book-head,
+.mk-row,
+.mk-trade-head,
+.mk-trade-row {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr 1.1fr;
+    gap: 8px;
+    padding: 0 8px;
+}
+.mk-book-head,
+.mk-trade-head {
+    font-size: 10.5px;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding-bottom: 6px;
+}
+.mk-book-head > :not(:first-child),
+.mk-row > :not(:first-child),
+.mk-trade-head > :not(:first-child),
+.mk-trade-row > :not(:first-child) { text-align: end; }
+
+.mk-side { display: flex; flex-direction: column; min-height: calc(var(--rows, 16) * 21px); }
+.mk-asks { justify-content: flex-end; }
+.mk-row {
+    position: relative;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 21px;
+    cursor: pointer;
+    border-radius: 4px;
+    font-variant-numeric: tabular-nums;
+}
+.mk-row::before {
+    content: '';
+    position: absolute;
+    inset-block: 1px;
+    inset-inline-end: 0;
+    width: var(--depth, 0%);
+    border-radius: 3px;
+    pointer-events: none;
+    transition: width 0.25s ease;
+}
+.mk-row.ask::before { background: var(--red-soft); }
+.mk-row.bid::before { background: var(--green-soft); }
+.mk-row > * { position: relative; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-row:hover { background: var(--surface-hover); }
+.mk-row.ask .mk-price { color: var(--red); }
+.mk-row.bid .mk-price { color: var(--green); }
+/* The user's own orders: a rule on the row's start edge. */
+.mk-row.mine { box-shadow: inset 2px 0 0 var(--amber); }
+[dir="rtl"] .mk-row.mine { box-shadow: inset -2px 0 0 var(--amber); }
+.mk-user-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    margin-inline-end: 6px;
+    vertical-align: middle;
+}
+.mk-mine-mark {
+    display: inline-block;
+    width: 3px;
+    height: 11px;
+    border-radius: 2px;
+    background: var(--amber);
+    margin-inline-end: 6px;
+    vertical-align: middle;
+}
+.mk-book-empty { color: var(--text-faint); font-size: 12px; text-align: center; padding: 18px 8px; }
+.mk-mid {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px;
+    margin: 6px 0;
+    border-block: 1px solid var(--border-soft);
+}
+.mk-mid strong { font-family: var(--mono); font-size: 18px; font-weight: 700; }
+.mk-mid span { font-size: 11.5px; color: var(--text-dim); font-family: var(--mono); }
+.mk-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-soft);
+    font-size: 11px;
+    color: var(--text-faint);
+}
+
+/* Which halves of the book to show, drawn as the book itself. */
+.mk-view-icon {
+    display: block;
+    width: 13px;
+    height: 12px;
+    border-radius: 2px;
+    background: linear-gradient(var(--red) 0 45%, transparent 45% 55%, var(--green) 55%);
+    opacity: 0.85;
+}
+.mk-view-icon.bids { background: var(--green); }
+.mk-view-icon.asks { background: var(--red); }
+#bookView button { padding: 5px 9px; }
+
+/* Order entry: buy and sell side by side, as on the venues' own screens. */
+.mk-forms { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 560px) { .mk-forms { grid-template-columns: minmax(0, 1fr); } }
+.mk-form { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
+.mk-avail { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--text-dim); }
+.mk-avail b { font-family: var(--mono); color: var(--text); font-weight: 600; overflow-wrap: anywhere; text-align: end; }
+.mk-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0 10px;
+    transition: border-color 0.15s ease;
+}
+.mk-field:focus-within { border-color: var(--accent); }
+.mk-field label { font-size: 11.5px; color: var(--text-faint); white-space: nowrap; }
+.mk-field input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13.5px;
+    padding: 9px 2px;
+    text-align: end;
+}
+.mk-field .unit { font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+.mk-best {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    border: none;
+    border-radius: 999px;
+    font: inherit;
+    font-size: 10.5px;
+    font-weight: 600;
+    padding: 2px 8px;
+    cursor: pointer;
+}
+.mk-pcts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mk-pcts button {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-dim);
+    font: inherit;
+    font-size: 11px;
+    padding: 4px 0;
+    cursor: pointer;
+    transition: border-color 0.12s ease, color 0.12s ease;
+}
+.mk-pcts button:hover { border-color: var(--accent); color: var(--text); }
+.mk-preview {
+    font-size: 11.5px;
+    color: var(--text-dim);
+    background: var(--surface-2);
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    padding: 8px 10px;
+    line-height: 1.6;
+    min-height: 58px;
+}
+.mk-preview b { font-family: var(--mono); color: var(--text); font-weight: 600; }
+/* Filled buttons, one fixed pair in both themes: the dark theme's --green is
+   bright enough that white on it would be unreadable. */
+.mk-submit {
+    width: 100%;
+    padding: 11px;
+    border: none;
+    border-radius: 8px;
+    color: #fff;
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: filter 0.15s ease, opacity 0.15s ease;
+}
+.mk-submit.buy { background: #1b9150; }
+.mk-submit.sell { background: #d23c3c; }
+.mk-submit:hover { filter: brightness(1.08); }
+.mk-submit:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
+
+.mk-subhead {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-faint);
+    margin: 18px 0 8px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-soft);
+}
+.mk-balances { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.mk-balances th {
+    text-align: start;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 4px 6px;
+}
+.mk-balances td { padding: 5px 6px; font-family: var(--mono); border-top: 1px solid var(--border-soft); }
+.mk-balances th:not(:first-child), .mk-balances td:not(:first-child) { text-align: end; }
+.mk-balances td:first-child { font-family: var(--sans); font-weight: 600; }
+.mk-empty { color: var(--text-faint); font-size: 12px; text-align: center; padding: 16px 8px; }
+
+/* Market trades: newest first, coloured by the taker's side, with where the
+   liquidity came from in a column of its own. */
+.mk-trade-head,
+.mk-trade-row { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr) 62px 66px; }
+.mk-trade-row > :last-child { text-align: end; }
+#marketTrades { max-height: calc(34 * 23px); overflow-y: auto; }
+.mk-trade-row {
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 23px;
+    border-radius: 4px;
+    font-variant-numeric: tabular-nums;
+}
+.mk-trade-row > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-trade-row.buy .mk-price { color: var(--green); }
+.mk-trade-row.sell .mk-price { color: var(--red); }
+.mk-trade-row.flash { animation: mkFlash 1.2s ease; }
+@keyframes mkFlash { from { background: var(--accent-soft); } to { background: transparent; } }
+.mk-src {
+    display: inline-block;
+    max-width: 100%;
+    font-style: normal;
+    font-family: var(--sans);
+    font-size: 10px;
+    line-height: 16px;
+    color: var(--text-faint);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0 6px;
+    vertical-align: middle;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.mk-src.user { color: var(--accent-text); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+
+/* The user's orders. */
+.mk-orders .panel-header { margin-bottom: 12px; }
+.mk-count {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0 7px;
+    margin-inline-start: 4px;
+}
+.mk-table { min-width: 860px; font-size: 12.5px; }
+.mk-table td { padding: 8px 12px; }
+.mk-fill { display: flex; flex-direction: column; gap: 4px; min-width: 90px; }
+.mk-fill .mt-progress { margin: 0; height: 3px; }
+
+/* Notifications: bottom corner on the inline end, newest on top. */
+.mk-toasts {
+    position: fixed;
+    inset-block-end: 20px;
+    inset-inline-end: 20px;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: min(380px, calc(100vw - 32px));
+    pointer-events: none;
+}
+@media (max-width: 640px) { .mk-toasts { inset-inline-end: 16px; inset-block-end: 16px; } }
+.mk-toast {
+    pointer-events: auto;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-inline-start: 3px solid var(--accent);
+    border-radius: 10px;
+    box-shadow: var(--shadow), 0 2px 10px rgba(0, 0, 0, 0.18);
+    padding: 10px 12px;
+    font-size: 12.5px;
+    animation: mkToastIn 0.18s ease;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.mk-toast.leaving { opacity: 0; transform: translateY(6px); }
+.mk-toast.buy { border-inline-start-color: var(--green); }
+.mk-toast.sell { border-inline-start-color: var(--amber); }
+.mk-toast.error { border-inline-start-color: var(--red); }
+.mk-toast-body { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; line-height: 1.45; }
+.mk-toast-body span { color: var(--text-dim); overflow-wrap: anywhere; }
+.mk-toast.error strong { color: var(--red); }
+.mk-toast-close {
+    background: none;
+    border: none;
+    color: var(--text-faint);
+    font-size: 17px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 2px;
+}
+.mk-toast-close:hover { color: var(--text); }
+@keyframes mkToastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
 /* ---------- Right-to-left ---------- */
 /* Direction itself is handled by logical properties above; what is left here is
    the handful of things that carry a direction of their own. The typeface is
@@ -1339,6 +1737,17 @@ code {
 [dir="rtl"] .chart-box,
 [dir="rtl"] .chart-canvas {
     direction: ltr;
+}
+
+/* Prices and sizes on the market page are Latin figures in columns; mirrored
+   they would still read correctly, but a grouped number next to a unit must not
+   have its parts reordered by the bidi algorithm. */
+[dir="rtl"] .mk-row > *,
+[dir="rtl"] .mk-trade-row > *,
+[dir="rtl"] .mk-stat strong,
+[dir="rtl"] .mk-mid strong,
+[dir="rtl"] .mk-field input {
+    unicode-bidi: plaintext;
 }
 
 /* A disclosure triangle points at the content it opens. */

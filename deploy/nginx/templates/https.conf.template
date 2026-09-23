@@ -56,6 +56,23 @@ server {
         include /etc/nginx/snippets/marketbot-proxy.conf;
     }
 
+    # The market page's live feed. A WebSocket needs the upgrade passed on,
+    # which the shared snippet's `Connection ""` would strip, and it stays open
+    # far longer than any request - so this block does not include it.
+    location = /api/v1/exchange/ws {
+        proxy_pass http://marketbot;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        "upgrade";
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout    1h;
+        proxy_send_timeout    1h;
+    }
+
     location / {
         proxy_pass http://marketbot;
         include /etc/nginx/snippets/marketbot-proxy.conf;

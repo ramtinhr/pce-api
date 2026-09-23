@@ -34,6 +34,16 @@ export const config = {
     db: int('REDIS_DB', 0),
   },
 
+  // Kafka, for the market page's exchange (marketbot-engine). Empty disables it:
+  // every other page works without Kafka.
+  kafka: {
+    brokers: str('KAFKA_BROKERS', '')
+      .split(',')
+      .map((b) => b.trim())
+      .filter(Boolean),
+    clientId: str('KAFKA_CLIENT_ID', 'marketbot-api'),
+  },
+
   // Only a fallback: the bot publishes the interval it actually records at.
   tickerHistoryIntervalSeconds: Number(str('TICKER_HISTORY_INTERVAL_SECONDS', '10')) || 10,
 };

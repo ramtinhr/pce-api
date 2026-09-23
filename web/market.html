@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark" data-i18n-doc-title="market.docTitle">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MarketBot · Market</title>
+    <link rel="stylesheet" href="/static/app.css">
+    <script src="/static/i18n.js"></script>
+    <script src="/static/locales/en.js"></script>
+    <script src="/static/locales/fa.js"></script>
+</head>
+<body class="page-market">
+<div class="app-shell">
+    <div class="sidebar-scrim" id="sidebarScrim"></div>
+    <aside class="sidebar"></aside>
+
+    <div class="main">
+        <div class="topbar"></div>
+
+        <div class="container">
+            <div class="content-body">
+
+                <div class="error-banner" id="errorBanner">
+                    <span>&#9888;&#65039;</span>
+                    <span id="errorText" data-i18n="error.banner"></span>
+                </div>
+                <div class="mt-notice" id="mkNotice" hidden></div>
+
+                <!-- Pair and ticker -->
+                <div class="mk-bar">
+                    <div class="mk-pair">
+                        <div class="mk-pair-icon" id="pairIcon" aria-hidden="true"></div>
+                        <select id="symbolSelect" data-i18n-aria-label="market.pair"></select>
+                    </div>
+                    <div class="mk-stat">
+                        <span data-i18n="market.last"></span>
+                        <strong class="mk-last" id="tLast">—</strong>
+                    </div>
+                    <div class="mk-stat">
+                        <span data-i18n="market.bestBid"></span>
+                        <strong class="mk-up" id="tBid">—</strong>
+                    </div>
+                    <div class="mk-stat">
+                        <span data-i18n="market.bestAsk"></span>
+                        <strong class="mk-down" id="tAsk">—</strong>
+                    </div>
+                    <div class="mk-stat">
+                        <span data-i18n="market.spread"></span>
+                        <strong id="tSpread">—</strong>
+                    </div>
+                    <div class="mk-stat">
+                        <span data-i18n="market.liquidity"></span>
+                        <strong><span class="status-badge pending" id="tLiquidity" data-i18n="market.liquidity.none"></span></strong>
+                    </div>
+                    <div class="mk-stat" id="modeStat" hidden>
+                        <span data-i18n="market.mode"></span>
+                        <strong><span class="status-badge" id="tMode"></span></strong>
+                    </div>
+                    <div class="mk-spacer"></div>
+                    <div class="mk-user">
+                        <div class="filter-field">
+                            <label for="userSelect" data-i18n="market.tradingAs"></label>
+                            <select id="userSelect"></select>
+                        </div>
+                        <button class="btn" id="faucetBtn" type="button" data-i18n="market.faucet" data-i18n-title="market.faucet.hint"></button>
+                    </div>
+                </div>
+
+                <div class="mk-grid">
+                    <!-- Order book -->
+                    <section class="panel mk-book">
+                        <div class="panel-header">
+                            <h2 data-i18n="market.book.title"></h2>
+                            <div class="toolbar-group">
+                                <div class="segmented" id="bookView">
+                                    <button type="button" data-view="both" class="active" data-i18n-title="market.book.view.both" data-i18n-aria-label="market.book.view.both">
+                                        <span class="mk-view-icon both" aria-hidden="true"></span>
+                                    </button>
+                                    <button type="button" data-view="bids" data-i18n-title="market.book.view.bids" data-i18n-aria-label="market.book.view.bids">
+                                        <span class="mk-view-icon bids" aria-hidden="true"></span>
+                                    </button>
+                                    <button type="button" data-view="asks" data-i18n-title="market.book.view.asks" data-i18n-aria-label="market.book.view.asks">
+                                        <span class="mk-view-icon asks" aria-hidden="true"></span>
+                                    </button>
+                                </div>
+                                <select class="toolbar-select" id="groupSelect" data-i18n-aria-label="market.book.group"></select>
+                            </div>
+                        </div>
+                        <div class="mk-book-head">
+                            <span id="bhPrice"></span>
+                            <span id="bhAmount"></span>
+                            <span data-i18n="market.book.total"></span>
+                        </div>
+                        <div class="mk-side mk-asks" id="asks"></div>
+                        <div class="mk-mid" id="bookMid">
+                            <strong id="midLast">—</strong>
+                            <span id="midSpread"></span>
+                        </div>
+                        <div class="mk-side mk-bids" id="bids"></div>
+                        <div class="mk-legend">
+                            <span><i class="mk-user-dot" aria-hidden="true"></i><span data-i18n="market.book.legend.users"></span></span>
+                            <span><i class="mk-mine-mark" aria-hidden="true"></i><span data-i18n="market.book.legend.mine"></span></span>
+                        </div>
+                    </section>
+
+                    <!-- Order entry and balances -->
+                    <section class="panel mk-trade">
+                        <div class="panel-header">
+                            <h2 data-i18n="market.form.title"></h2>
+                            <span class="panel-hint" data-i18n="market.form.hint"></span>
+                        </div>
+                        <div class="mk-forms">
+                            <form class="mk-form" data-side="buy" novalidate>
+                                <div class="mk-avail"><span data-i18n="market.form.available"></span><b data-role="avail">—</b></div>
+                                <div class="mk-field">
+                                    <label data-i18n="market.form.price"></label>
+                                    <input type="text" inputmode="decimal" autocomplete="off" data-role="price" data-i18n-aria-label="market.form.price">
+                                    <button type="button" class="mk-best" data-role="best" data-i18n="market.form.best" data-i18n-title="market.form.best.buy"></button>
+                                    <span class="unit" data-role="quote"></span>
+                                </div>
+                                <div class="mk-field">
+                                    <label data-i18n="market.form.amount"></label>
+                                    <input type="text" inputmode="decimal" autocomplete="off" data-role="amount" data-i18n-aria-label="market.form.amount">
+                                    <span class="unit" data-role="base"></span>
+                                </div>
+                                <div class="mk-pcts" data-role="pcts">
+                                    <button type="button" data-pct="25">25%</button>
+                                    <button type="button" data-pct="50">50%</button>
+                                    <button type="button" data-pct="75">75%</button>
+                                    <button type="button" data-pct="100">100%</button>
+                                </div>
+                                <div class="mk-field">
+                                    <label data-i18n="market.form.total"></label>
+                                    <input type="text" inputmode="decimal" autocomplete="off" data-role="total" data-i18n-aria-label="market.form.total">
+                                    <span class="unit" data-role="quote"></span>
+                                </div>
+                                <div class="mk-preview" data-role="preview" aria-live="polite"></div>
+                                <button type="submit" class="mk-submit buy" data-role="submit"></button>
+                            </form>
+
+                            <form class="mk-form" data-side="sell" novalidate>
+                                <div class="mk-avail"><span data-i18n="market.form.available"></span><b data-role="avail">—</b></div>
+                                <div class="mk-field">
+                                    <label data-i18n="market.form.price"></label>
+                                    <input type="text" inputmode="decimal" autocomplete="off" data-role="price" data-i18n-aria-label="market.form.price">
+                                    <button type="button" class="mk-best" data-role="best" data-i18n="market.form.best" data-i18n-title="market.form.best.sell"></button>
+                                    <span class="unit" data-role="quote"></span>
+                                </div>
+                                <div class="mk-field">
+                                    <label data-i18n="market.form.amount"></label>
+                                    <input type="text" inputmode="decimal" autocomplete="off" data-role="amount" data-i18n-aria-label="market.form.amount">
+                                    <span class="unit" data-role="base"></span>
+                                </div>
+                                <div class="mk-pcts" data-role="pcts">
+                                    <button type="button" data-pct="25">25%</button>
+                                    <button type="button" data-pct="50">50%</button>
+                                    <button type="button" data-pct="75">75%</button>
+                                    <button type="button" data-pct="100">100%</button>
+                                </div>
+                                <div class="mk-field">
+                                    <label data-i18n="market.form.total"></label>
+                                    <input type="text" inputmode="decimal" autocomplete="off" data-role="total" data-i18n-aria-label="market.form.total">
+                                    <span class="unit" data-role="quote"></span>
+                                </div>
+                                <div class="mk-preview" data-role="preview" aria-live="polite"></div>
+                                <button type="submit" class="mk-submit sell" data-role="submit"></button>
+                            </form>
+                        </div>
+
+                        <div class="mk-subhead" data-i18n="market.balances.title"></div>
+                        <div id="balances"></div>
+                    </section>
+
+                    <!-- Market trades -->
+                    <section class="panel mk-trades">
+                        <div class="panel-header">
+                            <h2 data-i18n="market.trades.title"></h2>
+                        </div>
+                        <div class="mk-trade-head">
+                            <span data-i18n="market.trades.price"></span>
+                            <span data-i18n="market.trades.amount"></span>
+                            <span data-i18n="market.trades.time"></span>
+                            <span data-i18n="market.trades.source"></span>
+                        </div>
+                        <div id="marketTrades"></div>
+                    </section>
+                </div>
+
+                <!-- The user's orders -->
+                <section class="panel mk-orders">
+                    <div class="panel-header">
+                        <div class="segmented" id="ordersTab">
+                            <button type="button" data-tab="open" class="active"><span data-i18n="market.orders.open"></span> <span class="mk-count" id="openCount">0</span></button>
+                            <button type="button" data-tab="history" data-i18n="market.orders.history"></button>
+                            <button type="button" data-tab="trades" data-i18n="market.orders.myTrades"></button>
+                        </div>
+                        <button class="btn mt-small mt-danger" id="cancelAllBtn" type="button" data-i18n="market.orders.cancelAll"></button>
+                    </div>
+                    <div id="ordersContent"></div>
+                </section>
+
+                <footer class="page-footer" data-i18n="market.footer"></footer>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="mk-toasts" id="toasts" aria-live="polite"></div>
+
+<script src="/static/shell.js"></script>
+<script src="/static/app.js"></script>
+<script>
+    const API = '/api/v1/exchange';
+    const UI = window.MarketBotUI;
+    const I18N = window.MarketBotI18n;
+    const esc = (s) => UI.escapeHtml(s);
+    const INTENT = { 'x-marketbot-intent': 'market-order' };
+
+    const BOOK_ROWS = 16;
+    const TRADES_KEPT = 60;
+    const SYMBOL_KEY = 'marketbot-market-symbol';
+    const USER_KEY = 'marketbot-market-user';
+
+    // The engine's refusal codes; the text is the page's to say.
+    const REJECT_KEYS = {
+        invalid_order: 'market.reject.invalidOrder',
+        unknown_user: 'market.reject.unknownUser',
+        insufficient_balance: 'market.reject.insufficientBalance',
+        order_not_found: 'market.reject.orderNotFound',
+        order_closed: 'market.reject.orderClosed',
+        internal_error: 'market.reject.internalError',
+    };
+
+    const state = {
+        symbols: [],
+        symbol: null,
+        users: [],
+        userId: null,
+        depth: null,
+        trades: [],
+        tradeIds: new Set(),
+        lastDirection: 0,
+        open: new Map(),
+        history: [],
+        myTrades: [],
+        balances: [],
+        group: 0,
+        groupFor: null,
+        view: 'both',
+        tab: 'open',
+        ws: null,
+        wsOpen: false,
+        wsDelay: 1000,
+        kafka: null,
+        subscribedAt: 0,
+        statusAt: 0,
+        busy: { buy: false, sell: false },
+        // "demo" or "live" from the engine's books; whether the bot would place
+        // venue orders from /exchange/status.
+        mode: null,
+        hedging: null,
+    };
+
+    // ---- Small helpers ----
+
+    function readStore(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
+    function writeStore(key, value) { try { localStorage.setItem(key, value); } catch (e) { /* private mode */ } }
+
+    const baseOf = (symbol) => String(symbol || '').split('_')[0] || '';
+    const quoteLabel = () => t('common.toman');
+    const pairLabel = (symbol) => `${baseOf(symbol)} / ${quoteLabel()}`;
+    const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+
+    // Persian and Arabic-Indic digits, grouping commas and the Persian decimal
+    // mark all mean the same number; the engine wants plain ASCII decimals.
+    function normalizeDigits(raw) {
+        return String(raw || '')
+            .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06F0))
+            .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+            .replace(/[٫]/g, '.')
+            .replace(/[,٬\s]/g, '');
+    }
+    function parseAmount(raw) {
+        const s = normalizeDigits(raw);
+        return /^\d+(\.\d{1,8})?$/.test(s) && Number(s) > 0 ? s : null;
+    }
+    // Rounded down to 8 places, written without an exponent or trailing zeros.
+    function toAmount(n) {
+        if (!(n > 0) || !Number.isFinite(n)) return '';
+        const floored = Math.floor(n * 1e8 + 1e-6) / 1e8;
+        return floored > 0 ? floored.toFixed(8).replace(/\.?0+$/, '') : '';
+    }
+
+    function priceDigits(v) {
+        if (state.group >= 1) return 0;
+        if (state.group > 0) return Math.min(8, Math.round(-Math.log10(state.group)));
+        const n = Math.abs(num(v));
+        return n >= 1000 ? 2 : n >= 1 ? 4 : 8;
+    }
+    function fmtPrice(v, digits) {
+        if (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) return '—';
+        return I18N.format.number(num(v), { maximumFractionDigits: digits === undefined ? priceDigits(v) : digits });
+    }
+    function fmtQty(v) {
+        if (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) return '—';
+        const n = num(v);
+        return I18N.format.number(n, { maximumFractionDigits: n >= 1000 ? 2 : n >= 1 ? 4 : 8 });
+    }
+    const fmtToman = (v) => I18N.format.number(Math.round(num(v)));
+    const fmtTime = (v) => I18N.format.time(v);
+
+    async function send(method, url, body) {
+        const res = await fetch(url, {
+            method,
+            headers: { 'content-type': 'application/json', ...INTENT },
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, status: res.status, data };
+    }
+
+    function rejectionText(data) {
+        return data && REJECT_KEYS[data.reason] ? t(REJECT_KEYS[data.reason]) : (data && data.error) || t('error.requestFailed');
+    }
+
+    function userName(id) {
+        const u = state.users.find((x) => x.id === id);
+        return u ? u.display_name : t('market.counterparty.user');
+    }
+
+    // ---- Toasts ----
+
+    function toast(kind, title, body, ttl = 6000) {
+        const box = document.getElementById('toasts');
+        const el = document.createElement('div');
+        el.className = `mk-toast ${kind}`;
+        el.innerHTML = `
+            <div class="mk-toast-body">
+                <strong>${esc(title)}</strong>
+                ${body ? `<span>${esc(body)}</span>` : ''}
+            </div>
+            <button type="button" class="mk-toast-close" aria-label="${esc(t('market.toast.close'))}">&times;</button>`;
+        const remove = () => { el.classList.add('leaving'); setTimeout(() => el.remove(), 180); };
+        el.querySelector('button').addEventListener('click', remove);
+        box.prepend(el);
+        while (box.children.length > 5) box.lastElementChild.remove();
+        setTimeout(remove, ttl);
+    }
+
+    const sideWord = (side) => t(side === 'buy' ? 'market.side.buy' : 'market.side.sell');
+
+    /** The toast for an order this page just placed, from the engine's answer. */
+    function toastPlaced(order) {
+        if (!order) return;
+        const base = baseOf(order.symbol);
+        const qty = num(order.quantity);
+        const filled = num(order.filled_quantity);
+        const avg = filled > 0 ? num(order.filled_quote) / filled : 0;
+        const vars = {
+            side: sideWord(order.side), qty: fmtQty(qty), base, price: fmtPrice(order.price),
+            filled: fmtQty(filled), avg: fmtPrice(avg), rest: fmtQty(qty - filled),
+        };
+        if (order.status === 'filled') toast(order.side, t('market.toast.filled.title'), t('market.toast.filled', vars));
+        else if (order.status === 'partial') toast(order.side, t('market.toast.partial.title'), t('market.toast.partial', vars), 9000);
+        else toast('info', t('market.toast.placed.title'), t('market.toast.placed', vars));
+    }
+
+    /**
+     * Fills of this user's resting orders: the engine matched them because
+     * someone else's order or a venue's book arrived. Fills the user took
+     * with a new order were already announced by toastPlaced.
+     */
+    function toastMakerFills(trades) {
+        for (const tr of trades) {
+            const mine = [];
+            if (tr.buy_user_id === state.userId) mine.push('buy');
+            if (tr.sell_user_id === state.userId) mine.push('sell');
+            for (const side of mine) {
+                if (side === tr.taker_side) continue;
+                const other = side === 'buy' ? tr.sell_user_id : tr.buy_user_id;
+                const counterparty = tr.venue
+                    ? UI.providerLabel(tr.venue)
+                    : other === state.userId ? t('market.counterparty.self') : userName(other);
+                toast(side, t('market.toast.makerFill.title'), t('market.toast.makerFill', {
+                    side: sideWord(side), qty: fmtQty(tr.quantity), base: baseOf(tr.symbol),
+                    price: fmtPrice(tr.price), counterparty,
+                }), 9000);
+            }
+        }
+    }
+
+    // ---- Order book ----
+
+    /** Levels aggregated to the grouping step: bids down, asks up, so a row never promises a better price. */
+    function groupLevels(levels, side) {
+        const step = state.group;
+        if (!step) return levels.map((l) => ({ price: num(l.price), quantity: num(l.quantity), user: num(l.user_quantity), venues: l.venues || [] }));
+        const out = new Map();
+        for (const l of levels) {
+            const p = num(l.price);
+            const k = side === 'bid' ? Math.floor(p / step + 1e-9) * step : Math.ceil(p / step - 1e-9) * step;
+            const key = k.toFixed(8);
+            const agg = out.get(key) || { price: Number(key), quantity: 0, user: 0, venues: [] };
+            agg.quantity += num(l.quantity);
+            agg.user += num(l.user_quantity);
+            for (const v of l.venues || []) if (!agg.venues.includes(v)) agg.venues.push(v);
+            out.set(key, agg);
+        }
+        return [...out.values()];
+    }
+
+    /** Whether this user has an open order that the row covers. */
+    function hasMine(side, row) {
+        const orderSide = side === 'bid' ? 'buy' : 'sell';
+        for (const o of state.open.values()) {
+            if (o.side !== orderSide) continue;
+            const p = num(o.price);
+            if (!state.group) { if (p === row.price) return true; continue; }
+            if (side === 'bid' ? (p >= row.price && p < row.price + state.group) : (p <= row.price && p > row.price - state.group)) return true;
+        }
+        return false;
+    }
+
+    function rowHtml(side, row, cumulative, maxCum) {
+        const base = baseOf(state.symbol);
+        const pct = maxCum > 0 ? Math.min(100, (cumulative / maxCum) * 100) : 0;
+        const tip = row.venues.length
+            ? t('market.book.tip', { quantity: fmtQty(row.quantity), base, users: fmtQty(row.user), venues: row.venues.map(UI.providerLabel).join(', ') })
+            : t('market.book.tipUsers', { quantity: fmtQty(row.quantity), base });
+        const mine = hasMine(side, row);
+        return `<div class="mk-row ${side}${mine ? ' mine' : ''}" style="--depth:${pct.toFixed(1)}%" data-price="${row.price}" data-side="${side}" data-cum="${cumulative}" title="${esc(tip + (mine ? ` · ${t('market.book.mine')}` : ''))}">
+            <span class="mk-price">${row.user > 0 ? '<i class="mk-user-dot" aria-hidden="true"></i>' : ''}${fmtPrice(row.price)}</span>
+            <span>${fmtQty(row.quantity)}</span>
+            <span class="mk-dim">${fmtToman(row.price * row.quantity)}</span>
+        </div>`;
+    }
+
+    function renderBook() {
+        const base = baseOf(state.symbol);
+        document.getElementById('bhPrice').textContent = t('market.book.price', { quote: quoteLabel() });
+        document.getElementById('bhAmount').textContent = t('market.book.amount', { base });
+
+        const asksEl = document.getElementById('asks');
+        const bidsEl = document.getElementById('bids');
+        const d = state.depth;
+        const view = state.view;
+        const rows = view === 'both' ? BOOK_ROWS : BOOK_ROWS * 2;
+        asksEl.hidden = view === 'bids';
+        bidsEl.hidden = view === 'asks';
+        asksEl.style.setProperty('--rows', view === 'bids' ? 0 : rows);
+        bidsEl.style.setProperty('--rows', view === 'asks' ? 0 : rows);
+
+        if (!d) {
+            const waiting = `<div class="mk-book-empty">${esc(t('market.book.waiting'))}</div>`;
+            asksEl.innerHTML = view === 'bids' ? '' : waiting;
+            bidsEl.innerHTML = '';
+            renderMid();
+            return;
+        }
+
+        const asks = groupLevels(d.asks || [], 'ask').slice(0, rows);
+        const bids = groupLevels(d.bids || [], 'bid').slice(0, rows);
+        const cum = (levels) => { let c = 0; return levels.map((l) => (c += l.quantity)); };
+        const askCum = cum(asks);
+        const bidCum = cum(bids);
+        const maxCum = Math.max(askCum.at(-1) || 0, bidCum.at(-1) || 0);
+
+        // Asks read upwards from the spread, so the best ask sits just above it.
+        asksEl.innerHTML = asks.length
+            ? asks.map((row, i) => rowHtml('ask', row, askCum[i], maxCum)).reverse().join('')
+            : `<div class="mk-book-empty">${esc(t('market.book.empty'))}</div>`;
+        bidsEl.innerHTML = bids.length
+            ? bids.map((row, i) => rowHtml('bid', row, bidCum[i], maxCum)).join('')
+            : `<div class="mk-book-empty">${esc(t('market.book.empty'))}</div>`;
+        renderMid();
+    }
+
+    function bestPrices() {
+        const d = state.depth;
+        return {
+            bid: d && d.bids && d.bids[0] ? num(d.bids[0].price) : null,
+            ask: d && d.asks && d.asks[0] ? num(d.asks[0].price) : null,
+        };
+    }
+
+    function lastPrice() {
+        if (state.trades[0]) return num(state.trades[0].price);
+        return state.depth && state.depth.last_price ? num(state.depth.last_price) : null;
+    }
+
+    function renderMid() {
+        const last = lastPrice();
+        const { bid, ask } = bestPrices();
+        const midLast = document.getElementById('midLast');
+        const arrow = state.lastDirection > 0 ? ' ↑' : state.lastDirection < 0 ? ' ↓' : '';
+        midLast.textContent = last === null ? '—' : fmtPrice(last) + arrow;
+        midLast.className = state.lastDirection > 0 ? 'mk-up' : state.lastDirection < 0 ? 'mk-down' : '';
+
+        const spread = bid !== null && ask !== null ? ask - bid : null;
+        const mid = spread !== null ? (ask + bid) / 2 : null;
+        document.getElementById('midSpread').textContent = spread === null ? '' : t('market.book.spreadLine', {
+            spread: fmtPrice(spread), pct: I18N.format.percent(mid ? (spread / mid) * 100 : 0, 3),
+        });
+
+        document.getElementById('tLast').textContent = last === null ? '—' : fmtPrice(last);
+        document.getElementById('tLast').className = `mk-last ${state.lastDirection > 0 ? 'mk-up' : state.lastDirection < 0 ? 'mk-down' : ''}`;
+        document.getElementById('tBid').textContent = bid === null ? '—' : fmtPrice(bid);
+        document.getElementById('tAsk').textContent = ask === null ? '—' : fmtPrice(ask);
+        document.getElementById('tSpread').textContent = spread === null ? '—'
+            : `${fmtPrice(spread)} (${I18N.format.percent(mid ? (spread / mid) * 100 : 0, 3)})`;
+
+        const liq = document.getElementById('tLiquidity');
+        liq.removeAttribute('data-i18n');
+        if (!state.depth) { liq.className = 'status-badge pending'; liq.textContent = t('market.liquidity.none'); }
+        else if (state.depth.venue_liquidity) { liq.className = 'status-badge ok'; liq.textContent = t('market.liquidity.venues'); }
+        else { liq.className = 'status-badge stale'; liq.textContent = t('market.liquidity.usersOnly'); }
+    }
+
+    /**
+     * Which of the four live-mode states the exchange is in. Live needs the
+     * engine and the bot both switched on; with the bot simulating, the whole
+     * path runs and nothing reaches a venue.
+     */
+    function modeState() {
+        if (!state.mode) return null;
+        if (state.mode !== 'live') return 'demo';
+        const h = state.hedging;
+        if (!h || !h.bot_running) return 'liveNoBot';
+        if (!h.available || !h.enabled) return 'liveOff';
+        return h.simulated ? 'liveSimulated' : 'liveReal';
+    }
+
+    function renderMode() {
+        const stat = document.getElementById('modeStat');
+        const badge = document.getElementById('tMode');
+        const mode = modeState();
+        stat.hidden = !mode;
+        if (!mode) return;
+        const cls = { demo: 'simulated', liveNoBot: 'failed', liveOff: 'stale', liveSimulated: 'pending', liveReal: 'failed' }[mode];
+        badge.className = `status-badge ${cls}`;
+        badge.textContent = t(`market.mode.${mode}`);
+        badge.title = t(`market.mode.hint.${mode}`, {
+            cap: state.hedging && state.hedging.max_notional_toman ? fmtToman(state.hedging.max_notional_toman) : '—',
+        });
+    }
+
+    async function loadStatus() {
+        try {
+            const { ok, data } = await UI.fetchJSON(`${API}/status`);
+            if (!ok) return;
+            state.hedging = data.hedging;
+            if (data.trading_mode) state.mode = data.trading_mode;
+            renderMode();
+        } catch (err) { /* the WebSocket status says the same thing louder */ }
+    }
+
+    /** A venue that filled less than it was asked for, in the bot's words. */
+    function toastHedges(hedges, base) {
+        for (const h of hedges || []) {
+            if (num(h.executed_quantity) >= num(h.requested_quantity) && h.requested_quantity !== '0') continue;
+            toast('error', t('market.toast.hedge.title', { venue: UI.providerLabel(h.venue) }), t('market.toast.hedge', {
+                executed: fmtQty(h.executed_quantity), requested: fmtQty(h.requested_quantity), base,
+                reason: h.reason || t(`market.hedge.status.${['none', 'failed', 'refused', 'unconfirmed', 'timeout', 'partial'].includes(h.status) ? h.status : 'other'}`),
+            }), 12000);
+        }
+    }
+
+    /** Grouping steps from 10^-5 to 10^-2 of the price: 1 to 1,000 for a 100,000 Toman pair. */
+    function renderGroupOptions(force) {
+        const { bid, ask } = bestPrices();
+        const ref = ask || bid || lastPrice();
+        if (!ref) return;
+        const exp = Math.floor(Math.log10(ref));
+        const key = `${state.symbol}|${exp}`;
+        if (!force && state.groupFor === key) return;
+        state.groupFor = key;
+        const steps = [5, 4, 3, 2].map((k) => Math.pow(10, exp - k)).filter((s) => s >= 1e-8);
+        if (state.group && !steps.some((s) => Math.abs(s - state.group) < 1e-12)) state.group = 0;
+        const select = document.getElementById('groupSelect');
+        select.innerHTML = `<option value="0">${esc(t('market.book.groupNone'))}</option>` +
+            steps.map((s) => `<option value="${s}">${esc(I18N.format.number(s, { maximumFractionDigits: 8 }))}</option>`).join('');
+        select.value = String(state.group);
+    }
+
+    // ---- Order forms ----
+
+    function form(side) {
+        const el = document.querySelector(`.mk-form[data-side="${side}"]`);
+        const q = (role) => el.querySelector(`[data-role="${role}"]`);
+        return { el, price: q('price'), amount: q('amount'), total: q('total'), submit: q('submit'), avail: q('avail'), preview: q('preview') };
+    }
+
+    function balanceOf(asset) {
+        const b = state.balances.find((x) => x.asset === asset);
+        return { available: b ? num(b.available) : 0, locked: b ? num(b.locked) : 0 };
+    }
+
+    function renderForms() {
+        const base = baseOf(state.symbol);
+        document.querySelectorAll('.mk-form [data-role="base"]').forEach((el) => { el.textContent = base; });
+        document.querySelectorAll('.mk-form [data-role="quote"]').forEach((el) => { el.textContent = quoteLabel(); });
+        for (const side of ['buy', 'sell']) {
+            const f = form(side);
+            const asset = side === 'buy' ? 'IRT' : base;
+            f.avail.textContent = state.userId
+                ? `${side === 'buy' ? fmtToman(balanceOf(asset).available) : fmtQty(balanceOf(asset).available)} ${side === 'buy' ? quoteLabel() : base}`
+                : '—';
+            f.submit.textContent = state.busy[side]
+                ? t('market.form.placing')
+                : t(side === 'buy' ? 'market.form.buy' : 'market.form.sell', { base });
+            f.submit.disabled = state.busy[side] || !state.userId;
+            renderPreview(side);
+        }
+    }
+
+    // When one field changes, the other of amount and total follows it.
+    function recalc(side, changed) {
+        const f = form(side);
+        const price = num(parseAmount(f.price.value));
+        if (changed === 'total') {
+            const total = num(parseAmount(f.total.value));
+            f.amount.value = price > 0 && total > 0 ? toAmount(total / price) : '';
+        } else {
+            const amount = num(parseAmount(f.amount.value));
+            f.total.value = price > 0 && amount > 0 ? String(Math.round(price * amount * 100) / 100) : '';
+        }
+        renderPreview(side);
+    }
+
+    /**
+     * What the order would do against the book on screen: the same walk the
+     * engine makes, price by price, up to the limit. An estimate - the book
+     * moves, and a published depth stops at its deepest levels.
+     */
+    function renderPreview(side) {
+        const f = form(side);
+        const base = baseOf(state.symbol);
+        const priceS = parseAmount(f.price.value);
+        const qtyS = parseAmount(f.amount.value);
+        if (!priceS || !qtyS) {
+            f.preview.innerHTML = `<span class="mk-dim">${esc(t('market.preview.empty'))}</span>`;
+            return;
+        }
+        const limit = num(priceS);
+        const qty = num(qtyS);
+        const levels = (state.depth && (side === 'buy' ? state.depth.asks : state.depth.bids)) || [];
+        let filled = 0;
+        let cost = 0;
+        for (const l of levels) {
+            const p = num(l.price);
+            if (side === 'buy' ? p > limit : p < limit) break;
+            const take = Math.min(qty - filled, num(l.quantity));
+            filled += take;
+            cost += take * p;
+            if (filled >= qty - 1e-12) break;
+        }
+        const lines = [];
+        if (filled <= 0) {
+            lines.push(esc(t('market.preview.none', { price: fmtPrice(limit) })));
+        } else {
+            lines.push(t('market.preview.fills', {
+                qty: `<b>${esc(fmtQty(filled))}</b>`, base: esc(base), avg: `<b>${esc(fmtPrice(cost / filled))}</b>`,
+            }));
+            lines.push(filled >= qty - 1e-12
+                ? esc(t('market.preview.allFills'))
+                : t('market.preview.rests', { qty: `<b>${esc(fmtQty(qty - filled))}</b>`, base: esc(base), price: `<b>${esc(fmtPrice(limit))}</b>` }));
+        }
+        if (state.userId) {
+            const need = side === 'buy' ? limit * qty : qty;
+            const asset = side === 'buy' ? 'IRT' : base;
+            const have = balanceOf(asset).available;
+            if (need > have + 1e-9) {
+                lines.push(`<span class="mk-warn">${esc(t('market.preview.funds', {
+                    amount: side === 'buy' ? fmtToman(need) : fmtQty(need), asset: side === 'buy' ? quoteLabel() : base,
+                    available: side === 'buy' ? fmtToman(have) : fmtQty(have),
+                }))}</span>`);
+            }
+        }
+        f.preview.innerHTML = lines.map((l) => `<div>${l}</div>`).join('');
+    }
+
+    /** How much of an order the book on screen says would be taken from venues. */
+    function venueShare(side, limit, qty) {
+        const levels = (state.depth && (side === 'buy' ? state.depth.asks : state.depth.bids)) || [];
+        let left = qty;
+        let fromVenues = 0;
+        for (const l of levels) {
+            const p = num(l.price);
+            if (left <= 0 || (side === 'buy' ? p > limit : p < limit)) break;
+            const take = Math.min(left, num(l.quantity));
+            fromVenues += take * Math.max(0, num(l.quantity) - num(l.user_quantity)) / Math.max(num(l.quantity), 1e-12);
+            left -= take;
+        }
+        return fromVenues;
+    }
+
+    function setPrice(price, side) {
+        const value = toAmount(price) || String(price);
+        for (const s of side ? [side] : ['buy', 'sell']) {
+            form(s).price.value = value;
+            recalc(s, 'price');
+        }
+    }
+
+    function fillPercent(side, pct) {
+        const f = form(side);
+        const price = num(parseAmount(f.price.value)) || (side === 'buy' ? bestPrices().ask : bestPrices().bid) || 0;
+        if (!f.price.value && price) f.price.value = toAmount(price);
+        const base = baseOf(state.symbol);
+        const avail = balanceOf(side === 'buy' ? 'IRT' : base).available * (pct / 100);
+        f.amount.value = side === 'buy' ? (price > 0 ? toAmount(avail / price) : '') : toAmount(avail);
+        recalc(side, 'amount');
+    }
+
+    async function placeOrder(side) {
+        const f = form(side);
+        const price = parseAmount(f.price.value);
+        const quantity = parseAmount(f.amount.value);
+        if (!state.userId) { toast('error', t('market.toast.rejected.title'), t('market.form.hint.selectUser')); return; }
+        if (!price || !quantity) { toast('error', t('market.toast.rejected.title'), t('market.form.invalid')); return; }
+        // Real money leaves the exchange's venue accounts for any part that
+        // takes venue liquidity: said once more, in so many words.
+        if (modeState() === 'liveReal' && venueShare(side, num(price), num(quantity)) > 0 &&
+            !window.confirm(t('market.confirmLive', { cap: fmtToman(state.hedging.max_notional_toman) }))) return;
+
+        state.busy[side] = true;
+        renderForms();
+        try {
+            const { ok, data } = await send('POST', `${API}/orders`, {
+                user_id: state.userId, symbol: state.symbol, side, price, quantity,
+            });
+            if (!ok) {
+                toast('error', t('market.toast.rejected.title'), rejectionText(data), 9000);
+                return;
+            }
+            for (const o of data.orders || []) upsertOrder(o);
+            addMyTrades(data.trades || []);
+            toastPlaced(data.order);
+            toastHedges(data.event && data.event.hedges, baseOf(state.symbol));
+            f.amount.value = '';
+            f.total.value = '';
+            renderOrders();
+            renderBook();
+        } catch (err) {
+            toast('error', t('market.toast.error.title'), err.message);
+        } finally {
+            state.busy[side] = false;
+            renderForms();
+        }
+    }
+
+    // ---- Balances ----
+
+    function renderBalances() {
+        const el = document.getElementById('balances');
+        if (!state.userId) { el.innerHTML = `<div class="mk-empty">${esc(t('market.orders.selectUser'))}</div>`; return; }
+        if (!state.balances.length) { el.innerHTML = `<div class="mk-empty">${esc(t('market.balances.empty'))}</div>`; return; }
+        const base = baseOf(state.symbol);
+        const rows = [...state.balances].sort((a, b) => {
+            const rank = (x) => (x.asset === base ? 0 : x.asset === 'IRT' ? 1 : 2);
+            return rank(a) - rank(b) || a.asset.localeCompare(b.asset);
+        });
+        el.innerHTML = `<table class="mk-balances">
+            <thead><tr><th>${esc(t('market.balances.asset'))}</th><th>${esc(t('market.balances.available'))}</th><th>${esc(t('market.balances.locked'))}</th></tr></thead>
+            <tbody>${rows.map((b) => {
+                const irt = b.asset === 'IRT';
+                const f = irt ? fmtToman : fmtQty;
+                return `<tr class="${b.asset === base || irt ? '' : 'mk-dim'}"><td>${esc(irt ? quoteLabel() : b.asset)}</td><td>${f(b.available)}</td><td>${num(b.locked) > 0 ? f(b.locked) : '—'}</td></tr>`;
+            }).join('')}</tbody></table>`;
+    }
+
+    async function topUp() {
+        if (!state.userId) return;
+        const btn = document.getElementById('faucetBtn');
+        btn.disabled = true;
+        try {
+            const { ok, data } = await send('POST', `${API}/users/${state.userId}/faucet`, { symbol: state.symbol });
+            if (!ok) throw new Error(data.error || t('market.faucet.failed'));
+            state.balances = data.balances || state.balances;
+            const base = baseOf(state.symbol);
+            toast('info', t('market.faucet.title'), t('market.faucet.done', {
+                toman: fmtToman(data.credited.IRT), base: fmtQty(data.credited[base]), asset: base,
+            }));
+            renderBalances();
+            renderForms();
+        } catch (err) {
+            toast('error', t('market.faucet.failed'), err.message);
+        } finally {
+            btn.disabled = !state.userId;
+        }
+    }
+
+    // ---- Market trades ----
+
+    function addMarketTrades(trades, flash) {
+        const fresh = trades.filter((tr) => !state.tradeIds.has(tr.id));
+        if (!fresh.length) return;
+        const before = lastPrice();
+        fresh.forEach((tr) => state.tradeIds.add(tr.id));
+        // Newest first; an event lists its fills in the order they happened.
+        state.trades = [...fresh.reverse(), ...state.trades]
+            .sort((a, b) => Date.parse(b.executed_at) - Date.parse(a.executed_at))
+            .slice(0, TRADES_KEPT);
+        state.tradeIds = new Set(state.trades.map((tr) => tr.id));
+        const after = lastPrice();
+        if (before !== null && after !== null && after !== before) state.lastDirection = after > before ? 1 : -1;
+        renderTrades(flash ? new Set(fresh.map((tr) => tr.id)) : null);
+        renderMid();
+    }
+
+    function renderTrades(flashIds) {
+        const el = document.getElementById('marketTrades');
+        if (!state.trades.length) { el.innerHTML = `<div class="mk-empty">${esc(t('market.trades.empty'))}</div>`; return; }
+        el.innerHTML = state.trades.map((tr) => {
+            const source = tr.venue ? UI.providerLabel(tr.venue) : t('market.trades.users');
+            return `<div class="mk-trade-row ${tr.taker_side}${flashIds && flashIds.has(tr.id) ? ' flash' : ''}" title="${esc(t('market.trades.tip', { source, side: sideWord(tr.taker_side) }))}">
+                <span class="mk-price">${fmtPrice(tr.price)}</span>
+                <span>${fmtQty(tr.quantity)}</span>
+                <span class="mk-dim">${fmtTime(tr.executed_at)}</span>
+                <span><i class="mk-src${tr.venue ? '' : ' user'}">${esc(source)}</i></span>
+            </div>`;
+        }).join('');
+    }
+
+    // ---- The user's orders and trades ----
+
+    const isOpen = (o) => o.status === 'open' || o.status === 'partial';
+
+    /** Newer state wins; an answer that arrives after a later event must not roll it back. */
+    function newer(a, b) {
+        if (!b) return true;
+        const ta = Date.parse(a.updated_at);
+        const tb = Date.parse(b.updated_at);
+        if (ta !== tb) return ta > tb;
+        return num(a.filled_quantity) >= num(b.filled_quantity) && !(isOpen(a) && !isOpen(b));
+    }
+
+    function upsertOrder(o) {
+        if (o.user_id !== state.userId || o.symbol !== state.symbol) return;
+        const current = state.open.get(o.id) || state.history.find((h) => h.id === o.id);
+        if (!newer(o, current)) return;
+        if (isOpen(o)) {
+            state.open.set(o.id, o);
+        } else {
+            state.open.delete(o.id);
+            state.history = [o, ...state.history.filter((h) => h.id !== o.id)].slice(0, 100);
+        }
+    }
+
+    function addMyTrades(trades) {
+        const seen = new Set(state.myTrades.map((tr) => tr.id));
+        const fresh = trades.filter((tr) => !seen.has(tr.id) && tr.symbol === state.symbol);
+        state.myTrades = [...fresh, ...state.myTrades]
+            .sort((a, b) => Date.parse(b.executed_at) - Date.parse(a.executed_at))
+            .slice(0, 200);
+    }
+
+    function statusBadge(o) {
+        const cls = { open: 'simulated', partial: 'pending', filled: 'completed', cancelled: 'stale' }[o.status] || 'pending';
+        return `<span class="status-badge ${cls}">${esc(t(`market.status.${o.status}`))}</span>`;
+    }
+
+    function orderRow(o, withCancel) {
+        const qty = num(o.quantity);
+        const filled = num(o.filled_quantity);
+        const pct = qty > 0 ? (filled / qty) * 100 : 0;
+        const avg = filled > 0 ? num(o.filled_quote) / filled : null;
+        return `<tr>
+            <td class="mk-dim">${esc(I18N.format.dateTime(o.created_at))}</td>
+            <td><span class="side-${o.side}">${esc(sideWord(o.side))}</span></td>
+            <td>${fmtPrice(o.price)}</td>
+            <td>${fmtQty(qty)}</td>
+            <td><div class="mk-fill"><span>${fmtQty(filled)}</span><div class="mt-progress"><span style="width:${pct.toFixed(1)}%"></span></div></div></td>
+            <td>${avg === null ? '—' : fmtPrice(avg)}</td>
+            <td>${fmtToman(num(o.price) * qty)}</td>
+            <td>${statusBadge(o)}</td>
+            <td>${withCancel ? `<button class="btn mt-small mt-danger" type="button" data-cancel="${esc(o.id)}">${esc(t('market.orders.cancel'))}</button>` : ''}</td>
+        </tr>`;
+    }
+
+    function renderOrders() {
+        const el = document.getElementById('ordersContent');
+        document.getElementById('openCount').textContent = I18N.format.number(state.open.size);
+        document.getElementById('cancelAllBtn').hidden = state.tab !== 'open' || state.open.size === 0;
+        if (!state.userId) { el.innerHTML = `<div class="empty-state">${esc(t('market.orders.selectUser'))}</div>`; return; }
+
+        if (state.tab === 'trades') {
+            if (!state.myTrades.length) { el.innerHTML = `<div class="empty-state">${esc(t('market.orders.empty.trades'))}</div>`; return; }
+            el.innerHTML = `<div class="table-scroll"><table class="data-table mk-table">
+                <thead><tr>
+                    <th>${esc(t('market.orders.col.time'))}</th><th>${esc(t('market.orders.col.side'))}</th>
+                    <th>${esc(t('market.orders.col.price'))}</th><th>${esc(t('market.orders.col.amount'))}</th>
+                    <th>${esc(t('market.orders.col.total'))}</th><th>${esc(t('market.orders.col.role'))}</th>
+                    <th>${esc(t('market.orders.col.counterparty'))}</th>
+                </tr></thead>
+                <tbody>${state.myTrades.map((tr) => {
+                    const side = tr.buy_user_id === state.userId ? 'buy' : 'sell';
+                    const other = side === 'buy' ? tr.sell_user_id : tr.buy_user_id;
+                    const counterparty = tr.venue ? UI.providerLabel(tr.venue)
+                        : other === state.userId ? t('market.counterparty.self') : userName(other);
+                    const role = side === tr.taker_side ? 'market.role.taker' : 'market.role.maker';
+                    return `<tr>
+                        <td class="mk-dim">${esc(I18N.format.dateTime(tr.executed_at))}</td>
+                        <td><span class="side-${side}">${esc(sideWord(side))}</span></td>
+                        <td>${fmtPrice(tr.price)}</td>
+                        <td>${fmtQty(tr.quantity)}</td>
+                        <td>${fmtToman(num(tr.price) * num(tr.quantity))}</td>
+                        <td>${esc(t(role))}</td>
+                        <td><span class="mk-src${tr.venue ? '' : ' user'}">${esc(counterparty)}</span></td>
+                    </tr>`;
+                }).join('')}</tbody></table></div>`;
+            return;
+        }
+
+        const open = state.tab === 'open';
+        const list = open
+            ? [...state.open.values()].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+            : state.history;
+        if (!list.length) {
+            el.innerHTML = `<div class="empty-state">${esc(t(open ? 'market.orders.empty.open' : 'market.orders.empty.history'))}</div>`;
+            return;
+        }
+        el.innerHTML = `<div class="table-scroll"><table class="data-table mk-table">
+            <thead><tr>
+                <th>${esc(t('market.orders.col.time'))}</th><th>${esc(t('market.orders.col.side'))}</th>
+                <th>${esc(t('market.orders.col.price'))}</th><th>${esc(t('market.orders.col.amount'))}</th>
+                <th>${esc(t('market.orders.col.filled'))}</th><th>${esc(t('market.orders.col.avg'))}</th>
+                <th>${esc(t('market.orders.col.total'))}</th><th>${esc(t('market.orders.col.status'))}</th><th></th>
+            </tr></thead>
+            <tbody>${list.map((o) => orderRow(o, open)).join('')}</tbody></table></div>`;
+    }
+
+    async function cancelOrder(id, btn) {
+        btn.disabled = true;
+        try {
+            const { ok, data } = await send('POST', `${API}/orders/${id}/cancel`, { user_id: state.userId });
+            if (!ok) throw new Error(rejectionText(data));
+            const o = data.order;
+            if (o) {
+                upsertOrder(o);
+                toast('info', t('market.toast.cancelled.title'), t('market.toast.cancelled', {
+                    side: sideWord(o.side), qty: fmtQty(num(o.quantity) - num(o.filled_quantity)), base: baseOf(o.symbol), price: fmtPrice(o.price),
+                }));
+            }
+            renderOrders();
+            renderBook();
+        } catch (err) {
+            btn.disabled = false;
+            toast('error', t('market.toast.rejected.title'), err.message);
+        }
+    }
+
+    async function cancelAll() {
+        const count = state.open.size;
+        if (!count || !window.confirm(t('market.orders.confirmCancelAll', { count: I18N.format.number(count), pair: pairLabel(state.symbol) }))) return;
+        const btn = document.getElementById('cancelAllBtn');
+        btn.disabled = true;
+        try {
+            const { ok, data } = await send('POST', `${API}/orders/cancel-all`, { user_id: state.userId, symbol: state.symbol });
+            if (!ok) throw new Error(rejectionText(data));
+            toast('info', t('market.toast.cancelled.title'), t('market.orders.cancelledCount', { count: I18N.format.number(data.cancelled) }));
+            await loadUserData();
+        } catch (err) {
+            toast('error', t('market.toast.error.title'), err.message);
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    async function loadUserData() {
+        state.open = new Map();
+        state.history = [];
+        state.myTrades = [];
+        if (!state.userId || !state.symbol) { renderOrders(); renderBalances(); renderForms(); return; }
+        const user = encodeURIComponent(state.userId);
+        const sym = encodeURIComponent(state.symbol);
+        try {
+            const [open, history, trades, balances] = await Promise.all([
+                UI.fetchJSON(`${API}/orders?user_id=${user}&symbol=${sym}&scope=open&limit=200`),
+                UI.fetchJSON(`${API}/orders?user_id=${user}&symbol=${sym}&scope=history&limit=100`),
+                UI.fetchJSON(`${API}/trades?user_id=${user}&symbol=${sym}&limit=200`),
+                UI.fetchJSON(`${API}/users/${user}/balances`),
+            ]);
+            for (const r of [open, history, trades, balances]) if (!r.ok) throw new Error(r.data.error || t('error.requestFailed'));
+            for (const o of [...history.data.orders].reverse()) upsertOrder(o);
+            for (const o of open.data.orders) upsertOrder(o);
+            addMyTrades(trades.data.trades);
+            state.balances = balances.data.balances;
+            UI.hideError();
+        } catch (err) {
+            UI.showError(err.message);
+        }
+        renderOrders();
+        renderBalances();
+        renderForms();
+        renderBook();
+    }
+
+    async function loadMarketTrades() {
+        state.trades = [];
+        state.tradeIds = new Set();
+        state.lastDirection = 0;
+        try {
+            const { ok, data } = await UI.fetchJSON(`${API}/trades?symbol=${encodeURIComponent(state.symbol)}&limit=${TRADES_KEPT}`);
+            if (!ok) throw new Error(data.error || t('error.requestFailed'));
+            addMarketTrades(data.trades, false);
+        } catch (err) {
+            UI.showError(err.message);
+        }
+        renderTrades();
+        renderMid();
+    }
+
+    // ---- Live ----
+
+    function connect() {
+        const url = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${API}/ws`;
+        const ws = new WebSocket(url);
+        state.ws = ws;
+        ws.addEventListener('open', () => {
+            state.wsOpen = true;
+            state.wsDelay = 1000;
+            subscribe();
+            renderStatus();
+        });
+        ws.addEventListener('message', (e) => {
+            let msg;
+            try { msg = JSON.parse(e.data); } catch (err) { return; }
+            onMessage(msg);
+        });
+        ws.addEventListener('close', () => {
+            state.wsOpen = false;
+            renderStatus();
+            setTimeout(connect, state.wsDelay);
+            state.wsDelay = Math.min(state.wsDelay * 2, 10_000);
+        });
+    }
+
+    function subscribe() {
+        if (!state.wsOpen) return;
+        state.subscribedAt = Date.now();
+        state.ws.send(JSON.stringify({ type: 'subscribe', symbol: state.symbol, user_id: state.userId }));
+    }
+
+    function onMessage(msg) {
+        if (msg.type === 'status') {
+            state.kafka = msg.kafka;
+            renderStatus();
+        } else if (msg.type === 'depth') {
+            if (!msg.depth || msg.depth.symbol !== state.symbol) return;
+            state.depth = msg.depth;
+            if (msg.depth.trading_mode && msg.depth.trading_mode !== state.mode) {
+                state.mode = msg.depth.trading_mode;
+                renderMode();
+            }
+            renderGroupOptions();
+            renderBook();
+            renderPreview('buy');
+            renderPreview('sell');
+            renderStatus();
+        } else if (msg.type === 'trades') {
+            if (msg.symbol === state.symbol) addMarketTrades(msg.trades, true);
+        } else if (msg.type === 'user') {
+            if (msg.symbol !== state.symbol) return;
+            for (const o of msg.orders) upsertOrder(o);
+            addMyTrades(msg.trades);
+            toastMakerFills(msg.trades);
+            if (!msg.command_id) toastHedges((msg.hedges || []).filter((h) => num(h.executed_quantity) > 0 && num(h.executed_quantity) < num(h.requested_quantity)), baseOf(msg.symbol));
+            renderOrders();
+            renderBook();
+        } else if (msg.type === 'balances') {
+            if (msg.user_id !== state.userId) return;
+            state.balances = msg.balances;
+            renderBalances();
+            renderForms();
+        }
+    }
+
+    function renderStatus() {
+        const kafka = state.kafka;
+        const notice = document.getElementById('mkNotice');
+        let noticeText = null;
+        let red = false;
+        if (kafka && !kafka.connected) {
+            noticeText = t('market.notice.kafka', { error: kafka.error || t('common.unknown') });
+            red = true;
+        } else if (!state.depth && state.wsOpen && Date.now() - state.subscribedAt > 3000) {
+            noticeText = t('market.notice.noBook', { pair: pairLabel(state.symbol) });
+        } else if (!state.users.length && state.usersLoaded) {
+            noticeText = t('market.notice.noUsers');
+        }
+        notice.hidden = !noticeText;
+        if (noticeText) {
+            notice.className = `mt-notice${red ? ' red' : ''}`;
+            notice.textContent = noticeText;
+        }
+
+        if (!state.wsOpen) UI.setStatus(false, t('market.reconnecting'));
+        else if (kafka && !kafka.connected) UI.setStatus(false, t('market.kafkaDown'));
+        else if (Date.now() - state.statusAt > 1000) {
+            state.statusAt = Date.now();
+            UI.setStatus(true, t('market.live', { time: I18N.format.time(state.depth ? state.depth.built_at : new Date()) }));
+        }
+    }
+
+    // ---- Selection ----
+
+    function renderSelectors() {
+        const symbolSelect = document.getElementById('symbolSelect');
+        symbolSelect.innerHTML = state.symbols.map((s) => `<option value="${esc(s)}">${esc(pairLabel(s))}</option>`).join('');
+        symbolSelect.value = state.symbol;
+        document.getElementById('pairIcon').textContent = baseOf(state.symbol).slice(0, 4);
+
+        const userSelect = document.getElementById('userSelect');
+        userSelect.innerHTML = state.users.length
+            ? state.users.map((u) => `<option value="${esc(u.id)}">${esc(u.display_name)} (${esc(u.username)})</option>`).join('')
+            : `<option value="">${esc(t('market.users.none'))}</option>`;
+        userSelect.value = state.userId || '';
+        document.getElementById('faucetBtn').disabled = !state.userId;
+    }
+
+    function selectSymbol(symbol) {
+        state.symbol = symbol;
+        state.depth = null;
+        state.groupFor = null;
+        state.group = 0;
+        writeStore(SYMBOL_KEY, symbol);
+        const url = new URL(window.location.href);
+        url.searchParams.set('symbol', symbol);
+        history.replaceState(null, '', url);
+        for (const side of ['buy', 'sell']) { const f = form(side); f.price.value = ''; f.amount.value = ''; f.total.value = ''; }
+        renderSelectors();
+        renderBook();
+        renderForms();
+        subscribe();
+        loadMarketTrades();
+        loadUserData();
+    }
+
+    function selectUser(userId) {
+        state.userId = userId || null;
+        if (userId) writeStore(USER_KEY, userId);
+        renderSelectors();
+        subscribe();
+        loadUserData();
+    }
+
+    async function init() {
+        const [symbols, users] = await Promise.all([
+            UI.fetchJSON(`${API}/symbols`).catch(() => ({ ok: false, data: {} })),
+            UI.fetchJSON(`${API}/users`).catch(() => ({ ok: false, data: {} })),
+        ]);
+        state.symbols = symbols.ok && symbols.data.symbols.length ? symbols.data.symbols : ['USDT_IRT'];
+        if (users.ok) {
+            state.users = users.data.users;
+            state.usersLoaded = true;
+        } else {
+            UI.showError(users.data.error || t('error.requestFailed'));
+        }
+
+        const wanted = new URLSearchParams(location.search).get('symbol') || readStore(SYMBOL_KEY) || 'USDT_IRT';
+        if (!state.symbols.includes(wanted) && /^[A-Z0-9]{2,15}_IRT$/.test(wanted)) state.symbols.push(wanted);
+        state.symbol = state.symbols.includes(wanted) ? wanted : state.symbols[0];
+        const storedUser = readStore(USER_KEY);
+        state.userId = state.users.some((u) => u.id === storedUser) ? storedUser : (state.users[0] && state.users[0].id) || null;
+
+        renderSelectors();
+        renderBook();
+        renderForms();
+        renderOrders();
+        renderBalances();
+        renderTrades();
+        connect();
+        loadMarketTrades();
+        loadUserData();
+        loadStatus();
+        setInterval(renderStatus, 1000);
+        setInterval(loadStatus, 15000);
+    }
+
+    // ---- Wiring ----
+
+    document.getElementById('symbolSelect').addEventListener('change', (e) => selectSymbol(e.target.value));
+    document.getElementById('userSelect').addEventListener('change', (e) => selectUser(e.target.value));
+    document.getElementById('faucetBtn').addEventListener('click', topUp);
+    document.getElementById('groupSelect').addEventListener('change', (e) => {
+        state.group = Number(e.target.value) || 0;
+        renderBook();
+    });
+    document.getElementById('bookView').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-view]');
+        if (!btn) return;
+        state.view = btn.dataset.view;
+        document.querySelectorAll('#bookView button').forEach((b) => b.classList.toggle('active', b === btn));
+        renderBook();
+    });
+    // A row sets the price for both sides, and the amount a taker would need
+    // to clear the book down to it.
+    document.querySelector('.mk-book').addEventListener('click', (e) => {
+        const row = e.target.closest('.mk-row');
+        if (!row) return;
+        const price = Number(row.dataset.price);
+        setPrice(price);
+        const taker = row.dataset.side === 'ask' ? 'buy' : 'sell';
+        const f = form(taker);
+        f.amount.value = toAmount(Number(row.dataset.cum));
+        recalc(taker, 'amount');
+    });
+    for (const side of ['buy', 'sell']) {
+        const f = form(side);
+        f.el.addEventListener('submit', (e) => { e.preventDefault(); placeOrder(side); });
+        f.price.addEventListener('input', () => recalc(side, 'price'));
+        f.amount.addEventListener('input', () => recalc(side, 'amount'));
+        f.total.addEventListener('input', () => recalc(side, 'total'));
+        f.el.querySelector('[data-role="best"]').addEventListener('click', () => {
+            const { bid, ask } = bestPrices();
+            const best = side === 'buy' ? ask : bid;
+            if (best) setPrice(best, side);
+        });
+        f.el.querySelector('[data-role="pcts"]').addEventListener('click', (e) => {
+            const btn = e.target.closest('button[data-pct]');
+            if (btn) fillPercent(side, Number(btn.dataset.pct));
+        });
+    }
+    document.getElementById('ordersTab').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-tab]');
+        if (!btn) return;
+        state.tab = btn.dataset.tab;
+        document.querySelectorAll('#ordersTab button').forEach((b) => b.classList.toggle('active', b === btn));
+        renderOrders();
+    });
+    document.getElementById('ordersContent').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-cancel]');
+        if (btn) cancelOrder(btn.dataset.cancel, btn);
+    });
+    document.getElementById('cancelAllBtn').addEventListener('click', cancelAll);
+    document.addEventListener('marketbot:languagechange', () => {
+        renderSelectors();
+        renderGroupOptions(true);
+        renderBook();
+        renderForms();
+        renderBalances();
+        renderTrades();
+        renderOrders();
+        renderMode();
+        state.statusAt = 0;
+        renderStatus();
+    });
+
+    init();
+</script>
+</body>
+</html>

@@ -1,9 +1,13 @@
 import Fastify, { LogController } from 'fastify';
 import cors from '@fastify/cors';
+import websocket from '@fastify/websocket';
 
 import { BotClient } from './lib/bot.js';
+import { NoExchange } from './lib/exchange.js';
+import { ExchangeHub } from './lib/exchangeHub.js';
 import { PriceReader } from './lib/prices.js';
 import botRoutes from './routes/bot.js';
+import exchangeRoutes from './routes/exchange.js';
 import manualRoutes from './routes/manual.js';
 import marketRoutes from './routes/market.js';
 import opportunityRoutes from './routes/opportunities.js';
@@ -17,9 +21,12 @@ import statisticsRoutes from './routes/statistics.js';
  * Builds the dashboard server around already-connected clients, so tests can
  * pass in fakes and the entrypoint owns connection lifecycles.
  *
- * @param {{ pg: import('pg').Pool, redis: import('ioredis').Redis, logger?: object|boolean }} deps
+ * `exchange` is the Kafka bridge to marketbot-engine's exchange (lib/exchange.js);
+ * without one, the market page's API answers 503 and everything else works.
+ *
+ * @param {{ pg: import('pg').Pool, redis: import('ioredis').Redis, exchange?: object, logger?: object|boolean }} deps
  */
-export async function buildApp({ pg, redis, logger = true }) {
+export async function buildApp({ pg, redis, exchange = new NoExchange(), logger = true }) {
   const app = Fastify({
     logger,
     // The pages poll every few seconds; one line per poll buries everything else.
@@ -31,7 +38,12 @@ export async function buildApp({ pg, redis, logger = true }) {
   app.decorate('redis', redis);
   app.decorate('bot', bot);
   app.decorate('prices', new PriceReader(redis, () => bot.tradedSymbols()));
+  app.decorate('exchange', exchange);
+  const hub = new ExchangeHub({ exchange, pg, log: app.log });
+  app.decorate('exchangeHub', hub);
+  app.addHook('onClose', async () => hub.close());
 
+  await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
   await app.register(cors, {
     origin: '*',
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
@@ -67,6 +79,9 @@ export async function buildApp({ pg, redis, logger = true }) {
     const cfg = checks.redis === 'ok' ? await bot.config().catch(() => null) : null;
     checks.bot = cfg ? `publishing (last ${cfg.published_at})` : 'not publishing';
 
+    const kafka = exchange.status();
+    checks.exchange = kafka.connected ? 'ok' : kafka.error || 'not connected';
+
     const ready = checks.postgres === 'ok' && checks.redis === 'ok';
     return reply.code(ready ? 200 : 503).send({ status: ready ? 'ok' : 'degraded', checks });
   });
@@ -81,6 +96,7 @@ export async function buildApp({ pg, redis, logger = true }) {
       await api.register(botRoutes);
       await api.register(manualRoutes);
       await api.register(providerSettingsRoutes);
+      await api.register(exchangeRoutes);
     },
     { prefix: '/api/v1' },
   );

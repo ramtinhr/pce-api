@@ -21,6 +21,7 @@ export const PAGES = {
   '/statistics': 'statistics.html',
   '/order-audit': 'order-audit.html',
   '/request-logs': 'request-logs.html',
+  '/market': 'market.html',
   '/manual-trade': 'manual-trade.html',
   '/providers': 'providers.html',
   '/provider-edit': 'provider-edit.html',
