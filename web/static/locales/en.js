@@ -1043,6 +1043,8 @@ MarketBotI18n.register('en', {
         'market.orders.cancelAll': 'Cancel all',
         'market.orders.confirmCancelAll': 'Cancel all {count} open orders on {pair}?',
         'market.orders.cancelledCount': '{count} orders cancelled',
+        'market.orders.cancelFailed.title': 'Not cancelled',
+        'market.orders.cancelFailed': '{count} orders could not be cancelled: {reasons}',
         'market.orders.selectUser': 'Pick a demo user to see their orders.',
         'market.orders.empty.open': 'No open orders on this pair',
         'market.orders.empty.history': 'No filled or cancelled orders on this pair yet',

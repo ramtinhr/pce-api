@@ -1064,6 +1064,8 @@ MarketBotI18n.register('fa', {
         'market.orders.cancelAll': 'لغو همه',
         'market.orders.confirmCancelAll': 'همهٔ {count} سفارش باز روی {pair} لغو شود؟',
         'market.orders.cancelledCount': '{count} سفارش لغو شد',
+        'market.orders.cancelFailed.title': 'لغو نشد',
+        'market.orders.cancelFailed': '{count} سفارش لغو نشد: {reasons}',
         'market.orders.selectUser': 'برای دیدن سفارش‌ها یک کاربر آزمایشی انتخاب کنید.',
         'market.orders.empty.open': 'سفارش بازی روی این جفت‌ارز نیست',
         'market.orders.empty.history': 'هنوز سفارش پرشده یا لغوشده‌ای روی این جفت‌ارز نیست',

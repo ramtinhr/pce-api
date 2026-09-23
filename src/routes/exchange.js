@@ -197,7 +197,7 @@ export default async function exchangeRoutes(app) {
     if (userId) clauses.push(`(buy_user_id = $${params.push(userId)} OR sell_user_id = $${params.length})`);
     const { rows } = await query(
       pg,
-      `SELECT id, symbol, price, quantity, taker_side, buy_order_id, sell_order_id, buy_user_id, sell_user_id, venue, executed_at
+      `SELECT id, symbol, price, quantity, taker_side, buy_order_id, sell_order_id, buy_user_id, sell_user_id, venue, venue_order_id, executed_at
        FROM exchange.trades WHERE ${clauses.join(' AND ')} ORDER BY seq DESC LIMIT $${params.push(limit)}`,
       params,
     );
@@ -246,8 +246,13 @@ export default async function exchangeRoutes(app) {
     const results = await Promise.allSettled(
       rows.map((o) => exchange.cancel({ symbol: o.symbol, order_id: o.id, user_id: userId })),
     );
-    const cancelled = results.filter((r) => r.status === 'fulfilled' && !r.value.rejected_reason).length;
-    return { requested: rows.length, cancelled, failed: rows.length - cancelled };
+    // Each failure with its reason: a count alone read as success when none went.
+    const failures = results.flatMap((r, i) => {
+      if (r.status === 'rejected') return [{ order_id: rows[i].id, error: r.reason?.message ?? String(r.reason) }];
+      const reason = r.value.rejected_reason;
+      return reason ? [{ order_id: rows[i].id, reason, error: REJECTIONS[reason] ?? reason }] : [];
+    });
+    return { requested: rows.length, cancelled: rows.length - failures.length, failed: failures.length, failures };
   });
 
   // ---- Live ----------------------------------------------------------------

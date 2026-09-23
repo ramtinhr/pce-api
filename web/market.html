@@ -958,7 +958,15 @@
         try {
             const { ok, data } = await send('POST', `${API}/orders/cancel-all`, { user_id: state.userId, symbol: state.symbol });
             if (!ok) throw new Error(rejectionText(data));
-            toast('info', t('market.toast.cancelled.title'), t('market.orders.cancelledCount', { count: I18N.format.number(data.cancelled) }));
+            if (data.cancelled > 0) {
+                toast('info', t('market.toast.cancelled.title'), t('market.orders.cancelledCount', { count: I18N.format.number(data.cancelled) }));
+            }
+            if (data.failed > 0) {
+                const reasons = [...new Set((data.failures || []).map((f) => rejectionText(f)))].join(' · ');
+                toast('error', t('market.orders.cancelFailed.title'), t('market.orders.cancelFailed', {
+                    count: I18N.format.number(data.failed), reasons,
+                }), 12000);
+            }
             await loadUserData();
         } catch (err) {
             toast('error', t('market.toast.error.title'), err.message);

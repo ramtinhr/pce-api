@@ -233,3 +233,27 @@ test('status says which mode the exchange trades in and whether the bot would he
   assert.deepEqual((await offline.inject('/api/v1/exchange/status')).json().hedging, { bot_running: false });
   await offline.close();
 });
+
+test('trades carry the venue order id, so a fill can be traced to the venue', async () => {
+  const { app: a, pg } = await app();
+  await a.inject('/api/v1/exchange/trades?symbol=USDT_IRT');
+  const q = pg.queries.find((x) => x.sql.includes('FROM exchange.trades'));
+  assert.match(q.sql, /venue_order_id/);
+  await a.close();
+});
+
+test('cancel-all says which orders did not cancel, and why', async () => {
+  const exchange = new FakeExchange((v) => ({ command_id: 'c', rejected_reason: v.order_id === 'o2' ? 'order_not_found' : '', orders: [], trades: [] }));
+  const pg = fakePg();
+  const query = pg.query;
+  pg.query = async (sql, params) => (sql.includes('FROM exchange.orders WHERE user_id = $1 AND status')
+    ? { rows: [{ id: 'o1', symbol: 'USDT_IRT' }, { id: 'o2', symbol: 'USDT_IRT' }] }
+    : query(sql, params));
+  const { app: a } = await app({ exchange, pg });
+  const res = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders/cancel-all', headers: INTENT, payload: { user_id: DEMO } });
+  const body = res.json();
+  assert.equal(body.cancelled, 1);
+  assert.equal(body.failed, 1);
+  assert.deepEqual(body.failures, [{ order_id: 'o2', reason: 'order_not_found', error: 'no such open order for this user' }]);
+  await a.close();
+});
