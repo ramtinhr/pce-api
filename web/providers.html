@@ -181,6 +181,12 @@
             const cls = String(p.circuit_state).toLowerCase().replace('-', '');
             bits.push(`<span class="status-badge ${cls}" title="${esc(t('providers.state.circuitHint'))}">${esc(p.circuit_state)}</span>`);
         }
+        // What the bot is counting when it says; what is stored here otherwise.
+        const credit = (p.active_credit && p.active_credit.length) ? p.active_credit : p.credit;
+        if (credit && credit.length) {
+            const lines = credit.map((c) => `${c.asset} ${c.amount === 'unlimited' ? t('providers.credit.unlimited') : I18N.format.number(c.amount)}`).join(' · ');
+            bits.push(`<span class="status-badge simulated" title="${esc(t('providers.credit.hint'))}">${esc(t('providers.credit.badge', { lines }))}</span>`);
+        }
         if (!p.known) bits.push(`<span class="status-badge failed" title="${esc(t('providers.state.unknownCodeHint'))}">${t('providers.state.unknownCode')}</span>`);
         if (p.known && !p.registrable) bits.push(`<span class="status-badge stale" title="${esc(t('providers.state.needsHostHint'))}">${t('providers.state.needsHost')}</span>`);
         return bits.join(' ');

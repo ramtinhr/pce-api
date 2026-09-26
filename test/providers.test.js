@@ -273,3 +273,61 @@ test('without CREDENTIALS_KEY the page still lists and activates, and says why i
   assert.equal(res.statusCode, 503);
   assert.match(res.json().error, /CREDENTIALS_KEY/);
 });
+
+const abanRow = {
+  id: 'id-abanprime', code: 'abanprime', name: 'Aban Tether Prime', base_url: null, is_active: true,
+  config: { base_url: 'https://prime.example.ir' },
+};
+
+test('a credit line is stored in the shape the bot reads, without CREDENTIALS_KEY', async () => {
+  // Credit is not a secret: it must be settable on a deployment with no key.
+  const pg = fakePg([abanRow]);
+  const app = await appWith(pg);
+
+  const res = await app.inject({
+    method: 'PUT',
+    url: '/api/v1/providers/settings/abanprime/credentials',
+    headers: INTENT,
+    payload: { credit: { irt: '5,000,000,000', USDT: 'Unlimited', BTC: 0 } },
+  });
+  assert.equal(res.statusCode, 200, res.payload);
+  // Uppercased, commas stripped, "unlimited" canonical, a zero line dropped.
+  assert.deepEqual(pg.rows.get('abanprime').config.credit, { IRT: 5000000000, USDT: 'unlimited' });
+  // The host override beside it is untouched.
+  assert.equal(pg.rows.get('abanprime').config.base_url, 'https://prime.example.ir');
+  assert.deepEqual(res.json().provider.credit, [
+    { asset: 'IRT', amount: 5000000000 },
+    { asset: 'USDT', amount: 'unlimited' },
+  ]);
+});
+
+test('a malformed credit line is refused, and clearing removes the field', async () => {
+  const pg = fakePg([{ ...abanRow, config: { ...abanRow.config, credit: { IRT: 100 } } }]);
+  const app = await appWith(pg);
+  const put = (credit) => app.inject({
+    method: 'PUT', url: '/api/v1/providers/settings/abanprime/credentials', headers: INTENT, payload: { credit },
+  });
+
+  for (const bad of [{ IRT: -1 }, { IRT: 'lots' }, { 'I R T': 5 }, [5], 'IRT=5']) {
+    const res = await put(bad);
+    assert.equal(res.statusCode, 400, JSON.stringify(bad));
+    assert.match(res.json().error, /^credit: /);
+  }
+  assert.deepEqual(pg.rows.get('abanprime').config.credit, { IRT: 100 }, 'a refused patch changes nothing');
+
+  const cleared = await app.inject({
+    method: 'DELETE', url: '/api/v1/providers/settings/abanprime/credentials/credit', headers: INTENT,
+  });
+  assert.equal(cleared.statusCode, 200);
+  assert.ok(!('credit' in pg.rows.get('abanprime').config));
+});
+
+test('the page sees the credit the running bot is counting, env-configured lines included', async () => {
+  const pg = fakePg([abanRow]);
+  const app = await appWith(pg, {
+    config: { providers: [{ code: 'abanprime', credit: { IRT: 'unlimited' } }] },
+  });
+  const body = (await app.inject('/api/v1/providers/settings/abanprime')).json();
+  assert.deepEqual(body.provider.credit, []);
+  assert.deepEqual(body.provider.active_credit, [{ asset: 'IRT', amount: 'unlimited' }]);
+});

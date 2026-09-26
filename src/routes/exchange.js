@@ -146,7 +146,11 @@ export default async function exchangeRoutes(app) {
 
     const base = symbol.split('_')[0];
     const depth = exchange.depth(symbol);
-    const reference = Number(depth?.last_price) || Number(depth?.asks?.[0]?.price) || Number(depth?.bids?.[0]?.price) || 0;
+    // What the coin is worth now: the book's mid, one side of it, and only then
+    // the last trade - which on a quiet pair can be hours old.
+    const bestAsk = Number(depth?.asks?.[0]?.price) || 0;
+    const bestBid = Number(depth?.bids?.[0]?.price) || 0;
+    const reference = (bestAsk && bestBid ? (bestAsk + bestBid) / 2 : bestAsk || bestBid) || Number(depth?.last_price) || 0;
     const baseAmount = reference > 0 ? (FAUCET_TOMAN / reference).toFixed(8) : '1000';
 
     await query(

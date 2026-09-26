@@ -205,3 +205,14 @@ test('provider quotes: a stale or tripped venue is shown but never routed throug
   assert.equal(route, null);
   assert.ok(providers.every((p) => !p.best_to_buy && !p.best_to_sell));
 });
+
+test('a trade is sized in dollars: 2 USDT on USDT_IRT, $2 of the coin elsewhere', async () => {
+  const { tradeQuantity } = await import('../src/lib/arbitrage.js');
+  const live = { usdt_rate_toman: 233000, trade_amount_usdt: 2, trade_notional_toman: 466000 };
+  assert.equal(tradeQuantity('USDT_IRT', 233150, 2, live), 2);
+  assert.equal(tradeQuantity('BTC_IRT', 18_000_000_000, 2, live), (2 * 233000) / 18_000_000_000);
+  // No live rate yet: the reference the notional was stated at.
+  const ref = { usdt_rate_toman: 0, trade_amount_usdt: 2, trade_notional_toman: 460000 };
+  assert.equal(tradeQuantity('ETH_IRT', 460000, 2, ref), 2 * 230000 / 460000);
+  assert.equal(tradeQuantity('USDT_IRT', 0, 2, live), 0);
+});

@@ -33,8 +33,12 @@
                         <select id="symbolSelect" data-i18n-aria-label="market.pair"></select>
                     </div>
                     <div class="mk-stat">
+                        <span data-i18n="market.price" data-i18n-title="market.price.hint"></span>
+                        <strong class="mk-last" id="tMarket">—</strong>
+                    </div>
+                    <div class="mk-stat">
                         <span data-i18n="market.last"></span>
-                        <strong class="mk-last" id="tLast">—</strong>
+                        <strong id="tLast">—</strong>
                     </div>
                     <div class="mk-stat">
                         <span data-i18n="market.bestBid"></span>
@@ -93,8 +97,11 @@
                         </div>
                         <div class="mk-side mk-asks" id="asks"></div>
                         <div class="mk-mid" id="bookMid">
-                            <strong id="midLast">—</strong>
-                            <span id="midSpread"></span>
+                            <strong id="midMarket" data-i18n-title="market.price.hint">—</strong>
+                            <div class="mk-mid-meta">
+                                <span id="midSpread"></span>
+                                <span id="midLastTrade"></span>
+                            </div>
                         </div>
                         <div class="mk-side mk-bids" id="bids"></div>
                         <div class="mk-legend">
@@ -240,6 +247,10 @@
         trades: [],
         tradeIds: new Set(),
         lastDirection: 0,
+        // The market price as last rendered, and which way it last moved - so
+        // the headline ticks up or down with the books, not only on a trade.
+        marketPrev: null,
+        marketDirection: 0,
         open: new Map(),
         history: [],
         myTrades: [],
@@ -488,22 +499,50 @@
         return state.depth && state.depth.last_price ? num(state.depth.last_price) : null;
     }
 
+    /**
+     * The market price: the midpoint of the best bid and best ask in the
+     * consolidated book - every provider's liquidity plus users' orders - so it
+     * moves whenever any venue's book does. The last trade price is shown too,
+     * but only as what it is: on a market where most liquidity is venues' and
+     * trades are occasional, it sits frozen while the books move under it.
+     * One-sided book: that side. Empty book: the last trade, if any.
+     */
+    function marketPrice() {
+        const { bid, ask } = bestPrices();
+        if (bid !== null && ask !== null) return (bid + ask) / 2;
+        return ask ?? bid ?? lastPrice();
+    }
+
+    const dirClass = (d) => (d > 0 ? 'mk-up' : d < 0 ? 'mk-down' : '');
+    const dirArrow = (d) => (d > 0 ? ' ↑' : d < 0 ? ' ↓' : '');
+
     function renderMid() {
         const last = lastPrice();
         const { bid, ask } = bestPrices();
-        const midLast = document.getElementById('midLast');
-        const arrow = state.lastDirection > 0 ? ' ↑' : state.lastDirection < 0 ? ' ↓' : '';
-        midLast.textContent = last === null ? '—' : fmtPrice(last) + arrow;
-        midLast.className = state.lastDirection > 0 ? 'mk-up' : state.lastDirection < 0 ? 'mk-down' : '';
+
+        const market = marketPrice();
+        if (market !== null && state.marketPrev !== null && market !== state.marketPrev) {
+            state.marketDirection = market > state.marketPrev ? 1 : -1;
+        }
+        state.marketPrev = market;
+        const midMarket = document.getElementById('midMarket');
+        midMarket.textContent = market === null ? '—' : fmtPrice(market) + dirArrow(state.marketDirection);
+        midMarket.className = dirClass(state.marketDirection);
+        const tMarket = document.getElementById('tMarket');
+        tMarket.textContent = market === null ? '—' : fmtPrice(market);
+        tMarket.className = `mk-last ${dirClass(state.marketDirection)}`;
 
         const spread = bid !== null && ask !== null ? ask - bid : null;
         const mid = spread !== null ? (ask + bid) / 2 : null;
         document.getElementById('midSpread').textContent = spread === null ? '' : t('market.book.spreadLine', {
             spread: fmtPrice(spread), pct: I18N.format.percent(mid ? (spread / mid) * 100 : 0, 3),
         });
+        document.getElementById('midLastTrade').textContent = last === null
+            ? t('market.book.noTrade')
+            : t('market.book.lastTrade', { price: fmtPrice(last) + dirArrow(state.lastDirection) });
 
         document.getElementById('tLast').textContent = last === null ? '—' : fmtPrice(last);
-        document.getElementById('tLast').className = `mk-last ${state.lastDirection > 0 ? 'mk-up' : state.lastDirection < 0 ? 'mk-down' : ''}`;
+        document.getElementById('tLast').className = dirClass(state.lastDirection);
         document.getElementById('tBid').textContent = bid === null ? '—' : fmtPrice(bid);
         document.getElementById('tAsk').textContent = ask === null ? '—' : fmtPrice(ask);
         document.getElementById('tSpread').textContent = spread === null ? '—'
@@ -1008,6 +1047,9 @@
         state.trades = [];
         state.tradeIds = new Set();
         state.lastDirection = 0;
+        // A new pair's price is not a move from the old pair's.
+        state.marketPrev = null;
+        state.marketDirection = 0;
         try {
             const { ok, data } = await UI.fetchJSON(`${API}/trades?symbol=${encodeURIComponent(state.symbol)}&limit=${TRADES_KEPT}`);
             if (!ok) throw new Error(data.error || t('error.requestFailed'));

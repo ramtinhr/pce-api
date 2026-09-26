@@ -45,6 +45,13 @@
                     <div id="credentialsContent"></div>
                 </section>
 
+                <section class="panel" id="creditPanel" hidden>
+                    <div class="panel-header">
+                        <h2 data-i18n="providerEdit.credit.title"></h2>
+                        <span class="panel-hint" data-i18n="providerEdit.credit.hint"></span>
+                    </div>
+                    <div id="creditContent"></div>
+                </section>
                 <section class="panel" id="hostsPanel" hidden>
                     <div class="panel-header">
                         <h2 data-i18n="providerEdit.hosts.title"></h2>
@@ -140,6 +147,7 @@
 
         renderDetails(p);
         renderCredentials(p);
+        renderCredit(p);
         renderHosts(p);
     }
 
@@ -248,6 +256,119 @@
                     () => send('DELETE', `/providers/settings/${encodeURIComponent(p.code)}/credentials/${encodeURIComponent(field)}`),
                     t('providerEdit.credentials.cleared', { field }));
             });
+        });
+    }
+
+    // ---- Credit line ----
+    //
+    // What the venue lends beyond the account's own funds. Every balance check
+    // in the bot (pre-trade, both fill legs, manual orders) counts free + this,
+    // so an account trading on a loan is not refused for lacking cash it does
+    // not need. Not a secret - stored in the clear, no CREDENTIALS_KEY needed.
+    let creditDraft = null;
+
+    function creditLabel(c) {
+        return c.amount === 'unlimited'
+            ? `${esc(c.asset)} ${t('providers.credit.unlimited')}`
+            : `${esc(c.asset)} ${I18N.format.number(c.amount)}`;
+    }
+
+    function renderCredit(p) {
+        const panel = document.getElementById('creditPanel');
+        panel.hidden = !p.known;
+        if (panel.hidden) return;
+        if (!creditDraft) {
+            creditDraft = p.credit.map((c) => ({
+                asset: c.asset,
+                amount: c.amount === 'unlimited' ? '' : String(c.amount),
+                unlimited: c.amount === 'unlimited',
+            }));
+        }
+
+        const stored = p.credit.map(creditLabel).join(' · ');
+        const active = p.active_credit === null
+            ? t('providerEdit.credit.liveUnknown')
+            : p.active_credit.length
+                ? t('providerEdit.credit.live', { lines: p.active_credit.map(creditLabel).join(' · ') })
+                : t('providerEdit.credit.liveNone');
+        // A line the bot counts that is not stored here came from its .env.
+        const fromEnv = p.active_credit && p.active_credit.some((a) => !p.credit.some((c) => c.asset === a.asset))
+            ? `<div class="mt-sub">${t('providerEdit.credit.fromEnv', { env: esc(`${p.code.toUpperCase()}_CREDIT_<ASSET>`) })}</div>`
+            : '';
+
+        const rows = creditDraft.map((r, i) => `
+            <div class="mt-row credit-row" data-row="${i}">
+                <div class="filter-field">
+                    <label for="credit-asset-${i}">${t('providerEdit.credit.asset')}</label>
+                    <input id="credit-asset-${i}" data-k="asset" type="text" maxlength="12" spellcheck="false"
+                           class="credit-asset" value="${esc(r.asset)}" placeholder="IRT">
+                </div>
+                <div class="filter-field mt-grow">
+                    <label for="credit-amount-${i}">${t('providerEdit.credit.amount')}</label>
+                    <input id="credit-amount-${i}" data-k="amount" type="text" inputmode="decimal" spellcheck="false"
+                           value="${esc(r.amount)}" placeholder="${esc(t('providerEdit.credit.amountPlaceholder'))}" ${r.unlimited ? 'disabled' : ''}>
+                </div>
+                <label class="credit-unlimited">
+                    <input type="checkbox" data-k="unlimited" ${r.unlimited ? 'checked' : ''}>
+                    <span>${t('providers.credit.unlimited')}</span>
+                </label>
+                <button class="btn mt-small" type="button" data-remove="${i}" aria-label="${esc(t('providerEdit.credit.remove'))}">✕</button>
+            </div>`).join('');
+
+        document.getElementById('creditContent').innerHTML = `
+            <form class="mt-form" id="creditForm">
+                ${rows || `<div class="mt-sub">${t('providerEdit.credit.empty')}</div>`}
+                <div class="mt-row">
+                    <button class="btn mt-small" type="button" id="creditAdd">${t('providerEdit.credit.add')}</button>
+                    <span class="toolbar-spacer"></span>
+                    <button class="btn primary" type="submit">${t('common.save')}</button>
+                    ${p.credit.length ? `<button class="btn mt-danger" type="button" id="creditClear">${t('common.clear')}</button>` : ''}
+                </div>
+                <div class="mt-sub">${stored ? t('providerEdit.credit.stored', { lines: stored }) : t('providerEdit.credit.storedNone')} ${active}</div>
+                ${fromEnv}
+                <div class="mt-sub">${t('providerEdit.credit.rule')}</div>
+            </form>`;
+
+        const form = document.getElementById('creditForm');
+        // The draft follows every keystroke, so adding or removing a row never
+        // throws away what was typed in the others.
+        form.querySelectorAll('.credit-row').forEach((row) => {
+            const i = Number(row.dataset.row);
+            row.querySelectorAll('input').forEach((input) => {
+                input.addEventListener(input.type === 'checkbox' ? 'change' : 'input', () => {
+                    const k = input.dataset.k;
+                    creditDraft[i][k] = input.type === 'checkbox' ? input.checked : input.value;
+                    if (k === 'unlimited') renderCredit(p);
+                });
+            });
+            row.querySelector('[data-remove]').addEventListener('click', () => {
+                creditDraft.splice(i, 1);
+                renderCredit(p);
+            });
+        });
+        document.getElementById('creditAdd').addEventListener('click', () => {
+            creditDraft.push({ asset: creditDraft.length ? '' : 'IRT', amount: '', unlimited: false });
+            renderCredit(p);
+        });
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const credit = {};
+            for (const r of creditDraft) {
+                const asset = r.asset.trim().toUpperCase();
+                if (!asset) continue;
+                credit[asset] = r.unlimited ? 'unlimited' : r.amount.trim();
+            }
+            const body = { credit: Object.keys(credit).length ? credit : null };
+            const ok = await mutate(() => send('PUT', `/providers/settings/${encodeURIComponent(p.code)}/credentials`, body),
+                t('providerEdit.credit.saved'));
+            if (ok) { creditDraft = null; renderCredit(provider); }
+        });
+        const clear = document.getElementById('creditClear');
+        if (clear) clear.addEventListener('click', async () => {
+            if (!confirm(t('providerEdit.credit.confirmClear', { code: p.code }))) return;
+            const ok = await mutate(() => send('DELETE', `/providers/settings/${encodeURIComponent(p.code)}/credentials/credit`),
+                t('providerEdit.credit.cleared'));
+            if (ok) { creditDraft = null; renderCredit(provider); }
         });
     }
 

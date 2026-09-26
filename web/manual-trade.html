@@ -366,8 +366,15 @@
             </tr>`).join('');
 
         const venues = plan.venues.map(v => {
+            // Credit the venue lends is spendable too, and the router sized
+            // against it - so it is shown, apart from the account's own funds.
+            const credit = v.credit_unlimited
+                ? ` <span class="fee-text">${t('manual.preview.creditUnlimited')}</span>`
+                : v.credit > 0
+                    ? ` <span class="fee-text">${t('manual.preview.credit', { amount: fmtQty(v.credit) })}</span>`
+                    : '';
             const balance = v.balance_known
-                ? `${fmtQty(v.free)} ${esc(v.balance_asset)}`
+                ? `${fmtQty(v.free)} ${esc(v.balance_asset)}${credit}`
                 : `<span class="fee-text">${t('common.unknown')}</span>`;
             const depth = v.depth_known
                 ? fmtQty(v.depth)

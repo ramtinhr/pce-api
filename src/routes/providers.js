@@ -16,11 +16,13 @@
 import { CredentialsKeyError, credentialsAvailable } from '../lib/credentials.js';
 import { NO_CACHE } from '../lib/format.js';
 import {
+  CREDIT_FIELD,
   KNOWN_CODES,
   PROVIDER_CATALOG,
   applyConfigPatch,
   providerView,
   validateBaseURL,
+  validateCredit,
   validateName,
   validateSecret,
 } from '../lib/providers.js';
@@ -291,6 +293,14 @@ export default async function providerSettingsRoutes(app) {
         const { value, error } = validateSecret(raw);
         if (error) return reply.code(400).send({ error: `${secretFields.get(field).label}: ${error}` });
         patch[field] = { secret: value };
+      } else if (field === CREDIT_FIELD) {
+        if (raw === null) {
+          patch[field] = null;
+          continue;
+        }
+        const { value, error } = validateCredit(raw);
+        if (error) return reply.code(400).send({ error: `credit: ${error}` });
+        patch[field] = value ? { credit: value } : null;
       } else if (urlFields.has(field)) {
         const spec = urlFields.get(field);
         if (raw === null || String(raw).trim() === '') {
@@ -305,7 +315,7 @@ export default async function providerSettingsRoutes(app) {
         patch[field] = { url: value };
       } else {
         return reply.code(400).send({
-          error: `${code} has no field "${field}" - it takes ${[...secretFields.keys(), ...urlFields.keys()].join(', ')}`,
+          error: `${code} has no field "${field}" - it takes ${[...secretFields.keys(), ...urlFields.keys(), CREDIT_FIELD].join(', ')}`,
         });
       }
     }
@@ -339,7 +349,7 @@ export default async function providerSettingsRoutes(app) {
     if (spec?.required && !spec.default) {
       return reply.code(400).send({ error: `${spec.label} is required for ${code} - replace it rather than clearing it` });
     }
-    const known = entry && [...entry.credentials, ...entry.urls].some((f) => f.field === field);
+    const known = entry && (field === CREDIT_FIELD || [...entry.credentials, ...entry.urls].some((f) => f.field === field));
     if (!known) return reply.code(404).send({ error: `${code} has no field "${field}"` });
 
     const config = applyConfigPatch(row.config, { [field]: null });

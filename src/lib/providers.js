@@ -120,6 +120,51 @@ export function validateSecret(raw) {
   return { value: trimmed, error: null };
 }
 
+// The credit field: what a venue lends beyond the account's own funds, per
+// asset. Read by the bot's registration (internal/provider/registration/
+// credit.go) and counted on top of the free balance by every pre-trade check -
+// the field name and the value shapes are one contract with it.
+export const CREDIT_FIELD = 'credit';
+export const CREDIT_UNLIMITED = 'unlimited';
+const MAX_CREDIT_ASSETS = 20;
+const ASSET_RE = /^[A-Z0-9]{2,12}$/;
+
+/**
+ * A credit object as the bot will read it: asset code to a non-negative number
+ * (in the asset's internal unit - IRT is Toman) or "unlimited". Zero amounts are
+ * dropped, since a zero line is no line. An empty result clears the field.
+ */
+export function validateCredit(raw) {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { value: null, error: 'credit must be an object of asset to amount, e.g. {"IRT": 5000000000}' };
+  }
+  const entries = Object.entries(raw);
+  if (entries.length > MAX_CREDIT_ASSETS) return { value: null, error: `at most ${MAX_CREDIT_ASSETS} assets` };
+  const value = {};
+  for (const [rawAsset, rawAmount] of entries) {
+    const asset = String(rawAsset).trim().toUpperCase();
+    if (!ASSET_RE.test(asset)) return { value: null, error: `"${rawAsset}" is not an asset code` };
+    if (typeof rawAmount === 'string' && rawAmount.trim().toLowerCase() === CREDIT_UNLIMITED) {
+      value[asset] = CREDIT_UNLIMITED;
+      continue;
+    }
+    const amount = typeof rawAmount === 'number' ? rawAmount : Number(String(rawAmount ?? '').replaceAll(',', '').trim());
+    if (rawAmount === '' || rawAmount === null || !Number.isFinite(amount) || amount < 0) {
+      return { value: null, error: `${asset}: credit must be a non-negative number or "${CREDIT_UNLIMITED}"` };
+    }
+    if (amount > 0) value[asset] = amount;
+  }
+  return { value: Object.keys(value).length ? value : null, error: null };
+}
+
+/** The stored credit object as sorted rows for a page, or [] when none. */
+function creditRows(stored) {
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return [];
+  return Object.entries(stored)
+    .map(([asset, amount]) => ({ asset, amount: amount === CREDIT_UNLIMITED ? CREDIT_UNLIMITED : Number(amount) }))
+    .sort((a, b) => a.asset.localeCompare(b.asset));
+}
+
 export function validateName(raw) {
   const value = String(raw ?? '').trim();
   if (value === '') return { value: null, error: 'name must not be empty' };
@@ -214,6 +259,10 @@ export function providerView(row, { botInfo = null } = {}) {
     registered: Boolean(botInfo),
     circuit_state: botInfo?.circuit_state ?? null,
     order_circuit_state: botInfo?.order_circuit_state ?? null,
+    // Credit lines as stored here, and as the running bot is counting them -
+    // env-configured lines appear only in the second.
+    credit: creditRows(config[CREDIT_FIELD]),
+    active_credit: botInfo ? creditRows(botInfo.credit) : null,
     created_at: row.created_at,
     updated_at: row.updated_at,
   };
@@ -230,6 +279,8 @@ export function applyConfigPatch(existing, patch) {
   for (const [field, value] of Object.entries(patch)) {
     if (value === null) {
       delete config[field];
+    } else if (value.credit) {
+      config[field] = value.credit;
     } else if (value.secret) {
       config[field] = encryptSecret(value.secret);
     } else {
