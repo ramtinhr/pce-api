@@ -147,3 +147,61 @@ test('formatting matches Go', () => {
   assert.equal(parseIntParam('501', { max: 500, fallback: 50 }), 50);
   assert.equal(parseIntParam('0', { fallback: 50 }), 50);
 });
+
+test('provider quotes: both sides, net of each venue fee, best route after fees', async () => {
+  const { buildProviderQuotes } = await import('../src/lib/providerQuotes.js');
+  const now = Date.parse('2026-09-26T10:00:00Z');
+  const at = (ageS) => new Date(now - ageS * 1000).toISOString();
+  const quoteCfg = {
+    fees: { tabdeal: 0.28, ramzinex: 0.25, bitpin: 0.25 },
+    default_fee_pct: 0.45,
+    trade_notional_toman: 460000,
+    min_profit_toman: 180,
+    providers: [
+      { code: 'tabdeal', circuit_state: 'closed', max_ticker_age_s: 20 },
+      { code: 'ramzinex', circuit_state: 'closed', max_ticker_age_s: 20 },
+      // Polled slowly: 40s old is fresh by its own limit, stale by the 30s TTL.
+      { code: 'bitpin', circuit_state: 'closed', max_ticker_age_s: 60 },
+      { code: 'wallex', circuit_state: 'open' },
+    ],
+  };
+  const tickers = {
+    tabdeal: { BestBid: 233300, BestAsk: 233350, BidSize: 1, AskSize: 2, Timestamp: at(2) },
+    ramzinex: { BestBid: 235000, BestAsk: 235100, BidSize: 3, AskSize: 4, Timestamp: at(2) },
+    bitpin: { BestBid: 233500, BestAsk: 233600, BidSize: 0, AskSize: 0, Timestamp: at(40) },
+  };
+
+  const { providers, best_route: route } = buildProviderQuotes({ tickers, cfg: quoteCfg, now });
+  const by = Object.fromEntries(providers.map((p) => [p.code, p]));
+
+  assert.deepEqual(providers.map((p) => p.code), ['bitpin', 'ramzinex', 'tabdeal', 'wallex']);
+  assert.equal(by.tabdeal.ask_net, 233350 * 1.0028);
+  assert.equal(by.ramzinex.bid_net, 235000 * 0.9975);
+  assert.equal(by.bitpin.status, 'live', 'judged against its own staleness limit, not the 30s TTL');
+  assert.equal(by.wallex.status, 'circuit_open');
+  assert.equal(by.wallex.has_quote, false);
+  assert.ok(by.tabdeal.best_to_buy && by.ramzinex.best_to_sell);
+
+  assert.equal(route.buy_provider, 'tabdeal');
+  assert.equal(route.sell_provider, 'ramzinex');
+  // The executor's profitPctOf: (bid(1-sf) - ask(1+bf)) / ask.
+  const pct = ((235000 * 0.9975 - 233350 * 1.0028) / 233350) * 100;
+  assert.ok(Math.abs(route.profit_pct - pct) < 1e-9);
+  assert.ok(Math.abs(route.trade_profit_toman - (pct / 100) * 460000) < 1e-6);
+  assert.equal(route.clears_min_profit, true);
+});
+
+test('provider quotes: a stale or tripped venue is shown but never routed through', async () => {
+  const { buildProviderQuotes } = await import('../src/lib/providerQuotes.js');
+  const now = Date.parse('2026-09-26T10:00:00Z');
+  const quoteCfg = { fees: {}, default_fee_pct: 0.3, providers: [{ code: 'a' }, { code: 'b', circuit_state: 'open' }] };
+  const tickers = {
+    a: { BestBid: 100, BestAsk: 101, Timestamp: new Date(now - 60_000).toISOString() },
+    b: { BestBid: 200, BestAsk: 201, Timestamp: new Date(now).toISOString() },
+  };
+  const { providers, best_route: route } = buildProviderQuotes({ tickers, cfg: quoteCfg, now });
+  assert.equal(providers.find((p) => p.code === 'a').status, 'stale');
+  assert.equal(providers.find((p) => p.code === 'b').status, 'circuit_open');
+  assert.equal(route, null);
+  assert.ok(providers.every((p) => !p.best_to_buy && !p.best_to_sell));
+});

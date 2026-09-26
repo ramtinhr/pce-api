@@ -4,6 +4,7 @@ import { findArbitrageOpportunities } from '../lib/arbitrage.js';
 import { readBalanceEntries } from '../lib/balances.js';
 import { goLocalTimestamp, goTimestampInOwnZone, NO_CACHE } from '../lib/format.js';
 import { isStale, NotFoundError } from '../lib/prices.js';
+import { buildProviderQuotes } from '../lib/providerQuotes.js';
 
 const DEFAULT_SYMBOL = 'USDT_IRT';
 
@@ -29,6 +30,23 @@ export default async function marketRoutes(app) {
         timestamp: t.Timestamp,
       })),
     };
+  });
+
+  // Both sides of every venue's book for one pair, raw and net of fee, plus the
+  // best route between them. Read from Redis and the bot's config only - no
+  // exchange call - so it is safe to poll.
+  app.get('/provider-quotes', async (req, reply) => {
+    const cfg = await bot.requireConfig();
+    const symbol = req.query.symbol || DEFAULT_SYMBOL;
+    let tickers = {};
+    try {
+      tickers = await prices.get(symbol);
+    } catch (err) {
+      // No quotes yet is still a page of venues, each saying it has none.
+      if (!(err instanceof NotFoundError)) throw err;
+    }
+    reply.headers({ 'cache-control': NO_CACHE, pragma: 'no-cache', expires: '0' });
+    return { symbol, ...buildProviderQuotes({ tickers, cfg }), timestamp: goLocalTimestamp() };
   });
 
   app.get('/best-prices', async (req, reply) => {

@@ -239,3 +239,25 @@ test('manual order list groups legs under their order and hides the stored plan'
   assert.equal((await app.inject('/api/v1/manual-orders?status=evil')).statusCode, 400);
   assert.equal((await app.inject('/manual-trade')).statusCode, 200);
 });
+
+test('provider quotes are served from Redis and config alone, with no bot job', async () => {
+  const redis = fakeRedis({ config: { ...botConfig, providers: [{ code: 'wallex' }, { code: 'nobitex' }] } });
+  const ts = new Date().toISOString();
+  const snapshot = { tickers: { wallex: { BestBid: 233300, BestAsk: 233320, BidSize: 1, AskSize: 1, Timestamp: ts } } };
+  const get = redis.get;
+  redis.get = async (key) => (key === 'marketbot:prices:USDT_IRT' ? JSON.stringify(snapshot) : get(key));
+
+  const app = await buildApp({ pg: fakePg, redis, logger: false });
+  const res = await app.inject('/api/v1/provider-quotes?symbol=USDT_IRT');
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.equal(body.symbol, 'USDT_IRT');
+  assert.deepEqual(body.providers.map((p) => [p.code, p.status]), [['nobitex', 'no_quote'], ['wallex', 'live']]);
+  assert.equal(body.providers[1].bid, 233300);
+  assert.equal(body.providers[1].ask, 233320);
+  assert.equal(redis.pushed.length, 0, 'must not queue a live exchange call');
+
+  // A pair with nothing cached is still a list of venues, not a 404.
+  const empty = (await app.inject('/api/v1/provider-quotes?symbol=BTC_IRT')).json();
+  assert.ok(empty.providers.every((p) => p.status === 'no_quote'));
+});
