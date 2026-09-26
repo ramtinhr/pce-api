@@ -57,8 +57,12 @@
                         <div class="stat-value" id="statTotalBalance">—</div>
                     </div>
                     <div class="stat">
-                        <div class="stat-label" data-i18n="dashboard.stat.todayProfit"></div>
-                        <div class="stat-value green" id="statTodayProfit">—</div>
+                        <div class="stat-head">
+                            <div class="stat-label" data-i18n="dashboard.stat.todayProfit"></div>
+                            <select id="profitCurrency" class="stat-select" data-i18n-aria-label="dashboard.stat.profitCurrency"></select>
+                        </div>
+                        <div class="stat-value" id="statTodayProfit">—</div>
+                        <div class="stat-sub" id="statTodayProfitSub"></div>
                     </div>
                 </div>
 
@@ -160,6 +164,9 @@
             renderPrices(SYMBOLS, priceResults);
             renderArbitrage(arbRes.data);
             renderStats(quotesRes.data, arbRes.data, balancesRes.data, profitRes.data);
+            lastProfit = { data: profitRes.data, rates: ratesFrom(SYMBOLS, priceResults) };
+            renderProfitCurrencies();
+            renderTodayProfit();
 
             UI.setStatus(true, t('status.updated', { time: I18N.format.time(new Date()) }));
         } catch (error) {
@@ -190,9 +197,90 @@
         const totalBalance = balancesData && typeof balancesData.total_irt === 'number' ? balancesData.total_irt : null;
         document.getElementById('statTotalBalance').textContent = totalBalance !== null ? fmtNum(Math.round(totalBalance)) : '—';
 
-        const todayProfit = profitData && typeof profitData.today_profit_irt === 'number' ? profitData.today_profit_irt : null;
-        document.getElementById('statTodayProfit').textContent = todayProfit !== null ? fmtNum(Math.round(todayProfit)) : '—';
     }
+
+    // ---- Today's profit, in a currency of the reader's choosing ----
+    //
+    // Recorded in Toman. Any other currency is that figure converted at the
+    // pair's current mid price, so it moves with the market; the rate used is
+    // printed under it rather than hidden.
+    const PROFIT_CURRENCY_KEY = 'marketbot:dashboard:profitCurrency';
+    let profitCurrency = (() => {
+        try { return localStorage.getItem(PROFIT_CURRENCY_KEY) || 'IRT'; } catch { return 'IRT'; }
+    })();
+    let lastProfit = null;
+
+    /** Toman per unit of each base asset, as the mid of the best bid and ask across venues. */
+    function ratesFrom(symbols, results) {
+        const rates = {};
+        symbols.forEach((symbol, i) => {
+            const d = results[i] && results[i].ok ? results[i].data : null;
+            const [base, quote] = symbol.split('_');
+            if (quote !== 'IRT' || !d || !d.best_bid || !d.best_ask) return;
+            const mid = (d.best_bid.price + d.best_ask.price) / 2;
+            if (mid > 0) rates[base] = mid;
+        });
+        return rates;
+    }
+
+    function renderProfitCurrencies() {
+        const select = document.getElementById('profitCurrency');
+        const assets = ['IRT', ...SYMBOLS.filter(s => s.endsWith('_IRT')).map(s => s.split('_')[0])];
+        const wanted = assets.join(',');
+        if (select.dataset.assets !== wanted) {
+            select.innerHTML = assets.map(a => `<option value="${UI.escapeHtml(a)}">${UI.escapeHtml(a)}</option>`).join('');
+            select.dataset.assets = wanted;
+        }
+        if (!assets.includes(profitCurrency)) profitCurrency = 'IRT';
+        select.value = profitCurrency;
+    }
+
+    function renderTodayProfit() {
+        const valueEl = document.getElementById('statTodayProfit');
+        const subEl = document.getElementById('statTodayProfitSub');
+        const data = lastProfit && lastProfit.data;
+        const toman = data && typeof data.today_profit_irt === 'number' ? data.today_profit_irt : null;
+        valueEl.className = 'stat-value';
+        if (toman === null) {
+            valueEl.textContent = '—';
+            subEl.textContent = '';
+            return;
+        }
+
+        const trades = typeof data.today_trades === 'number'
+            ? I18N.plural('dashboard.stat.profitTrades', data.today_trades) : '';
+        let amount;
+        let unit;
+        let note = trades;
+        if (profitCurrency === 'IRT') {
+            amount = fmtNum(Math.round(toman));
+            unit = t('dashboard.stat.toman');
+        } else {
+            const rate = lastProfit.rates[profitCurrency];
+            if (!(rate > 0)) {
+                valueEl.textContent = '—';
+                subEl.textContent = t('dashboard.stat.profitNoPrice', { asset: profitCurrency });
+                return;
+            }
+            // Significant digits, not fixed decimals: a day's profit is a few
+            // thousandths of a USDT and a few billionths of a BTC.
+            amount = I18N.format.number(toman / rate, { maximumSignificantDigits: 4 });
+            unit = profitCurrency;
+            const at = t('dashboard.stat.profitAt', { rate: fmtNum(Math.round(rate)), asset: profitCurrency });
+            note = trades ? `${trades} · ${at}` : at;
+        }
+
+        if (toman > 0) valueEl.classList.add('green');
+        else if (toman < 0) valueEl.classList.add('red');
+        valueEl.innerHTML = `<bdi dir="ltr">${toman > 0 ? '+' : ''}${amount}</bdi><span class="stat-unit">${UI.escapeHtml(unit)}</span>`;
+        subEl.textContent = note;
+    }
+
+    document.getElementById('profitCurrency').addEventListener('change', (e) => {
+        profitCurrency = e.target.value;
+        try { localStorage.setItem(PROFIT_CURRENCY_KEY, profitCurrency); } catch { /* per-browser nicety only */ }
+        renderTodayProfit();
+    });
 
     function renderSymbolPicker() {
         const select = document.getElementById('quoteSymbol');
