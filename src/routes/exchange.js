@@ -6,6 +6,7 @@
 // Kafka (src/lib/exchange.js) and wait for the engine's answer; everything the
 // page reads comes from Postgres, or live over the WebSocket at /exchange/ws.
 
+import { readBalanceEntries, realBalances } from '../lib/balances.js';
 import { NO_CACHE, parseIntParam } from '../lib/format.js';
 import {
   INTENT_HEADER,
@@ -84,7 +85,7 @@ function answer(reply, event, status) {
 
 /** @param {import('fastify').FastifyInstance} app */
 export default async function exchangeRoutes(app) {
-  const { pg, exchange, bot } = app;
+  const { pg, exchange, bot, redis } = app;
 
   // What mode the exchange trades in, and whether the bot would place its
   // venue orders: live mode needs both the engine and the bot switched on.
@@ -129,6 +130,13 @@ export default async function exchangeRoutes(app) {
     return { users: users.map((u) => ({ ...u, balances: balances.filter((b) => b.user_id === u.id) })) };
   });
 
+  // The bot's real balances, summed per asset across exchanges with the split
+  // per venue: what the market page shows and trades against in live mode.
+  app.get('/exchange/real-balances', async (req, reply) => {
+    reply.header('cache-control', NO_CACHE);
+    return { trading_mode: exchange.tradingMode(), ...realBalances(await readBalanceEntries(redis)) };
+  });
+
   app.get('/exchange/users/:id/balances', async (req, reply) => {
     await requireDemoUser(pg, req.params.id);
     reply.header('cache-control', NO_CACHE);
@@ -143,6 +151,13 @@ export default async function exchangeRoutes(app) {
     const user = await requireDemoUser(pg, req.params.id);
     const symbol = String(req.body?.symbol ?? '').toUpperCase();
     if (!isSymbol(symbol)) return reply.code(400).send({ error: 'symbol must be a Toman pair such as USDT_IRT' });
+
+    // Live mode trades the bot's real money, so there is nothing to top up -
+    // and test funds are what let a user send real venue orders on money the
+    // account never had.
+    if (exchange.tradingMode() === 'live') {
+      return reply.code(403).send({ error: "test funds are off in live mode - orders here spend the bot's real exchange balances" });
+    }
 
     const base = symbol.split('_')[0];
     const depth = exchange.depth(symbol);
@@ -214,6 +229,25 @@ export default async function exchangeRoutes(app) {
     const { value, error } = normalizeOrderRequest(req.body);
     if (error) return reply.code(400).send({ error });
     await requireDemoUser(pg, value.user_id);
+
+    // In live mode the order is paid for with the bot's real exchange money, so
+    // it is bounded by that - not by the demo user's balance inside the engine.
+    // The sum across venues is the ceiling here; each venue order is also
+    // checked against that venue's own wallet by the bot before it is sent.
+    if (exchange.tradingMode() === 'live') {
+      const { balances } = realBalances(await readBalanceEntries(redis));
+      const [base] = value.symbol.split('_');
+      const asset = value.side === 'buy' ? 'IRT' : base;
+      const need = value.side === 'buy' ? Number(value.price) * Number(value.quantity) : Number(value.quantity);
+      const have = balances.find((b) => b.asset === asset)?.available ?? 0;
+      if (need > have) {
+        req.log.warn({ exchange_order: value, asset, need, have }, 'exchange: live order exceeds real balance');
+        return reply.code(409).send({
+          error: `this order needs ${need} ${asset === 'IRT' ? 'Toman' : asset} and the bot's real balance across all exchanges is ${have}`,
+          reason: 'insufficient_real_balance',
+        });
+      }
+    }
 
     req.log.info({ exchange_order: value }, 'exchange: order submitted');
     return answer(reply, await exchange.place(value), 201);

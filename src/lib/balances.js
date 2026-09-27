@@ -36,3 +36,43 @@ export function findBalance(balances, asset) {
   const want = asset.toUpperCase();
   return balances.find((b) => String(b.Asset).toUpperCase() === want) ?? null;
 }
+
+// Toman under its other names, and what one unit of each is in Toman.
+const TOMAN_UNITS = { IRT: 1, TMN: 1, IRR: 0.1 };
+
+/**
+ * The bot's real money, per asset, summed across every exchange whose cached
+ * balance is readable - what the market page trades against in live mode, in
+ * place of a demo user's test funds. Each asset carries its per-venue split,
+ * because an order is placed on one venue and is paid for from that venue's
+ * wallet, not from the sum. `unavailable` lists venues whose balance could not
+ * be read, so a total is never mistaken for complete when it is not.
+ */
+export function realBalances(entries) {
+  const byAsset = new Map();
+  const unavailable = [];
+  for (const entry of entries) {
+    if (entry.error) {
+      unavailable.push(entry.provider);
+      continue;
+    }
+    for (const b of entry.balances ?? []) {
+      let asset = String(b.Asset ?? '').toUpperCase();
+      let factor = 1;
+      if (asset in TOMAN_UNITS) {
+        factor = TOMAN_UNITS[asset];
+        asset = 'IRT';
+      }
+      const available = (Number(b.Free) || 0) * factor;
+      const locked = (Number(b.Locked) || 0) * factor;
+      if (!available && !locked) continue;
+      const row = byAsset.get(asset) ?? { asset, available: 0, locked: 0, venues: [] };
+      row.available += available;
+      row.locked += locked;
+      row.venues.push({ provider: entry.provider, available, locked });
+      byAsset.set(asset, row);
+    }
+  }
+  const balances = [...byAsset.values()].sort((a, b) => a.asset.localeCompare(b.asset));
+  return { balances, unavailable: unavailable.sort() };
+}

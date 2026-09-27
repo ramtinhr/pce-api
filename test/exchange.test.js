@@ -257,3 +257,60 @@ test('cancel-all says which orders did not cancel, and why', async () => {
   assert.deepEqual(body.failures, [{ order_id: 'o2', reason: 'order_not_found', error: 'no such open order for this user' }]);
   await a.close();
 });
+
+// The bot's cached exchange balances, as Redis would hand them back.
+function balancesRedis(entries) {
+  const values = entries.map((e) => JSON.stringify(e));
+  return {
+    ...quietRedis,
+    async scan() { return ['0', entries.map((e) => `marketbot:balances:${e.provider}`)]; },
+    async mget() { return values; },
+  };
+}
+
+async function liveApp(entries) {
+  const exchange = new FakeExchange(() => ({ command_id: 'c', rejected_reason: '', orders: [order()], trades: [] }));
+  exchange.books.set('USDT_IRT', { symbol: 'USDT_IRT', trading_mode: 'live', asks: [], bids: [] });
+  const a = await buildApp({ pg: fakePg(), redis: balancesRedis(entries), exchange, logger: false });
+  return { app: a, exchange };
+}
+
+const realEntries = [
+  { provider: 'abanprime', balances: [{ Asset: 'IRT', Free: 300000, Locked: 0 }, { Asset: 'USDT', Free: 0, Locked: 6 }] },
+  { provider: 'nobitex', balances: [{ Asset: 'IRR', Free: 2000000, Locked: 0 }, { Asset: 'USDT', Free: 1.5, Locked: 0 }] },
+  { provider: 'bitpin', error: 'timed out', balances: [] },
+];
+
+test('real balances are summed per asset across exchanges, Rial read as Toman', async () => {
+  const { app: a } = await liveApp(realEntries);
+  const body = (await a.inject('/api/v1/exchange/real-balances')).json();
+  assert.equal(body.trading_mode, 'live');
+  const irt = body.balances.find((b) => b.asset === 'IRT');
+  assert.equal(irt.available, 300000 + 200000, '2,000,000 Rial is 200,000 Toman');
+  assert.deepEqual(irt.venues.map((v) => v.provider), ['abanprime', 'nobitex']);
+  assert.equal(body.balances.find((b) => b.asset === 'USDT').available, 1.5);
+  assert.deepEqual(body.unavailable, ['bitpin'], 'an unreadable venue is named, not silently left out');
+});
+
+test('live mode: no test funds, and no order bigger than the real balance', async () => {
+  const { app: a, exchange } = await liveApp(realEntries);
+
+  const faucet = await a.inject({ method: 'POST', url: `/api/v1/exchange/users/${DEMO}/faucet`, headers: INTENT, payload: { symbol: 'USDT_IRT' } });
+  assert.equal(faucet.statusCode, 403);
+  assert.match(faucet.json().error, /live mode/);
+
+  // 3 USDT at 233,000 is 699,000 Toman against 500,000 real.
+  const tooBig = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
+    payload: { symbol: 'USDT_IRT', side: 'buy', user_id: DEMO, price: '233000', quantity: '3' } });
+  assert.equal(tooBig.statusCode, 409);
+  assert.equal(tooBig.json().reason, 'insufficient_real_balance');
+  const sellTooMuch = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
+    payload: { symbol: 'USDT_IRT', side: 'sell', user_id: DEMO, price: '233000', quantity: '2' } });
+  assert.equal(sellTooMuch.statusCode, 409, 'only 1.5 USDT is free for real');
+  assert.equal(exchange.sent.length, 0, 'nothing reached the engine');
+
+  const fits = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
+    payload: { symbol: 'USDT_IRT', side: 'buy', user_id: DEMO, price: '233000', quantity: '2' } });
+  assert.equal(fits.statusCode, 201);
+  assert.equal(exchange.sent.length, 1);
+});

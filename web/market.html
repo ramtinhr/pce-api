@@ -174,7 +174,7 @@
                             </form>
                         </div>
 
-                        <div class="mk-subhead" data-i18n="market.balances.title"></div>
+                        <div class="mk-subhead" id="balancesTitle" data-i18n="market.balances.title"></div>
                         <div id="balances"></div>
                     </section>
 
@@ -628,8 +628,15 @@
             const { ok, data } = await UI.fetchJSON(`${API}/status`);
             if (!ok) return;
             state.hedging = data.hedging;
+            const changed = data.trading_mode && data.trading_mode !== state.mode;
             if (data.trading_mode) state.mode = data.trading_mode;
             renderMode();
+            if (changed) {
+                renderFaucet();
+                await loadRealBalances();
+                renderBalances();
+                renderForms();
+            }
         } catch (err) { /* the WebSocket status says the same thing louder */ }
     }
 
@@ -669,9 +676,32 @@
         return { el, price: q('price'), amount: q('amount'), total: q('total'), submit: q('submit'), avail: q('avail'), preview: q('preview') };
     }
 
+    // ---- Which balances this page trades against ----
+    //
+    // Demo: the selected user's balance inside the exchange engine - test funds.
+    // Live: the bot's real balances on every exchange, summed. An order in live
+    // mode is paid for with that real money (the engine places it on the venues
+    // through the bot), so showing test funds there - and letting them size an
+    // order - made fake money look spendable.
+    const isLive = () => state.mode === 'live';
+    const shownBalances = () => (isLive() ? (state.real ? state.real.balances : []) : state.balances);
+
     function balanceOf(asset) {
-        const b = state.balances.find((x) => x.asset === asset);
+        const b = shownBalances().find((x) => x.asset === asset);
         return { available: b ? num(b.available) : 0, locked: b ? num(b.locked) : 0 };
+    }
+
+    async function loadRealBalances() {
+        if (!isLive()) return;
+        try {
+            const { ok, data } = await UI.fetchJSON(`${API}/real-balances`);
+            if (!ok) throw new Error(data.error || t('error.requestFailed'));
+            state.real = { balances: data.balances || [], unavailable: data.unavailable || [] };
+        } catch (err) {
+            state.real = state.real || { balances: [], unavailable: [] };
+        }
+        renderBalances();
+        renderForms();
     }
 
     function renderForms() {
@@ -832,10 +862,22 @@
 
     function renderBalances() {
         const el = document.getElementById('balances');
-        if (!state.userId) { el.innerHTML = `<div class="mk-empty">${esc(t('market.orders.selectUser'))}</div>`; return; }
-        if (!state.balances.length) { el.innerHTML = `<div class="mk-empty">${esc(t('market.balances.empty'))}</div>`; return; }
+        const title = document.getElementById('balancesTitle');
+        title.removeAttribute('data-i18n');
+        title.textContent = t(isLive() ? 'market.balances.titleLive' : 'market.balances.title');
+        title.title = isLive() ? t('market.balances.liveHint') : '';
+        const balances = shownBalances();
+        if (!isLive() && !state.userId) { el.innerHTML = `<div class="mk-empty">${esc(t('market.orders.selectUser'))}</div>`; return; }
+        if (!balances.length) { el.innerHTML = `<div class="mk-empty">${esc(t('market.balances.empty'))}</div>`; return; }
         const base = baseOf(state.symbol);
-        const rows = [...state.balances].sort((a, b) => {
+        // Live: where each total sits - an order on one venue is paid from that
+        // venue's wallet, not from the sum - and which venues could not be read.
+        const venueTip = (b) => (b.venues || [])
+            .map((v) => `${UI.providerLabel(v.provider)}: ${fmtAsset(v.available, b.asset, { floor: true })}`).join('\n');
+        const missing = isLive() && state.real && state.real.unavailable.length
+            ? `<div class="mk-dim mk-note">${esc(t('market.balances.unavailable', { venues: state.real.unavailable.map(UI.providerLabel).join(', ') }))}</div>`
+            : '';
+        const rows = [...balances].sort((a, b) => {
             const rank = (x) => (x.asset === base ? 0 : x.asset === 'IRT' ? 1 : 2);
             return rank(a) - rank(b) || a.asset.localeCompare(b.asset);
         });
@@ -844,8 +886,8 @@
             <tbody>${rows.map((b) => {
                 const irt = b.asset === 'IRT';
                 const f = (v) => fmtAsset(v, b.asset, { floor: true });
-                return `<tr class="${b.asset === base || irt ? '' : 'mk-dim'}"><td>${esc(irt ? quoteLabel() : b.asset)}</td><td>${f(b.available)}</td><td>${num(b.locked) > 0 ? f(b.locked) : '—'}</td></tr>`;
-            }).join('')}</tbody></table>`;
+                return `<tr class="${b.asset === base || irt ? '' : 'mk-dim'}" title="${esc(venueTip(b))}"><td>${esc(irt ? quoteLabel() : b.asset)}</td><td>${f(b.available)}</td><td>${num(b.locked) > 0 ? f(b.locked) : '—'}</td></tr>`;
+            }).join('')}</tbody></table>${missing}`;
     }
 
     async function topUp() {
@@ -1142,6 +1184,10 @@
             if (msg.depth.trading_mode && msg.depth.trading_mode !== state.mode) {
                 state.mode = msg.depth.trading_mode;
                 renderMode();
+                renderFaucet();
+                loadRealBalances();
+                renderBalances();
+                renderForms();
             }
             renderGroupOptions();
             renderBook();
@@ -1160,6 +1206,8 @@
             renderBook();
         } else if (msg.type === 'balances') {
             if (msg.user_id !== state.userId) return;
+            // Kept even in live mode - it is what the engine checks - but not
+            // what the page shows or sizes orders from there.
             state.balances = msg.balances;
             renderBalances();
             renderForms();
@@ -1206,7 +1254,14 @@
             ? state.users.map((u) => `<option value="${esc(u.id)}">${esc(u.display_name)} (${esc(u.username)})</option>`).join('')
             : `<option value="">${esc(t('market.users.none'))}</option>`;
         userSelect.value = state.userId || '';
-        document.getElementById('faucetBtn').disabled = !state.userId;
+        renderFaucet();
+    }
+
+    /** Test funds exist only in demo mode: live orders spend real money. */
+    function renderFaucet() {
+        const btn = document.getElementById('faucetBtn');
+        btn.hidden = isLive();
+        btn.disabled = !state.userId || isLive();
     }
 
     function selectSymbol(symbol) {
@@ -1266,6 +1321,8 @@
         loadStatus();
         setInterval(renderStatus, 1000);
         setInterval(loadStatus, 15000);
+        // The bot refreshes its balance cache every ~20s; a live page follows it.
+        setInterval(loadRealBalances, 10000);
     }
 
     // ---- Wiring ----
