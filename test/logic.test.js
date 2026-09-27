@@ -216,3 +216,15 @@ test('a trade is sized in dollars: 2 USDT on USDT_IRT, $2 of the coin elsewhere'
   assert.equal(tradeQuantity('ETH_IRT', 460000, 2, ref), 2 * 230000 / 460000);
   assert.equal(tradeQuantity('USDT_IRT', 0, 2, live), 0);
 });
+
+test('a refused manual order lists each venue the live plan left out, and why', async () => {
+  const { orderSummary } = await import('../src/lib/manualOrders.js');
+  const plan = JSON.stringify({ venues: [
+    { provider: 'abanprime', excluded: 'could not read IRT balance: timed out after 3s' },
+    { provider: 'wallex', excluded: '' },
+  ] });
+  const s = orderSummary({ id: 'x', status: 'refused', plan, error_message: 'nothing to place' });
+  assert.deepEqual(s.venue_reasons, [{ provider: 'abanprime', reason: 'could not read IRT balance: timed out after 3s' }]);
+  assert.ok(!('plan' in s));
+  assert.ok(!('venue_reasons' in orderSummary({ id: 'y', status: 'filled', plan })));
+});

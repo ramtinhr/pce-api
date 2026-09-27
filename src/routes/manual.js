@@ -6,7 +6,7 @@
 import { isUUID, NO_CACHE, parseIntParam } from '../lib/format.js';
 import { INTENT_HEADER, INTENT_VALUE, normalizeManualRequest, orderDetail, orderSummary } from '../lib/manualOrders.js';
 
-const STATUSES = new Set(['placing', 'open', 'filled', 'partial', 'cancelled', 'failed', 'simulated']);
+const STATUSES = new Set(['placing', 'open', 'filled', 'partial', 'cancelled', 'failed', 'simulated', 'refused']);
 
 // Placement reads every selected venue's balance live and then places each leg,
 // each call under the bot's own 20s timeout - so this is a ceiling, not a guess.
@@ -86,7 +86,16 @@ export default async function manualRoutes(app) {
     if (error) return reply.code(400).send({ error });
 
     req.log.info({ manual_order: value }, 'manual order submitted');
-    const result = await bot.call('manual_order.place', value, { timeoutMs: PLACE_TIMEOUT_MS });
+    let result;
+    try {
+      result = await bot.call('manual_order.place', value, { timeoutMs: PLACE_TIMEOUT_MS });
+    } catch (err) {
+      // A refusal is a 4xx, which the error handler does not log - and it is
+      // exactly what an operator comes here to find.
+      req.log.warn({ client_request_id: value.client_request_id, status: err.statusCode, error: err.message }, 'manual order refused');
+      throw err;
+    }
+    req.log.info({ client_request_id: value.client_request_id, order_id: result?.order?.id, status: result?.order?.status }, 'manual order placed');
     return reply.code(201).send(result);
   });
 

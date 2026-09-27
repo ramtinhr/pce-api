@@ -116,6 +116,7 @@
                                 <button type="button" data-status="" class="active" data-i18n="manual.orders.filter.all"></button>
                                 <button type="button" data-status="open" data-i18n="manual.orders.filter.open"></button>
                                 <button type="button" data-status="filled" data-i18n="manual.orders.filter.filled"></button>
+                                <button type="button" data-status="refused" data-i18n="manual.orders.filter.refused"></button>
                             </div>
                         </div>
                     </div>
@@ -521,8 +522,11 @@
                 UI.showError(err.message);
             }
             if (err.status === 409) {
-                // The books moved: show the new route instead of the one confirmed.
-                runPreview();
+                // The books moved: show the new route instead of the one
+                // confirmed - and keep the refusal on screen, since a fresh
+                // preview clears the banner and it used to vanish in a second.
+                await runPreview();
+                UI.showError(err.message);
             }
         } finally {
             resetConfirm();
@@ -535,7 +539,7 @@
 
     const STATUS_CLASS = {
         filled: 'completed', partial: 'stale', open: 'pending', placing: 'pending', cancel_requested: 'pending',
-        cancelled: 'offline', failed: 'failed', simulated: 'simulated',
+        cancelled: 'offline', failed: 'failed', simulated: 'simulated', refused: 'failed',
     };
     const LIVE = new Set(['open', 'cancel_requested', 'placing']);
 
@@ -588,7 +592,8 @@
             </div>
             <div class="mt-progress"><span style="width:${filledPct.toFixed(1)}%"></span></div>
             ${o.error_message ? `<div class="audit-leg-error">${esc(o.error_message)}</div>` : ''}
-            <div class="table-scroll"><table class="data-table mt-table">
+            ${o.legs.length ? '' : refusedDetail(o)}
+            ${o.legs.length ? `<div class="table-scroll"><table class="data-table mt-table">
                 <thead><tr>
                     <th>${t('manual.preview.col.venue')}</th>
                     <th>${t('manual.orders.col.status')}</th>
@@ -599,8 +604,15 @@
                     <th></th>
                 </tr></thead>
                 <tbody>${legs}</tbody>
-            </table></div>
+            </table></div>` : ''}
         </div>`;
+    }
+
+    /** Why a refused order sent nothing: each venue the live re-plan left out. */
+    function refusedDetail(o) {
+        const reasons = (o.venue_reasons || []).map(r =>
+            `<li><span class="provider-dot" style="background:${UI.providerColor(r.provider)}"></span> <span class="provider-tag">${esc(r.provider)}</span> — ${esc(r.reason)}</li>`).join('');
+        return `<div class="mt-sub">${t('manual.orders.nothingSent')}</div>${reasons ? `<ul class="mt-reasons">${reasons}</ul>` : ''}`;
     }
 
     async function loadOrders() {

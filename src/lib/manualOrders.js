@@ -97,7 +97,22 @@ export function normalizeManualRequest(body, cfg, { place = false } = {}) {
 export function orderSummary(row) {
   const { plan, ...rest } = row;
   if (!rest.error_message) delete rest.error_message;
+  // A refused order sent nothing, so it has no legs to explain it - the answer
+  // is each venue's reason in the live plan it was refused on.
+  if (rest.status === 'refused') rest.venue_reasons = venueReasons(plan);
   return rest;
+}
+
+/** Each venue the plan left out, and why. [] for a missing or unreadable plan. */
+export function venueReasons(planJSON) {
+  try {
+    const plan = planJSON ? JSON.parse(planJSON) : null;
+    return (plan?.venues ?? [])
+      .filter((v) => v.excluded)
+      .map((v) => ({ provider: v.provider, reason: v.excluded }));
+  } catch {
+    return [];
+  }
 }
 
 /** The detail view: the stored plan parsed back into JSON. */

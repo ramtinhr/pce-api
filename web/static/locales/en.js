@@ -795,6 +795,8 @@ MarketBotI18n.register('en', {
         'manual.orders.filter.all': 'All',
         'manual.orders.filter.open': 'Open',
         'manual.orders.filter.filled': 'Filled',
+        'manual.orders.filter.refused': 'Refused',
+        'manual.orders.nothingSent': 'Refused at placement - nothing was sent to any exchange.',
         'manual.orders.loading': 'Loading manual orders…',
         'manual.orders.empty': 'No manual orders yet',
         'manual.orders.loadFailed': 'Failed to load manual orders',

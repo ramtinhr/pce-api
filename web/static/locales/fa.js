@@ -816,6 +816,8 @@ MarketBotI18n.register('fa', {
         'manual.orders.filter.all': 'همه',
         'manual.orders.filter.open': 'باز',
         'manual.orders.filter.filled': 'پرشده',
+        'manual.orders.filter.refused': 'ردشده',
+        'manual.orders.nothingSent': 'هنگام ثبت رد شد - چیزی به هیچ صرافی‌ای ارسال نشد.',
         'manual.orders.loading': 'در حال بارگذاری سفارش‌های دستی…',
         'manual.orders.empty': 'هنوز هیچ سفارش دستی‌ای نیست',
         'manual.orders.loadFailed': 'بارگذاری سفارش‌های دستی ناموفق بود',
