@@ -302,22 +302,62 @@
         return floored > 0 ? floored.toFixed(8).replace(/\.?0+$/, '') : '';
     }
 
-    function priceDigits(v) {
+    // ---- Number formats: decided by the asset, never by the number's size ----
+    //
+    // Sizing decimals by magnitude put 3.0099, 92.56 and 663 in one column and
+    // Toman prices to two decimals. Each asset now has one precision, shown in
+    // full (trailing zeros kept) so a column lines up: Toman is whole - it has
+    // no sub-unit - and each coin gets the decimals it actually trades in.
+    const ASSET_DIGITS = {
+        IRT: 0, USDT: 2, USDC: 2,
+        BTC: 8, ETH: 6, BNB: 4, SOL: 4,
+        XRP: 2, TRX: 2, DOGE: 2, ADA: 2, SHIB: 0,
+    };
+    const DEFAULT_ASSET_DIGITS = 4;
+    const assetDigits = (asset) => ASSET_DIGITS[String(asset || '').toUpperCase()] ?? DEFAULT_ASSET_DIGITS;
+    const blank = (v) => v === null || v === undefined || v === '' || !Number.isFinite(Number(v));
+
+    /**
+     * An amount of `asset` at that asset's precision. `floor` rounds down rather
+     * than to nearest - for balances, which must never read as more than is
+     * there to spend.
+     */
+    function fmtAsset(v, asset, { floor = false } = {}) {
+        if (blank(v)) return '—';
+        const digits = assetDigits(asset);
+        let n = num(v);
+        if (floor) {
+            const f = 10 ** digits;
+            n = Math.floor(n * f + 1e-9) / f;
+        }
+        return I18N.format.number(n, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    }
+
+    /**
+     * Decimals for a Toman price on the current pair: whole Toman where a unit
+     * is worth that much (USDT, BTC), more only for coins priced near one Toman
+     * (SHIB), where whole Toman would put every level at the same price. Taken
+     * from the pair's price level, not each number, so the book is one format.
+     */
+    function priceDigits() {
         if (state.group >= 1) return 0;
         if (state.group > 0) return Math.min(8, Math.round(-Math.log10(state.group)));
-        const n = Math.abs(num(v));
-        return n >= 1000 ? 2 : n >= 1 ? 4 : 8;
+        const { bid, ask } = bestPrices();
+        const ref = Math.abs(ask || bid || lastPrice() || 0);
+        if (!ref || ref >= 1000) return 0;
+        if (ref >= 100) return 1;
+        if (ref >= 10) return 2;
+        if (ref >= 1) return 4;
+        return 6;
     }
     function fmtPrice(v, digits) {
-        if (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) return '—';
-        return I18N.format.number(num(v), { maximumFractionDigits: digits === undefined ? priceDigits(v) : digits });
+        if (blank(v)) return '—';
+        const d = digits === undefined ? priceDigits() : digits;
+        return I18N.format.number(num(v), { minimumFractionDigits: d, maximumFractionDigits: d });
     }
-    function fmtQty(v) {
-        if (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) return '—';
-        const n = num(v);
-        return I18N.format.number(n, { maximumFractionDigits: n >= 1000 ? 2 : n >= 1 ? 4 : 8 });
-    }
-    const fmtToman = (v) => I18N.format.number(Math.round(num(v)));
+    /** A quantity of the pair's base asset - or of `asset`, for an order on another pair. */
+    const fmtQty = (v, asset) => fmtAsset(v, asset || baseOf(state.symbol));
+    const fmtToman = (v) => fmtAsset(v, 'IRT');
     const fmtTime = (v) => I18N.format.time(v);
 
     async function send(method, url, body) {
@@ -393,7 +433,7 @@
                     ? UI.providerLabel(tr.venue)
                     : other === state.userId ? t('market.counterparty.self') : userName(other);
                 toast(side, t('market.toast.makerFill.title'), t('market.toast.makerFill', {
-                    side: sideWord(side), qty: fmtQty(tr.quantity), base: baseOf(tr.symbol),
+                    side: sideWord(side), qty: fmtQty(tr.quantity, baseOf(tr.symbol)), base: baseOf(tr.symbol),
                     price: fmtPrice(tr.price), counterparty,
                 }), 9000);
             }
@@ -642,7 +682,7 @@
             const f = form(side);
             const asset = side === 'buy' ? 'IRT' : base;
             f.avail.textContent = state.userId
-                ? `${side === 'buy' ? fmtToman(balanceOf(asset).available) : fmtQty(balanceOf(asset).available)} ${side === 'buy' ? quoteLabel() : base}`
+                ? `${fmtAsset(balanceOf(asset).available, asset, { floor: true })} ${side === 'buy' ? quoteLabel() : base}`
                 : '—';
             f.submit.textContent = state.busy[side]
                 ? t('market.form.placing')
@@ -803,7 +843,7 @@
             <thead><tr><th>${esc(t('market.balances.asset'))}</th><th>${esc(t('market.balances.available'))}</th><th>${esc(t('market.balances.locked'))}</th></tr></thead>
             <tbody>${rows.map((b) => {
                 const irt = b.asset === 'IRT';
-                const f = irt ? fmtToman : fmtQty;
+                const f = (v) => fmtAsset(v, b.asset, { floor: true });
                 return `<tr class="${b.asset === base || irt ? '' : 'mk-dim'}"><td>${esc(irt ? quoteLabel() : b.asset)}</td><td>${f(b.available)}</td><td>${num(b.locked) > 0 ? f(b.locked) : '—'}</td></tr>`;
             }).join('')}</tbody></table>`;
     }
@@ -978,7 +1018,7 @@
             if (o) {
                 upsertOrder(o);
                 toast('info', t('market.toast.cancelled.title'), t('market.toast.cancelled', {
-                    side: sideWord(o.side), qty: fmtQty(num(o.quantity) - num(o.filled_quantity)), base: baseOf(o.symbol), price: fmtPrice(o.price),
+                    side: sideWord(o.side), qty: fmtQty(num(o.quantity) - num(o.filled_quantity), baseOf(o.symbol)), base: baseOf(o.symbol), price: fmtPrice(o.price),
                 }));
             }
             renderOrders();
