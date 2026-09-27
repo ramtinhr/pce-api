@@ -111,9 +111,7 @@
                 : balances.map(b => {
                     const locked = b.locked ? t('balances.locked', { locked: fmtNum(b.locked) }) : '';
                     const breakdown = t('balances.free', { free: fmtNum(b.free), locked });
-                    const value = b.value_irt !== null && b.value_irt !== undefined
-                        ? `${fmtNum(Math.round(b.value_irt))} IRT`
-                        : fmtNum(b.total);
+                    const value = `${fmtNum(b.total)} ${b.asset}`;
                     return `
                     <div class="price-row">
                         <span class="price-label">${b.asset} <span class="fee-text">${breakdown}</span></span>
