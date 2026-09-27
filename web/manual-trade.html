@@ -351,6 +351,10 @@
         container.classList.remove('mt-stale');
         const sideCls = plan.side === 'buy' ? 'side-buy' : 'side-sell';
         const quoteLabel = t(plan.side === 'buy' ? 'manual.preview.youPay' : 'manual.preview.youReceive');
+        // What each unit actually costs (or yields) once fees are in: the
+        // fee-inclusive total over the volume. plan.avg_price is the pre-fee
+        // execution price, which stays the value sent back for the slippage check.
+        const effectivePrice = plan.total_qty > 0 ? plan.net_quote / plan.total_qty : plan.avg_price;
 
         const blockers = (plan.blockers || []).map(b => `<li>${esc(b)}</li>`).join('');
         const warnings = (plan.warnings || []).map(w => `<li>${esc(w)}</li>`).join('');
@@ -400,7 +404,8 @@
                 <div><span class="stat-label">${t('manual.side')}</span><strong class="${sideCls}">${esc(plan.side.toUpperCase())} ${esc(plan.symbol)}</strong></div>
                 <div><span class="stat-label">${t('manual.volume')}</span><strong>${fmtQty(plan.total_qty)} ${esc(base)}</strong>
                     ${plan.shortfall > 0 ? `<span class="mt-sub red">${t('manual.preview.shortfall', { short: fmtQty(plan.shortfall), requested: fmtQty(plan.requested_qty) })}</span>` : ''}</div>
-                <div><span class="stat-label">${t('manual.preview.averagePrice')}</span><strong>${fmtPrice(plan.avg_price)}</strong>
+                <div><span class="stat-label">${t('manual.preview.averagePrice')}</span><strong>${fmtPrice(effectivePrice)}</strong>
+                    <span class="mt-sub">${t('manual.preview.beforeFees', { value: fmtPrice(plan.avg_price) })}</span>
                     ${plan.reference_mid ? `<span class="mt-sub">${t('manual.preview.marketMid', { value: fmtPrice(plan.reference_mid) })}</span>` : ''}</div>
                 <div><span class="stat-label">${quoteLabel}</span><strong>${fmtToman(plan.net_quote)}</strong>
                     <span class="mt-sub">${t('manual.preview.estFees', { value: fmtToman(plan.est_fees) })}</span></div>
