@@ -30,6 +30,7 @@ const MISSED_LIMIT = 50000;
 const MISSED_SORTS = {
   detected_at: (r) => r.detected_at,
   net: (r) => r.net,
+  gross: (r) => r.gross,
   target_qty: (r) => r.target_qty ?? -1,
 };
 
@@ -123,13 +124,16 @@ const PLACEABLE = `CASE WHEN ${KNOWN} AND placeable AND projected_amount > 0 AND
 // best-price size with a wallet (known, so not -1) short of it, or refused, or
 // its execution failed. Unqualified columns are the projection's; `e` is the
 // joined execution.
-const TARGET = `LEAST(top_ask_size, top_bid_size) * ${FRACTION}`;
-const MISSED = `(
+// `fraction` is SQL for the share of the matched quantity to size at.
+const missedClause = (fraction) => {
+  const target = `LEAST(top_ask_size, top_bid_size) * ${fraction}`;
+  return `(
   (${KNOWN} AND ${EDGE} > 0 AND (
-    (buy_balance_max_amount >= 0 AND buy_balance_max_amount < ${TARGET})
-    OR (sell_balance_max_amount >= 0 AND sell_balance_max_amount < ${TARGET})))
+    (buy_balance_max_amount >= 0 AND buy_balance_max_amount < ${target})
+    OR (sell_balance_max_amount >= 0 AND sell_balance_max_amount < ${target})))
   OR outcome NOT IN ('executed', 'skipped_not_best')
   OR e.status = 'failed')`;
+};
 
 const STATS_SELECT = `
   COUNT(*) AS count,
@@ -225,8 +229,21 @@ export default async function opportunityRoutes(app) {
     const sortKey = q.sort || 'detected_at';
     if (!MISSED_SORTS[sortKey]) throw new BadRequest(`cannot sort by "${sortKey}"`);
     const asc = String(q.dir ?? '').toLowerCase() === 'asc';
+    // The share of min(top ask size, top bid size) both legs are sized at, in
+    // percent; omitted, each row keeps the fraction it was recorded with.
+    let fractionPct = null;
+    if (q.fraction !== undefined && q.fraction !== '') {
+      fractionPct = parseIntParam(q.fraction, { max: 100, fallback: null });
+      if (fractionPct === null) throw new BadRequest('fraction must be a whole percent from 1 to 100');
+    }
+    let profitableOnly = false;
+    if (q.profitable) {
+      profitableOnly = parseGoBool(q.profitable);
+      if (profitableOnly === null) throw new BadRequest('profitable must be true or false');
+    }
     const where = projectionFilters(q);
 
+    const fractionSql = fractionPct === null ? FRACTION : `${where.bind(fractionPct / 100)}::numeric`;
     const params = [...where.params, MISSED_LIMIT];
     const [{ rows: raw }, { rows: symbolRows }, entries, botConfig] = await Promise.all([
       pg.query(
@@ -238,7 +255,7 @@ export default async function opportunityRoutes(app) {
                 e.status AS execution_status, e.error_message AS execution_error
            FROM (SELECT * FROM opportunity_projections ${where.sql}) p
            LEFT JOIN arbitrage_executions e ON e.id = p.execution_id
-          WHERE ${MISSED}
+          WHERE ${missedClause(fractionSql)}
           ORDER BY p.detected_at DESC, p.id DESC
           LIMIT $${params.length}`,
         params,
@@ -251,7 +268,10 @@ export default async function opportunityRoutes(app) {
       app.bot.config().catch(() => null),
     ]);
 
-    const rows = raw.map(analyzeRow).filter((r) => r.missed && matchesReason(r, reason));
+    const fraction = fractionPct === null ? null : fractionPct / 100;
+    const rows = raw
+      .map((row) => analyzeRow(row, { fraction }))
+      .filter((r) => r.missed && matchesReason(r, reason) && (!profitableOnly || r.net > 0));
     const key = MISSED_SORTS[sortKey];
     rows.sort((a, b) => {
       const d = key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0;
@@ -272,6 +292,8 @@ export default async function opportunityRoutes(app) {
       live_balances: entries !== null,
       live_credit: botConfig !== null,
       coverage,
+      fraction: fractionPct,
+      profitable: profitableOnly,
       truncated: raw.length >= MISSED_LIMIT,
       page,
       page_size: pageSize,

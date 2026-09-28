@@ -59,9 +59,13 @@ function walletRefusal(row, tradeSize) {
   return (side === 'buy' ? buyCap : sellCap) < tradeSize ? side : null;
 }
 
-/** One projection row (joined with its execution's status) judged against the best-price size. */
-export function analyzeRow(row) {
-  const bp = bestPrice(row);
+/**
+ * One projection row (joined with its execution's status) judged against the
+ * best-price size: `fraction` (0-1] of min(top ask size, top bid size), the one
+ * quantity both legs trade, or the row's own projected_fraction when omitted.
+ */
+export function analyzeRow(row, { fraction = null } = {}) {
+  const bp = bestPrice(fraction ? { ...row, projected_fraction: fraction } : row);
   const [base, quote] = splitSymbol(row.symbol);
   const target = bp.known ? bp.amount : null;
 
@@ -109,6 +113,9 @@ export function analyzeRow(row) {
     target_qty: target,
     top_ask: row.top_ask,
     top_bid: row.top_bid,
+    gross: bp.gross,
+    fees: bp.buy_fee + bp.sell_fee,
+    deployed: bp.deployed,
     net: bp.net,
     net_pct: bp.net_pct,
     buy,
@@ -226,7 +233,13 @@ export function summarize(rows) {
     buy_short: 0,
     sell_short: 0,
     errors: 0,
+    // Money totals are over the rows that net a profit at the chosen size: a
+    // losing size was never an opportunity to miss.
+    profitable: 0,
+    missed_gross: 0,
+    missed_fees: 0,
     missed_net: 0,
+    missed_deployed: 0,
     first_detected_at: null,
     last_detected_at: null,
   };
@@ -243,17 +256,27 @@ export function summarize(rows) {
       summary.errors++;
       errors.set(r.error.kind, (errors.get(r.error.kind) || 0) + 1);
     }
-    if (r.net > 0) summary.missed_net += r.net;
+    if (r.net > 0) {
+      summary.profitable++;
+      summary.missed_gross += r.gross;
+      summary.missed_fees += r.fees;
+      summary.missed_net += r.net;
+      summary.missed_deployed += r.deployed;
+    }
     // Quantity is only totalled per pair: across pairs it adds USDT to BTC.
     if (!summary.first_detected_at || r.detected_at < summary.first_detected_at) summary.first_detected_at = r.detected_at;
     if (!summary.last_detected_at || r.detected_at > summary.last_detected_at) summary.last_detected_at = r.detected_at;
 
-    const p = pairs.get(r.symbol) ?? { symbol: r.symbol, count: 0, balance_short: 0, errors: 0, missed_net: 0, missed_qty: 0 };
+    const p = pairs.get(r.symbol)
+      ?? { symbol: r.symbol, count: 0, balance_short: 0, errors: 0, missed_gross: 0, missed_net: 0, missed_qty: 0 };
     p.count++;
     if (buyShort || sellShort) p.balance_short++;
     if (r.error) p.errors++;
-    if (r.net > 0) p.missed_net += r.net;
-    if (r.target_qty) p.missed_qty += r.target_qty;
+    if (r.net > 0) {
+      p.missed_gross += r.gross;
+      p.missed_net += r.net;
+      p.missed_qty += r.target_qty;
+    }
     pairs.set(r.symbol, p);
   }
 

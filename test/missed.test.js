@@ -145,6 +145,40 @@ test('a top-up at partial coverage funds that share of the misses', () => {
   assert.equal(plan.covered_count, 2);
 });
 
+test('the volume share sizes both legs at one quantity: that share of the smaller best-price size', () => {
+  // min(10, 20) = 10 matched; at 50% both legs trade 5 USDT.
+  const r = analyzeRow(row({ buy_balance_max_amount: 4, sell_balance_max_amount: 4 }), { fraction: 0.5 });
+  near(r.matched_qty, 10, 'matched');
+  near(r.target_qty, 5, 'size');
+  near(r.buy.need, 5 * 100100, 'buy leg needs the quote for 5');
+  near(r.sell.need, 5, 'sell leg needs the same 5 in base');
+  near(r.gross, 5 * 1000, 'gross');
+  near(r.fees, 5 * (100000 * 0.001 + 101000 * 0.001), 'fees');
+  near(r.net, 5 * 799, 'net');
+  near(r.deployed, 5 * 100000, 'capital');
+});
+
+test('a wallet that covers a smaller share is not short at it', () => {
+  const at70 = analyzeRow(row({ sell_balance_max_amount: 6 }));
+  const at50 = analyzeRow(row({ sell_balance_max_amount: 6 }), { fraction: 0.5 });
+  assert.equal(at70.missed, true);
+  assert.equal(at50.missed, false);
+});
+
+test('summarize totals gain, fees, profit and capital over the profitable rows only', () => {
+  const rows = [
+    analyzeRow(row({ buy_balance_max_amount: 5 })),
+    analyzeRow(row({ id: 'p2', top_bid: 100000, outcome: 'refused_implausible' })),
+  ];
+  const { summary } = summarize(rows);
+  assert.equal(summary.count, 2);
+  assert.equal(summary.profitable, 1);
+  near(summary.missed_gross, 7000, 'gross');
+  near(summary.missed_net, 5593, 'net');
+  near(summary.missed_fees, 7000 - 5593, 'fees');
+  near(summary.missed_deployed, 700000, 'capital');
+});
+
 test('summarize totals quantity per pair only, never across base assets', () => {
   const rows = [
     analyzeRow(row({ buy_balance_max_amount: 5 })),

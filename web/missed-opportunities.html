@@ -77,6 +77,24 @@
                             </select>
                         </div>
                         <div class="filter-field">
+                            <label for="fFraction" data-i18n="missed.filter.fraction" data-i18n-title="missed.filter.fractionHint"></label>
+                            <select id="fFraction">
+                                <option value="10">10%</option>
+                                <option value="25">25%</option>
+                                <option value="50">50%</option>
+                                <option value="70" selected>70%</option>
+                                <option value="90">90%</option>
+                                <option value="100">100%</option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="fProfitable" data-i18n="missed.filter.profit"></label>
+                            <select id="fProfitable">
+                                <option value="" data-i18n="common.all"></option>
+                                <option value="true" data-i18n="missed.filter.profitableOnly"></option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
                             <label for="fCoverage" data-i18n="missed.filter.coverage" data-i18n-title="missed.filter.coverageHint"></label>
                             <select id="fCoverage">
                                 <option value="50">50%</option>
@@ -208,6 +226,8 @@
         put('buy_provider', $('fBuy').value);
         put('sell_provider', $('fSell').value);
         put('reason', $('fReason').value);
+        put('fraction', $('fFraction').value);
+        put('profitable', $('fProfitable').value);
         put('simulated', $('fSimulated').value);
         put('coverage', $('fCoverage').value);
         put('page_size', $('fPageSize').value);
@@ -260,6 +280,7 @@
         const span = (s.first_detected_at && s.last_detected_at)
             ? `${I18N.format.date(s.first_detected_at)} → ${I18N.format.date(s.last_detected_at)}`
             : t('missed.summary.none');
+        const fraction = I18N.format.number(data.fraction || 70);
         const kinds = (data.errors_by_kind || []).slice(0, 3)
             .map(k => `${esc(errorLabel(k.kind))} ${qty(k.count, 0)}`).join(' · ');
 
@@ -272,9 +293,14 @@
                     <div class="stat-sub">${esc(span)}</div>
                 </div>
                 <div class="stat">
+                    <div class="stat-label">${t('missed.summary.gross', { fraction: fraction })}</div>
+                    <div class="stat-value">${toman(s.missed_gross)}</div>
+                    <div class="stat-sub">${t('missed.summary.grossSub', { count: qty(s.profitable, 0), capital: toman(s.missed_deployed) })}</div>
+                </div>
+                <div class="stat">
                     <div class="stat-label">${t('missed.summary.net')}</div>
                     <div class="stat-value green">${toman(s.missed_net)}</div>
-                    <div class="stat-sub">${t('missed.summary.netSub')}</div>
+                    <div class="stat-sub">${t('missed.summary.netSub', { fees: toman(s.missed_fees) })}</div>
                 </div>
                 <div class="stat">
                     <div class="stat-label">${t('missed.summary.buyShort')}</div>
@@ -365,6 +391,7 @@
                 <td>${qty(p.balance_short, 0)}</td>
                 <td>${qty(p.errors, 0)}</td>
                 <td>${qty(p.missed_qty, 4)} <span class="fee-text">${esc(p.symbol.split('_')[0])}</span></td>
+                <td>${toman(p.missed_gross)}</td>
                 <td class="profit-positive">${toman(p.missed_net)}</td>
             </tr>`).join('');
         el.innerHTML = `
@@ -376,6 +403,7 @@
                         <th>${t('missed.pairs.col.balanceShort')}</th>
                         <th>${t('missed.pairs.col.errors')}</th>
                         <th>${t('missed.pairs.col.volume')}</th>
+                        <th>${t('missed.pairs.col.gross')}</th>
                         <th>${t('missed.pairs.col.net')}</th>
                     </tr></thead>
                     <tbody>${body}</tbody>
@@ -418,6 +446,7 @@
         { key: null, label: 'missed.list.col.pair' },
         { key: null, label: 'common.route' },
         { key: 'target_qty', label: 'missed.list.col.target', hint: 'missed.list.col.targetHint' },
+        { key: 'gross', label: 'missed.list.col.gross', hint: 'missed.list.col.grossHint' },
         { key: 'net', label: 'missed.list.col.net' },
         { key: null, label: 'missed.list.col.buyWallet', hint: 'missed.list.col.buyWalletHint' },
         { key: null, label: 'missed.list.col.sellWallet', hint: 'missed.list.col.sellWalletHint' },
@@ -452,9 +481,12 @@
                         <span class="provider-tag">${esc(r.buy_provider)}</span><span class="arrow">→</span><span class="provider-tag">${esc(r.sell_provider)}</span>
                     </td>
                     ${r.known ? `
-                    <td>${qty(r.target_qty, 6)} <span class="fee-text" title="${esc(t('missed.list.matchedHint', { matched: qty(r.matched_qty, 6) }))}">${esc(base)}</span></td>
-                    <td class="${signClass(r.net)}">${toman(r.net)} <span class="fee-text">${pct(r.net_pct)}</span></td>
-                    ` : `<td colspan="2" class="audit-missing" title="${esc(t('opps.row.depthNotPublishedHint'))}">${t('opps.row.depthNotPublished')}</td>`}
+                    <td title="${esc(t('missed.list.matchedHint', { matched: qty(r.matched_qty, 6) }))}">${qty(r.target_qty, 6)} <span class="fee-text">${esc(base)}</span>
+                        <div class="fee-text">${t('missed.list.eachSide', { matched: qty(r.matched_qty, 6) })}</div></td>
+                    <td class="${signClass(r.gross)}">${toman(r.gross)}</td>
+                    <td class="${signClass(r.net)}">${toman(r.net)} <span class="fee-text">${pct(r.net_pct)}</span>
+                        <div class="fee-text">${t('missed.list.fees', { fees: toman(r.fees) })}</div></td>
+                    ` : `<td colspan="3" class="audit-missing" title="${esc(t('opps.row.depthNotPublishedHint'))}">${t('opps.row.depthNotPublished')}</td>`}
                     <td class="leg-cell">${legCell(r.buy)}</td>
                     <td class="leg-cell">${legCell(r.sell)}</td>
                     <td>${reasonCell(r)}</td>
@@ -515,7 +547,8 @@
 
     function reset() {
         $('fFrom').value = weekAgo();
-        ['fTo', 'fSymbol', 'fBuy', 'fSell', 'fReason', 'fSimulated'].forEach(id => $(id).value = '');
+        ['fTo', 'fSymbol', 'fBuy', 'fSell', 'fReason', 'fProfitable', 'fSimulated'].forEach(id => $(id).value = '');
+        $('fFraction').value = '70';
         $('fCoverage').value = '90';
         $('fPageSize').value = '25';
         state = { page: 1, sort: 'detected_at', dir: 'desc' };
