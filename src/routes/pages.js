@@ -18,6 +18,7 @@ export const PAGES = {
   '/profit': 'profit.html',
   '/orders': 'orders.html',
   '/opportunities': 'opportunities.html',
+  '/missed-opportunities': 'missed-opportunities.html',
   '/statistics': 'statistics.html',
   '/order-audit': 'order-audit.html',
   '/request-logs': 'request-logs.html',

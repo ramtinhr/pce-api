@@ -3,8 +3,10 @@
 // a row is a snapshot of a market that no longer exists, and re-deriving it
 // against today's book would quietly rewrite history.
 
+import { freeBalanceOf, readBalanceEntries } from '../lib/balances.js';
 import { Where } from '../lib/db.js';
 import { csvRow, goFloat, NO_CACHE, parseGoBool, parseIntParam, rfc3339 } from '../lib/format.js';
+import { analyzeRow, matchesReason, REASONS, summarize, topupPlan } from '../lib/missed.js';
 import * as models from '../lib/models.js';
 
 // ORDER BY comes from this whitelist, never the raw query value.
@@ -22,6 +24,14 @@ const SORT_COLUMNS = new Set([
 ]);
 
 const EXPORT_LIMIT = 20000;
+// The missed-opportunity view judges and totals rows in memory; past this many
+// it says it was truncated rather than quietly totalling a subset.
+const MISSED_LIMIT = 50000;
+const MISSED_SORTS = {
+  detected_at: (r) => r.detected_at,
+  net: (r) => r.net,
+  target_qty: (r) => r.target_qty ?? -1,
+};
 
 class BadRequest extends Error {
   constructor(message) {
@@ -109,6 +119,18 @@ const FEES = `(${QTY}) * (top_ask * buy_fee_pct / 100 + top_bid * sell_fee_pct /
 const DEPLOYED = `(${QTY}) * top_ask`;
 const PLACEABLE = `CASE WHEN ${KNOWN} AND placeable AND projected_amount > 0 AND (${QTY}) >= projected_amount THEN 1 ELSE 0 END`;
 
+// Prefilter for lib/missed.js, which has the final say: profitable at the
+// best-price size with a wallet (known, so not -1) short of it, or refused, or
+// its execution failed. Unqualified columns are the projection's; `e` is the
+// joined execution.
+const TARGET = `LEAST(top_ask_size, top_bid_size) * ${FRACTION}`;
+const MISSED = `(
+  (${KNOWN} AND ${EDGE} > 0 AND (
+    (buy_balance_max_amount >= 0 AND buy_balance_max_amount < ${TARGET})
+    OR (sell_balance_max_amount >= 0 AND sell_balance_max_amount < ${TARGET})))
+  OR outcome NOT IN ('executed', 'skipped_not_best')
+  OR e.status = 'failed')`;
+
 const STATS_SELECT = `
   COUNT(*) AS count,
   COALESCE(SUM(net_profit), 0) AS total_net_profit,
@@ -187,6 +209,73 @@ export default async function opportunityRoutes(app) {
       total_pages: Math.ceil(summary.count / pageSize),
       sort: q.sort || 'detected_at',
       dir: sort.dir.toLowerCase(),
+    };
+  });
+
+  // Opportunities the wallets could not fund at the best-price size, or that
+  // ended in a refusal or a failed execution - and what each venue would have
+  // needed to hold to take them. See lib/missed.js.
+  app.get('/missed-opportunities', async (req, reply) => {
+    const q = req.query;
+    const page = parseIntParam(q.page, { fallback: 1 });
+    const pageSize = parseIntParam(q.page_size, { max: 200, fallback: 25 });
+    const coverage = parseIntParam(q.coverage, { max: 100, fallback: 90 });
+    const reason = q.reason || '';
+    if (reason && !REASONS.includes(reason)) throw new BadRequest(`reason must be one of ${REASONS.join(', ')}`);
+    const sortKey = q.sort || 'detected_at';
+    if (!MISSED_SORTS[sortKey]) throw new BadRequest(`cannot sort by "${sortKey}"`);
+    const asc = String(q.dir ?? '').toLowerCase() === 'asc';
+    const where = projectionFilters(q);
+
+    const params = [...where.params, MISSED_LIMIT];
+    const [{ rows: raw }, { rows: symbolRows }, entries] = await Promise.all([
+      pg.query(
+        `SELECT p.id, p.detected_at, p.symbol, p.buy_provider, p.sell_provider,
+                p.scored_buy_price, p.top_ask, p.top_ask_size, p.top_bid, p.top_bid_size,
+                p.buy_fee_pct, p.sell_fee_pct, p.projected_fraction, p.projected_amount, p.placeable,
+                p.buy_balance_max_amount, p.sell_balance_max_amount,
+                p.outcome, p.outcome_detail, p.simulated, p.execution_id,
+                e.status AS execution_status, e.error_message AS execution_error
+           FROM (SELECT * FROM opportunity_projections ${where.sql}) p
+           LEFT JOIN arbitrage_executions e ON e.id = p.execution_id
+          WHERE ${MISSED}
+          ORDER BY p.detected_at DESC, p.id DESC
+          LIMIT $${params.length}`,
+        params,
+      ),
+      pg.query('SELECT DISTINCT symbol FROM opportunity_projections ORDER BY symbol'),
+      // Live balances are a reference, not a dependency: without Redis the
+      // top-ups fall back to the last balance the bot saw.
+      readBalanceEntries(app.redis).catch(() => null),
+    ]);
+
+    const rows = raw.map(analyzeRow).filter((r) => r.missed && matchesReason(r, reason));
+    const key = MISSED_SORTS[sortKey];
+    rows.sort((a, b) => {
+      const d = key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0;
+      return (asc ? d : -d) || (a.id < b.id ? 1 : -1);
+    });
+
+    const liveFree = entries ? (venue, asset) => freeBalanceOf(entries, venue, asset) : () => null;
+    const { summary, pairs, errors_by_kind: errorsByKind } = summarize(rows);
+
+    reply.header('cache-control', NO_CACHE);
+    return {
+      rows: rows.slice((page - 1) * pageSize, page * pageSize),
+      summary,
+      pairs,
+      errors_by_kind: errorsByKind,
+      topups: topupPlan(rows, coverage, liveFree),
+      symbols: symbolRows.map((r) => r.symbol),
+      live_balances: entries !== null,
+      coverage,
+      truncated: raw.length >= MISSED_LIMIT,
+      page,
+      page_size: pageSize,
+      total: rows.length,
+      total_pages: Math.ceil(rows.length / pageSize),
+      sort: sortKey,
+      dir: asc ? 'asc' : 'desc',
     };
   });
 

@@ -43,6 +43,7 @@
                 { href: '/profit', label: 'nav.profit', icon: icon('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>') },
                 { href: '/orders', label: 'nav.orders', icon: icon('<path d="M6 3h9l3 3v15H6z"/><path d="M9 11h6M9 15h6M9 7h3"/>') },
                 { href: '/opportunities', label: 'nav.opportunities', icon: icon('<path d="M3 20h18"/><rect x="5" y="12" width="3.5" height="6" rx="1"/><rect x="10.25" y="8" width="3.5" height="10" rx="1"/><rect x="15.5" y="4" width="3.5" height="14" rx="1"/>') },
+                { href: '/missed-opportunities', label: 'nav.missed', icon: icon('<rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M2.5 10h19"/><path d="M12 13v4M10 15h4"/>') },
             ],
         },
         {
@@ -74,6 +75,7 @@
         '/profit': { title: 'page.profit.title', subtitle: 'page.profit.sub', link: { href: '/dashboard', label: 'nav.overview' } },
         '/orders': { title: 'page.orders.title', subtitle: 'page.orders.sub', link: { href: '/dashboard', label: 'nav.overview' } },
         '/opportunities': { title: 'page.opportunities.title', subtitle: 'page.opportunities.sub', link: { href: '/dashboard', label: 'nav.overview' } },
+        '/missed-opportunities': { title: 'page.missed.title', subtitle: 'page.missed.sub', link: { href: '/opportunities', label: 'nav.opportunities' } },
         '/order-audit': { title: 'page.orderAudit.title', subtitle: 'page.orderAudit.sub', link: { href: '/orders', label: 'nav.orders' }, status: 'status.idle' },
         '/request-logs': { title: 'page.requestLogs.title', subtitle: 'page.requestLogs.sub', link: { href: '/dashboard', label: 'nav.overview' } },
         '/providers': { title: 'page.providers.title', subtitle: 'page.providers.sub', link: { href: '/dashboard', label: 'nav.overview' } },

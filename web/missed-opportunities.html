@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="dark" data-i18n-doc-title="missed.docTitle">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MarketBot · Missed Opportunities</title>
+    <link rel="stylesheet" href="/static/app.css">
+    <script src="/static/i18n.js"></script>
+    <script src="/static/locales/en.js"></script>
+    <script src="/static/locales/fa.js"></script>
+    <style>
+        .pair-row { cursor: pointer; }
+        .pair-row.active td { background: var(--accent-soft, rgba(57, 135, 229, 0.12)); }
+        .leg-cell { white-space: nowrap; }
+        .reason-line { margin-top: 4px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .topup-cell { font-weight: 600; }
+    </style>
+</head>
+<body>
+<div class="app-shell">
+    <div class="sidebar-scrim" id="sidebarScrim"></div>
+    <aside class="sidebar"></aside>
+
+    <div class="main">
+        <div class="topbar"></div>
+
+        <div class="container">
+            <div class="content-body">
+
+                <div class="error-banner" id="errorBanner">
+                    <span>⚠️</span>
+                    <span id="errorText" data-i18n="error.banner"></span>
+                </div>
+
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2 data-i18n="missed.filters.title"></h2>
+                        <span class="panel-hint" data-i18n="missed.filters.hint"></span>
+                    </div>
+                    <div class="filters">
+                        <div class="filter-field">
+                            <label for="fFrom" data-i18n="opps.filter.from"></label>
+                            <input type="date" id="fFrom">
+                        </div>
+                        <div class="filter-field">
+                            <label for="fTo" data-i18n="opps.filter.to"></label>
+                            <input type="date" id="fTo">
+                        </div>
+                        <div class="filter-field">
+                            <label for="fSymbol" data-i18n="missed.filter.pair"></label>
+                            <select id="fSymbol"><option value="" data-i18n="common.all"></option></select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="fBuy" data-i18n="opps.filter.buyVenue"></label>
+                            <select id="fBuy"><option value="" data-i18n="common.all"></option></select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="fSell" data-i18n="opps.filter.sellVenue"></label>
+                            <select id="fSell"><option value="" data-i18n="common.all"></option></select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="fReason" data-i18n="missed.filter.reason"></label>
+                            <select id="fReason">
+                                <option value="" data-i18n="common.all"></option>
+                                <option value="balance" data-i18n="missed.reason.balance"></option>
+                                <option value="buy_balance" data-i18n="missed.reason.buyBalance"></option>
+                                <option value="sell_balance" data-i18n="missed.reason.sellBalance"></option>
+                                <option value="error" data-i18n="missed.reason.error"></option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="fSimulated" data-i18n="opps.filter.mode"></label>
+                            <select id="fSimulated">
+                                <option value="" data-i18n="common.all"></option>
+                                <option value="false" data-i18n="opps.filter.realTrading"></option>
+                                <option value="true" data-i18n="opps.filter.simulation"></option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="fCoverage" data-i18n="missed.filter.coverage" data-i18n-title="missed.filter.coverageHint"></label>
+                            <select id="fCoverage">
+                                <option value="50">50%</option>
+                                <option value="75">75%</option>
+                                <option value="90" selected>90%</option>
+                                <option value="100">100%</option>
+                            </select>
+                        </div>
+                        <div class="filter-field">
+                            <label for="fPageSize" data-i18n="common.pageSize"></label>
+                            <select id="fPageSize">
+                                <option value="25" selected>25</option>
+                                <option value="50">50</option>
+                                <option value="100">100</option>
+                            </select>
+                        </div>
+                        <button class="btn primary" id="applyFilters" data-i18n="common.apply"></button>
+                        <button class="btn" id="resetFilters" data-i18n="common.reset"></button>
+                        <button class="btn" id="refreshNow" data-i18n="common.refresh" data-i18n-title="common.refreshNow"></button>
+                    </div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2 data-i18n="missed.summary.title"></h2>
+                        <span class="panel-hint" data-i18n="missed.summary.hint"></span>
+                    </div>
+                    <div id="summaryStats">
+                        <div class="skeleton" data-i18n="missed.loading"></div>
+                    </div>
+                    <div class="summary-caption" data-i18n-html="missed.summary.caption"></div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2 data-i18n="missed.topup.title"></h2>
+                        <span class="panel-hint" data-i18n="missed.topup.hint"></span>
+                    </div>
+                    <div id="topupContent">
+                        <div class="skeleton" data-i18n="missed.loading"></div>
+                    </div>
+                    <div class="summary-caption" id="topupCaption"></div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2 data-i18n="missed.pairs.title"></h2>
+                        <span class="panel-hint" data-i18n="missed.pairs.hint"></span>
+                    </div>
+                    <div id="pairsContent">
+                        <div class="skeleton" data-i18n="missed.loading"></div>
+                    </div>
+                </section>
+
+                <section class="panel">
+                    <div class="panel-header">
+                        <h2><span data-i18n="missed.list.title"></span> <span class="count" id="rowCount">0</span></h2>
+                        <span class="panel-hint" data-i18n="missed.list.hint"></span>
+                    </div>
+                    <div id="rowsContent">
+                        <div class="skeleton" data-i18n="missed.loading"></div>
+                    </div>
+                    <div class="pagination" id="paginationRow" style="display:none;">
+                        <div class="pagination-info" id="paginationInfo"></div>
+                        <div class="pagination-controls" id="paginationControls"></div>
+                    </div>
+                </section>
+
+                <footer class="page-footer" data-i18n="missed.footer"></footer>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="/static/shell.js"></script>
+<script src="/static/app.js"></script>
+<script>
+    const API = '/api/v1/missed-opportunities';
+    const UI = window.MarketBotUI;
+    const I18N = window.MarketBotI18n;
+    const esc = (s) => UI.escapeHtml(s === null || s === undefined ? '' : s);
+
+    const missing = (n) => n === null || n === undefined || isNaN(n);
+    const toman = (n) => missing(n) ? '—' : I18N.format.number(n, { maximumFractionDigits: 0 });
+    const qty = (n, d = 4) => missing(n) ? '—' : I18N.format.number(n, { maximumFractionDigits: d });
+    const pct = (n, d = 3) => missing(n) ? '—' : (n >= 0 ? '+' : '') + I18N.format.percent(n, d);
+    const signClass = (n) => (n || 0) >= 0 ? 'profit-positive' : 'profit-negative';
+
+    // A buy leg is held in Toman and a sell leg in the pair's base coin; one
+    // formatter for both would print Toman to eight decimals or BTC to none.
+    const TOMAN_ASSETS = new Set(['IRT', 'TMN', 'IRR']);
+    const amountOf = (n, asset) => missing(n)
+        ? '—'
+        : `${TOMAN_ASSETS.has(String(asset).toUpperCase()) ? toman(n) : qty(n, 6)} <span class="fee-text">${esc(asset)}</span>`;
+
+    const shortTime = (iso) => I18N.format.dateTime(iso, {
+        month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
+    });
+
+    // What stopped the trade, for a badge. Refusal outcomes reuse the
+    // projections page's short labels so the two pages name them the same.
+    const ERROR_KINDS = {
+        execution_failed: 'missed.error.executionFailed',
+        skipped_below_min_trade: 'opps.outcomeShort.belowMinTrade',
+        skipped_order_circuit: 'opps.outcomeShort.orderCircuit',
+        skipped_quantity_too_small: 'opps.outcomeShort.quantityTooSmall',
+        refused_implausible: 'opps.outcomeShort.implausible',
+    };
+    const errorLabel = (kind) => ERROR_KINDS[kind] ? t(ERROR_KINDS[kind]) : kind;
+
+    // From defaults to a week back: the page judges every matching row in
+    // memory, and all of history is rarely the question.
+    const weekAgo = () => {
+        const d = new Date(Date.now() - 7 * 24 * 3600 * 1000);
+        const p = (n) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+    };
+
+    let state = { page: 1, sort: 'detected_at', dir: 'desc' };
+    const knownProviders = new Set();
+    const $ = (id) => document.getElementById(id);
+
+    function query() {
+        const p = new URLSearchParams();
+        const put = (k, v) => { if (v !== '' && v !== null && v !== undefined) p.set(k, v); };
+        put('from', $('fFrom').value);
+        put('to', $('fTo').value);
+        put('symbol', $('fSymbol').value);
+        put('buy_provider', $('fBuy').value);
+        put('sell_provider', $('fSell').value);
+        put('reason', $('fReason').value);
+        put('simulated', $('fSimulated').value);
+        put('coverage', $('fCoverage').value);
+        put('page_size', $('fPageSize').value);
+        put('page', state.page);
+        put('sort', state.sort);
+        put('dir', state.dir);
+        return p;
+    }
+
+    async function load() {
+        try {
+            const { ok, data } = await UI.fetchJSON(`${API}?${query()}`);
+            if (!ok) throw new Error((data && data.error) || t('error.requestFailed'));
+            refreshOptions(data);
+            renderSummary(data);
+            renderTopups(data);
+            renderPairs(data);
+            renderRows(data);
+            renderPagination(data);
+            UI.setStatus(true, t('status.updated', { time: I18N.format.time(new Date()) }));
+        } catch (err) {
+            console.error('missed:', err);
+            UI.setStatus(false, t('status.connectionLost'));
+            UI.showError(t('missed.loadError', { error: err.message }));
+        }
+    }
+
+    function fillSelect(id, values) {
+        const sel = $(id);
+        const have = new Set(Array.from(sel.options).map(o => o.value));
+        values.forEach(v => {
+            if (have.has(v)) return;
+            const opt = document.createElement('option');
+            opt.value = v; opt.textContent = v;
+            sel.appendChild(opt);
+        });
+    }
+
+    function refreshOptions(data) {
+        fillSelect('fSymbol', data.symbols || []);
+        (data.rows || []).forEach(r => { knownProviders.add(r.buy_provider); knownProviders.add(r.sell_provider); });
+        (data.topups || []).forEach(g => knownProviders.add(g.venue));
+        const providers = Array.from(knownProviders).sort();
+        fillSelect('fBuy', providers);
+        fillSelect('fSell', providers);
+    }
+
+    function renderSummary(data) {
+        const s = data.summary || {};
+        const span = (s.first_detected_at && s.last_detected_at)
+            ? `${I18N.format.date(s.first_detected_at)} → ${I18N.format.date(s.last_detected_at)}`
+            : t('missed.summary.none');
+        const kinds = (data.errors_by_kind || []).slice(0, 3)
+            .map(k => `${esc(errorLabel(k.kind))} ${qty(k.count, 0)}`).join(' · ');
+
+        $('summaryStats').innerHTML = `
+            ${data.truncated ? `<div class="note-line">⚠️ ${t('missed.summary.truncated')}</div>` : ''}
+            <div class="stats">
+                <div class="stat">
+                    <div class="stat-label">${t('missed.summary.count')}</div>
+                    <div class="stat-value">${qty(s.count, 0)}</div>
+                    <div class="stat-sub">${esc(span)}</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">${t('missed.summary.net')}</div>
+                    <div class="stat-value green">${toman(s.missed_net)}</div>
+                    <div class="stat-sub">${t('missed.summary.netSub')}</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">${t('missed.summary.buyShort')}</div>
+                    <div class="stat-value red">${qty(s.buy_short, 0)}</div>
+                    <div class="stat-sub">${t('missed.summary.buyShortSub')}</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">${t('missed.summary.sellShort')}</div>
+                    <div class="stat-value red">${qty(s.sell_short, 0)}</div>
+                    <div class="stat-sub">${t('missed.summary.sellShortSub')}</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-label">${t('missed.summary.errors')}</div>
+                    <div class="stat-value amber">${qty(s.errors, 0)}</div>
+                    <div class="stat-sub">${kinds || t('missed.summary.errorsSub')}</div>
+                </div>
+            </div>`;
+    }
+
+    // The answer to "how much should each wallet hold": per venue and asset,
+    // the balance that would have funded `coverage`% of the opportunities it
+    // was short on, and all of them, against what it holds now.
+    function renderTopups(data) {
+        const el = $('topupContent');
+        const cov = I18N.format.number(data.coverage || 90);
+        $('topupCaption').innerHTML = t('missed.topup.caption', { coverage: cov })
+            + (data.live_balances ? '' : ' ' + t('missed.topup.noLive'));
+
+        const groups = data.topups || [];
+        if (groups.length === 0) {
+            el.innerHTML = `<div class="empty-state"><span class="big">✅</span>${t('missed.topup.empty')}</div>`;
+            return;
+        }
+
+        const body = groups.map(g => {
+            const basisNote = g.topup_basis === 'live' ? '' : ` <span class="fee-text" title="${esc(t('missed.topup.basisLastSeen'))}">*</span>`;
+            return `
+                <tr>
+                    <td><span class="provider-tag">${esc(g.venue)}</span></td>
+                    <td>${esc(g.asset)} <span class="fee-text">${t(g.side === 'buy' ? 'missed.topup.buyLeg' : 'missed.topup.sellLeg')}</span></td>
+                    <td>${qty(g.count, 0)}</td>
+                    <td class="profit-positive">${toman(g.missed_net)}</td>
+                    <td>${amountOf(g.required, g.asset)}<div class="fee-text">${t('missed.topup.covers', { covered: qty(g.covered_count, 0), count: qty(g.count, 0), net: toman(g.covered_net) })}</div></td>
+                    <td>${amountOf(g.required_all, g.asset)}</td>
+                    <td title="${esc(g.last_seen_at ? I18N.format.dateTime(g.last_seen_at) : '')}">${amountOf(g.last_seen_have, g.asset)}</td>
+                    <td>${g.live_free === null || g.live_free === undefined ? `<span class="fee-text">${t('common.unknown')}</span>` : amountOf(g.live_free, g.asset)}</td>
+                    <td class="topup-cell ${g.topup > 0 ? 'profit-negative' : 'profit-positive'}">${g.topup > 0 ? '+' : ''}${amountOf(g.topup, g.asset)}${basisNote}</td>
+                    <td class="${g.topup_all > 0 ? 'profit-negative' : 'profit-positive'}">${g.topup_all > 0 ? '+' : ''}${amountOf(g.topup_all, g.asset)}${basisNote}</td>
+                </tr>`;
+        }).join('');
+
+        el.innerHTML = `
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr>
+                        <th>${t('missed.topup.col.venue')}</th>
+                        <th>${t('missed.topup.col.asset')}</th>
+                        <th title="${esc(t('missed.topup.col.missedHint'))}">${t('missed.topup.col.missed')}</th>
+                        <th>${t('missed.topup.col.missedNet')}</th>
+                        <th title="${esc(t('missed.topup.col.requiredHint', { coverage: cov }))}">${t('missed.topup.col.required', { coverage: cov })}</th>
+                        <th>${t('missed.topup.col.requiredAll')}</th>
+                        <th title="${esc(t('missed.topup.col.lastSeenHint'))}">${t('missed.topup.col.lastSeen')}</th>
+                        <th title="${esc(t('missed.topup.col.liveHint'))}">${t('missed.topup.col.live')}</th>
+                        <th>${t('missed.topup.col.topup', { coverage: cov })}</th>
+                        <th>${t('missed.topup.col.topupAll')}</th>
+                    </tr></thead>
+                    <tbody>${body}</tbody>
+                </table>
+            </div>`;
+    }
+
+    function renderPairs(data) {
+        const el = $('pairsContent');
+        const pairs = data.pairs || [];
+        if (pairs.length === 0) {
+            el.innerHTML = `<div class="empty-state">${t('missed.empty')}</div>`;
+            return;
+        }
+        const selected = $('fSymbol').value;
+        const body = pairs.map(p => `
+            <tr class="pair-row${p.symbol === selected ? ' active' : ''}" data-symbol="${esc(p.symbol)}">
+                <td><strong>${esc(p.symbol)}</strong></td>
+                <td>${qty(p.count, 0)}</td>
+                <td>${qty(p.balance_short, 0)}</td>
+                <td>${qty(p.errors, 0)}</td>
+                <td>${qty(p.missed_qty, 4)} <span class="fee-text">${esc(p.symbol.split('_')[0])}</span></td>
+                <td class="profit-positive">${toman(p.missed_net)}</td>
+            </tr>`).join('');
+        el.innerHTML = `
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr>
+                        <th>${t('missed.pairs.col.pair')}</th>
+                        <th>${t('missed.pairs.col.missed')}</th>
+                        <th>${t('missed.pairs.col.balanceShort')}</th>
+                        <th>${t('missed.pairs.col.errors')}</th>
+                        <th>${t('missed.pairs.col.volume')}</th>
+                        <th>${t('missed.pairs.col.net')}</th>
+                    </tr></thead>
+                    <tbody>${body}</tbody>
+                </table>
+            </div>`;
+        // Clicking a pair filters the whole page to it; clicking it again clears.
+        el.querySelectorAll('tr.pair-row').forEach(tr => {
+            tr.addEventListener('click', () => {
+                $('fSymbol').value = $('fSymbol').value === tr.dataset.symbol ? '' : tr.dataset.symbol;
+                state.page = 1;
+                load();
+            });
+        });
+    }
+
+    function legCell(l) {
+        if (!l.known) return `<span class="fee-text" title="${esc(t('missed.leg.unknownHint'))}">${t('common.unknown')}</span>`;
+        if (!l.short) return `<span class="fee-text">${t('missed.leg.ok')}</span> ${amountOf(l.have, l.asset)}`;
+        return `
+            <div>${amountOf(l.have, l.asset)} / ${amountOf(l.need, l.asset)}</div>
+            <div class="profit-negative">${t('missed.leg.short', { venue: esc(l.venue) })} ${amountOf(l.shortfall, l.asset)}</div>`;
+    }
+
+    function reasonCell(r) {
+        const badges = [];
+        if (r.reasons.includes('buy_balance')) badges.push(`<span class="status-badge failed">${t('missed.reason.buyBalance')}</span>`);
+        if (r.reasons.includes('sell_balance')) badges.push(`<span class="status-badge failed">${t('missed.reason.sellBalance')}</span>`);
+        if (r.error) {
+            badges.push(`<span class="status-badge ${r.error.kind === 'execution_failed' ? 'failed' : 'pending'}">${esc(errorLabel(r.error.kind))}</span>`);
+        }
+        const message = r.error && r.error.message
+            ? `<div class="fee-text reason-line" title="${esc(r.error.message)}">${esc(r.error.message)}</div>` : '';
+        return `${badges.join(' ')}${r.simulated ? ` <span class="fee-text">${t('common.sim')}</span>` : ''}${message}`;
+    }
+
+    const COLUMNS = [
+        { key: 'detected_at', label: 'opps.col.detected' },
+        { key: null, label: 'missed.list.col.pair' },
+        { key: null, label: 'common.route' },
+        { key: 'target_qty', label: 'missed.list.col.target', hint: 'missed.list.col.targetHint' },
+        { key: 'net', label: 'missed.list.col.net' },
+        { key: null, label: 'missed.list.col.buyWallet', hint: 'missed.list.col.buyWalletHint' },
+        { key: null, label: 'missed.list.col.sellWallet', hint: 'missed.list.col.sellWalletHint' },
+        { key: null, label: 'missed.list.col.reason' },
+    ];
+
+    function renderRows(data) {
+        const container = $('rowsContent');
+        const rows = data.rows || [];
+        $('rowCount').textContent = I18N.format.number(data.total || 0);
+
+        if (rows.length === 0) {
+            container.innerHTML = `<div class="empty-state"><span class="big">🎯</span>${t('missed.empty')}</div>`;
+            return;
+        }
+
+        const head = COLUMNS.map(col => {
+            const title = col.hint ? ` title="${esc(t(col.hint))}"` : '';
+            if (!col.key) return `<th${title}>${esc(t(col.label))}</th>`;
+            const active = state.sort === col.key;
+            const caret = active ? `<span class="sort-caret">${state.dir === 'asc' ? '▲' : '▼'}</span>` : '';
+            return `<th class="sortable" data-sort="${col.key}"${title}>${esc(t(col.label))}${caret}</th>`;
+        }).join('');
+
+        const body = rows.map(r => {
+            const base = r.symbol.split('_')[0];
+            return `
+                <tr>
+                    <td class="audit-time" title="${esc(I18N.format.dateTime(r.detected_at))}">${esc(shortTime(r.detected_at))}</td>
+                    <td>${esc(r.symbol)}</td>
+                    <td class="route-cell">
+                        <span class="provider-tag">${esc(r.buy_provider)}</span><span class="arrow">→</span><span class="provider-tag">${esc(r.sell_provider)}</span>
+                    </td>
+                    ${r.known ? `
+                    <td>${qty(r.target_qty, 6)} <span class="fee-text" title="${esc(t('missed.list.matchedHint', { matched: qty(r.matched_qty, 6) }))}">${esc(base)}</span></td>
+                    <td class="${signClass(r.net)}">${toman(r.net)} <span class="fee-text">${pct(r.net_pct)}</span></td>
+                    ` : `<td colspan="2" class="audit-missing" title="${esc(t('opps.row.depthNotPublishedHint'))}">${t('opps.row.depthNotPublished')}</td>`}
+                    <td class="leg-cell">${legCell(r.buy)}</td>
+                    <td class="leg-cell">${legCell(r.sell)}</td>
+                    <td>${reasonCell(r)}</td>
+                </tr>`;
+        }).join('');
+
+        container.innerHTML = `
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead><tr>${head}</tr></thead>
+                    <tbody>${body}</tbody>
+                </table>
+            </div>`;
+
+        container.querySelectorAll('th.sortable').forEach(th => {
+            th.addEventListener('click', () => {
+                const key = th.dataset.sort;
+                if (state.sort === key) state.dir = state.dir === 'asc' ? 'desc' : 'asc';
+                else { state.sort = key; state.dir = 'desc'; }
+                state.page = 1;
+                load();
+            });
+        });
+    }
+
+    function renderPagination(data) {
+        const row = $('paginationRow');
+        const info = $('paginationInfo');
+        const controls = $('paginationControls');
+        const total = data.total_pages || 0;
+        const cur = data.page || 1;
+
+        if (total <= 1) { row.style.display = 'none'; return; }
+        row.style.display = 'flex';
+
+        const num = (n) => I18N.format.number(n);
+        const first = (cur - 1) * data.page_size + 1;
+        const last = Math.min(cur * data.page_size, data.total);
+        info.textContent = t('common.shortRange', { start: num(first), end: num(last), total: num(data.total) });
+
+        const pages = [];
+        for (let p = 1; p <= total; p++) {
+            if (p <= 2 || p > total - 2 || Math.abs(p - cur) <= 1) pages.push(p);
+        }
+        let html = `<button class="page-btn" data-page="${cur - 1}" ${cur <= 1 ? 'disabled' : ''}>‹</button>`;
+        let prev = null;
+        pages.forEach(p => {
+            if (prev && p - prev > 1) html += `<span class="page-btn" style="border:none;cursor:default;">…</span>`;
+            html += `<button class="page-btn ${p === cur ? 'active' : ''}" data-page="${p}">${num(p)}</button>`;
+            prev = p;
+        });
+        html += `<button class="page-btn" data-page="${cur + 1}" ${cur >= total ? 'disabled' : ''}>›</button>`;
+        controls.innerHTML = html;
+        controls.querySelectorAll('button[data-page]').forEach(b => {
+            b.addEventListener('click', () => { state.page = Number(b.dataset.page); load(); });
+        });
+    }
+
+    function reset() {
+        $('fFrom').value = weekAgo();
+        ['fTo', 'fSymbol', 'fBuy', 'fSell', 'fReason', 'fSimulated'].forEach(id => $(id).value = '');
+        $('fCoverage').value = '90';
+        $('fPageSize').value = '25';
+        state = { page: 1, sort: 'detected_at', dir: 'desc' };
+    }
+
+    $('applyFilters').addEventListener('click', () => { state.page = 1; load(); });
+    $('refreshNow').addEventListener('click', load);
+    $('resetFilters').addEventListener('click', () => { reset(); load(); });
+    // Selects apply on change: the page is mostly read by flipping pair and reason.
+    document.querySelectorAll('.filters select').forEach(el => {
+        el.addEventListener('change', () => { state.page = 1; load(); });
+    });
+    document.querySelectorAll('.filters input').forEach(el => {
+        el.addEventListener('keydown', e => { if (e.key === 'Enter') { state.page = 1; load(); } });
+    });
+    document.addEventListener('marketbot:languagechange', load);
+
+    reset();
+    load();
+    setInterval(load, 60000);
+</script>
+</body>
+</html>
