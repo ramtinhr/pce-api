@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { analyzeRow, creditLookup, matchesReason, summarize, topupPlan } from '../src/lib/missed.js';
+import { analyzeRow, creditLookup, matchesReason, summarize, topupPlan, walletNeeds } from '../src/lib/missed.js';
 
 const near = (actual, expected, msg) => assert.ok(Math.abs(actual - expected) < 1e-6 * Math.max(1, Math.abs(expected)), `${msg}: ${actual} != ${expected}`);
 
@@ -177,6 +177,27 @@ test('summarize totals gain, fees, profit and capital over the profitable rows o
   near(summary.missed_net, 5593, 'net');
   near(summary.missed_fees, 7000 - 5593, 'fees');
   near(summary.missed_deployed, 700000, 'capital');
+});
+
+test('wallet needs total each wallet once per side, in Toman and USDT', () => {
+  // Two opportunities short on the same nobitex IRT wallet, one on a wallex BTC wallet.
+  const rows = [
+    analyzeRow(row({ buy_balance_max_amount: 5 })),
+    analyzeRow(row({ id: 'p2', buy_balance_max_amount: 5 })),
+    analyzeRow(row({ id: 'p3', symbol: 'BTC_IRT', top_ask: 5e9, top_bid: 5.1e9, top_ask_size: 0.01, top_bid_size: 0.01, scored_buy_price: 5e9, sell_balance_max_amount: 0.002 })),
+  ];
+  const needs = walletNeeds(topupPlan(rows, 100, () => null, () => null), 100000);
+
+  assert.equal(needs.buy.short_wallets, 1, 'the IRT wallet is counted once, not per opportunity');
+  near(needs.buy.topup_toman, 2 * 100100, 'buy');
+  near(needs.buy.topup_usdt, 2 * 100100 / 100000, 'buy in USDT');
+  // 0.007 BTC needed, 0.002 held: 0.005 BTC at the 5.1e9 bid it was short against.
+  near(needs.sell.topup_toman, 0.005 * 5.1e9, 'sell');
+  near(needs.sell.topup_usdt, 0.005 * 5.1e9 / 100000, 'sell in USDT');
+  assert.equal(needs.sell.assets[0].asset, 'BTC');
+  near(needs.sell.assets[0].topup, 0.005, 'sell coins');
+
+  assert.equal(walletNeeds([], null).buy.topup_usdt, null, 'no rate, no USDT figure');
 });
 
 test('summarize totals quantity per pair only, never across base assets', () => {

@@ -275,6 +275,27 @@
         fillSelect('fSell', providers);
     }
 
+    // What one side's wallets need added, from the top-up plan: each wallet
+    // counted once, not once per opportunity it was short on.
+    function needCard(side, data) {
+        const n = (data.wallet_needs || {})[side] || {};
+        const cov = I18N.format.number(data.coverage || 90);
+        const usdt = (v) => missing(v) ? '' : ` · ≈ ${qty(v, 2)} USDT`;
+        // A sell wallet holds the pair's coin, so the Toman total hides which coins.
+        const assets = side === 'sell' && (n.assets || []).length
+            ? `<div class="fee-text">${n.assets.map(a => `${esc(a.asset)} +${qty(a.topup, 6)}`).join(' · ')}</div>` : '';
+        const unpriced = (n.unpriced || []).length
+            ? `<div class="fee-text">${t('missed.summary.needUnpriced', { assets: esc(n.unpriced.join(', ')) })}</div>` : '';
+        return `
+            <div class="stat">
+                <div class="stat-label">${t(`missed.summary.${side}Need`, { coverage: cov })}</div>
+                <div class="stat-value red">${toman(n.topup_toman)} <span class="fee-text">IRT</span></div>
+                <div class="stat-sub">${t('missed.summary.needSub', { wallets: qty(n.short_wallets, 0) })}${usdt(n.topup_usdt)}</div>
+                <div class="fee-text">${t('missed.summary.needAll', { toman: toman(n.topup_all_toman) })}${usdt(n.topup_all_usdt)}</div>
+                ${assets}${unpriced}
+            </div>`;
+    }
+
     function renderSummary(data) {
         const s = data.summary || {};
         const span = (s.first_detected_at && s.last_detected_at)
@@ -312,6 +333,8 @@
                     <div class="stat-value red">${qty(s.sell_short, 0)}</div>
                     <div class="stat-sub">${t('missed.summary.sellShortSub')}</div>
                 </div>
+                ${needCard('buy', data)}
+                ${needCard('sell', data)}
                 <div class="stat">
                     <div class="stat-label">${t('missed.summary.errors')}</div>
                     <div class="stat-value amber">${qty(s.errors, 0)}</div>

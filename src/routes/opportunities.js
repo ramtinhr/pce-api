@@ -6,7 +6,7 @@
 import { freeBalanceOf, readBalanceEntries } from '../lib/balances.js';
 import { Where } from '../lib/db.js';
 import { csvRow, goFloat, NO_CACHE, parseGoBool, parseIntParam, rfc3339 } from '../lib/format.js';
-import { analyzeRow, creditLookup, matchesReason, REASONS, summarize, topupPlan } from '../lib/missed.js';
+import { analyzeRow, creditLookup, matchesReason, REASONS, summarize, topupPlan, walletNeeds } from '../lib/missed.js';
 import * as models from '../lib/models.js';
 
 // ORDER BY comes from this whitelist, never the raw query value.
@@ -280,6 +280,17 @@ export default async function opportunityRoutes(app) {
 
     const liveFree = entries ? (venue, asset) => freeBalanceOf(entries, venue, asset) : () => null;
     const { summary, pairs, errors_by_kind: errorsByKind } = summarize(rows);
+    const topups = topupPlan(rows, coverage, liveFree, creditLookup(botConfig));
+    // The bot's live rate; without a bot, the mid of the newest USDT_IRT projection.
+    let usdtRate = botConfig?.usdt_rate_toman > 0 ? botConfig.usdt_rate_toman : null;
+    if (!usdtRate) {
+      const { rows: usdt } = await pg.query(
+        `SELECT (top_ask + top_bid) / 2 AS mid FROM opportunity_projections
+          WHERE symbol = 'USDT_IRT' AND top_ask > 0 AND top_bid > 0
+          ORDER BY detected_at DESC LIMIT 1`,
+      );
+      usdtRate = usdt[0]?.mid ?? null;
+    }
 
     reply.header('cache-control', NO_CACHE);
     return {
@@ -287,7 +298,8 @@ export default async function opportunityRoutes(app) {
       summary,
       pairs,
       errors_by_kind: errorsByKind,
-      topups: topupPlan(rows, coverage, liveFree, creditLookup(botConfig)),
+      topups,
+      wallet_needs: walletNeeds(topups, usdtRate),
       symbols: symbolRows.map((r) => r.symbol),
       live_balances: entries !== null,
       live_credit: botConfig !== null,

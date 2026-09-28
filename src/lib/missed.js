@@ -177,13 +177,15 @@ export function topupPlan(rows, coverage, liveFree = () => null, creditOf = () =
       const key = `${l.side}|${l.venue}|${l.asset}`;
       let g = groups.get(key);
       if (!g) {
-        g = { side: l.side, venue: l.venue, asset: l.asset, entries: [], last_seen_at: null, last_seen_have: null };
+        g = { side: l.side, venue: l.venue, asset: l.asset, entries: [], last_seen_at: null, last_seen_have: null, last_price: null };
         groups.set(key, g);
       }
       g.entries.push({ need: l.need, shortfall: l.shortfall, net: r.net });
       if (!g.last_seen_at || r.detected_at > g.last_seen_at) {
         g.last_seen_at = r.detected_at;
         g.last_seen_have = l.have;
+        // What one unit of a sell leg's coin fetched in Toman, to value it.
+        g.last_price = l.side === 'sell' ? r.top_bid : null;
       }
     }
   }
@@ -213,6 +215,7 @@ export function topupPlan(rows, coverage, liveFree = () => null, creditOf = () =
       covered_net: covered.reduce((s, e) => s + e.net, 0),
       last_seen_at: g.last_seen_at,
       last_seen_have: g.last_seen_have,
+      last_price_toman: g.last_price,
       live_free: live ?? null,
       // JSON has no Infinity, so an unlimited line is sent as its config spelling.
       live_credit: credit === Infinity ? 'unlimited' : credit ?? null,
@@ -223,6 +226,57 @@ export function topupPlan(rows, coverage, liveFree = () => null, creditOf = () =
   }
   // The venue costing the most profit first.
   return plan.sort((a, b) => b.missed_net - a.missed_net || a.venue.localeCompare(b.venue));
+}
+
+const TOMAN_NAMES = new Set(['IRT', 'TMN', 'IRR']);
+
+/** One unit of `asset` in Toman: 1 for Toman, the USDT rate for USDT, else the price the plan last saw. */
+function tomanPerUnit(asset, lastPrice, usdtRate) {
+  const a = String(asset).toUpperCase();
+  if (TOMAN_NAMES.has(a)) return a === 'IRR' ? 0.1 : 1;
+  if (a === 'USDT' && usdtRate > 0) return usdtRate;
+  return lastPrice > 0 ? lastPrice : null;
+}
+
+/**
+ * The top-up plan totalled per side, in Toman and USDT, so wallets holding
+ * different assets add up. A sell wallet's coin is valued at the last top bid
+ * it was short against. `usdtRate` is Toman per USDT, or null when unknown -
+ * the USDT figures are then null too. Assets that cannot be valued are listed
+ * under `unpriced` rather than counted as zero.
+ */
+export function walletNeeds(plan, usdtRate) {
+  const side = () => ({ wallets: 0, short_wallets: 0, topup_toman: 0, topup_all_toman: 0, topup_usdt: null, topup_all_usdt: null, assets: [], unpriced: [] });
+  const out = { buy: side(), sell: side(), usdt_rate_toman: usdtRate > 0 ? usdtRate : null };
+  const assets = { buy: new Map(), sell: new Map() };
+
+  for (const g of plan) {
+    const s = out[g.side];
+    s.wallets++;
+    if (g.topup > 0) s.short_wallets++;
+    const perUnit = tomanPerUnit(g.asset, g.last_price_toman, usdtRate);
+    if (perUnit === null) {
+      if (g.topup_all > 0) s.unpriced.push(g.asset);
+    } else {
+      s.topup_toman += g.topup * perUnit;
+      s.topup_all_toman += g.topup_all * perUnit;
+    }
+    const a = assets[g.side].get(g.asset) ?? { asset: g.asset, topup: 0, topup_all: 0 };
+    a.topup += g.topup;
+    a.topup_all += g.topup_all;
+    assets[g.side].set(g.asset, a);
+  }
+
+  for (const key of ['buy', 'sell']) {
+    const s = out[key];
+    if (out.usdt_rate_toman) {
+      s.topup_usdt = s.topup_toman / out.usdt_rate_toman;
+      s.topup_all_usdt = s.topup_all_toman / out.usdt_rate_toman;
+    }
+    s.assets = [...assets[key].values()].filter((a) => a.topup_all > 0).sort((x, y) => x.asset.localeCompare(y.asset));
+    s.unpriced = [...new Set(s.unpriced)].sort();
+  }
+  return out;
 }
 
 /** Totals over the missed set, per pair, and per kind of error. */
