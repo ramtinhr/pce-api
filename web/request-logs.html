@@ -59,13 +59,10 @@
                             <label for="fProvider" data-i18n="common.provider"></label>
                             <!-- Venue codes and API operation names are the
                                  bot's own identifiers and appear verbatim in
-                                 its logs, so only the "All" option is a word. -->
+                                 its logs, so only the "All" option is a word.
+                                 The venues are filled in by loadProviders(). -->
                             <select id="fProvider">
                                 <option value="" data-i18n="common.all"></option>
-                                <option value="nobitex">nobitex</option>
-                                <option value="wallex">wallex</option>
-                                <option value="tabdeal">tabdeal</option>
-                                <option value="bitpin">bitpin</option>
                             </select>
                         </div>
                         <div class="filter-field">
@@ -373,8 +370,30 @@
         });
     });
 
-    document.addEventListener('marketbot:languagechange', fetchLogs);
+    // Active venues plus any with logs. A failure leaves only "All", which
+    // still works - the filter is a convenience, not the page.
+    async function loadProviders() {
+        try {
+            const { ok, data } = await UI.fetchJSON(`${API_BASE}/request-logs/providers`);
+            if (!ok) return;
+            const select = document.getElementById('fProvider');
+            const selected = select.value;
+            select.querySelectorAll('option[value]:not([value=""])').forEach(o => o.remove());
+            (data.providers || []).forEach(p => {
+                const opt = document.createElement('option');
+                opt.value = p.code;
+                opt.textContent = p.active ? p.code : t('logs.filter.inactiveProvider', { code: p.code });
+                select.appendChild(opt);
+            });
+            select.value = selected;
+        } catch (err) {
+            console.error('request logs: providers:', err);
+        }
+    }
 
+    document.addEventListener('marketbot:languagechange', () => { loadProviders(); fetchLogs(); });
+
+    loadProviders();
     fetchLogs();
     setInterval(fetchLogs, 10000);
 </script>

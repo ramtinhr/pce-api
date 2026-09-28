@@ -53,6 +53,31 @@ export default async function recordRoutes(app) {
     return { events: rows, count: rows.length };
   });
 
+  // The provider filter's options: every active venue, plus any venue that
+  // has logs - a deactivated one's history is still worth filtering to.
+  app.get('/request-logs/providers', async (req, reply) => {
+    const [{ rows: active }, { rows: logged }] = await Promise.all([
+      pg.query('SELECT code FROM providers WHERE is_active'),
+      // Distinct values by skipping through the provider index: a plain
+      // DISTINCT reads every row of a table that only grows.
+      pg.query(`
+        WITH RECURSIVE p AS (
+          (SELECT provider FROM provider_request_logs ORDER BY provider LIMIT 1)
+          UNION ALL
+          SELECT (SELECT provider FROM provider_request_logs WHERE provider > p.provider ORDER BY provider LIMIT 1)
+            FROM p WHERE p.provider IS NOT NULL
+        )
+        SELECT provider FROM p WHERE provider IS NOT NULL`),
+    ]);
+    const activeCodes = new Set(active.map((r) => String(r.code).toLowerCase()));
+    const codes = new Set([...activeCodes, ...logged.map((r) => String(r.provider).toLowerCase())]);
+
+    reply.header('cache-control', NO_CACHE);
+    return {
+      providers: [...codes].sort().map((code) => ({ code, active: activeCodes.has(code) })),
+    };
+  });
+
   // Full request/response of every order call sent to an exchange.
   app.get('/request-logs', async (req, reply) => {
     const page = parseIntParam(req.query.page, { fallback: 1 });

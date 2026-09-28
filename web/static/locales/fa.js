@@ -411,6 +411,7 @@ MarketBotI18n.register('fa', {
         'logs.filter.result': 'نتیجه',
         'logs.filter.success': 'موفق',
         'logs.filter.failed': 'ناموفق',
+        'logs.filter.inactiveProvider': '{code} (غیرفعال)',
         'logs.filter.symbolPlaceholder': 'مثلاً USDT_IRT',
         'logs.filter.orderId': 'شناسه سفارش',
         'logs.filter.orderIdPlaceholder': 'شناسه دقیق سفارش',

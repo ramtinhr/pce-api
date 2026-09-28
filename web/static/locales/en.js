@@ -390,6 +390,7 @@ MarketBotI18n.register('en', {
         'logs.filter.result': 'Result',
         'logs.filter.success': 'Success',
         'logs.filter.failed': 'Failed',
+        'logs.filter.inactiveProvider': '{code} (inactive)',
         'logs.filter.symbolPlaceholder': 'e.g. USDT_IRT',
         'logs.filter.orderId': 'Order ID',
         'logs.filter.orderIdPlaceholder': 'exact order id',
