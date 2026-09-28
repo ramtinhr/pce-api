@@ -14,6 +14,32 @@
         .leg-cell { white-space: nowrap; }
         .reason-line { margin-top: 4px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .topup-cell { font-weight: 600; }
+
+        /* Summary: four headline figures, then one card per wallet side. */
+        .stats.kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 22px; }
+        .stats.kpis .stat { box-shadow: none; min-width: 0; }
+        .stats.kpis .stat-value { font-size: clamp(17px, 1.6vw, 22px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wallet-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+        @media (max-width: 1100px) { .stats.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 760px) { .wallet-grid { grid-template-columns: 1fr; } }
+        @media (max-width: 520px) { .stats.kpis { grid-template-columns: 1fr; } }
+        .wallet-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; min-width: 0; }
+        .wallet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+        .wallet-title { font-size: 14px; font-weight: 600; color: var(--text); }
+        .wallet-hint { font-size: 11.5px; color: var(--text-faint); margin-top: 2px; }
+        .wallet-head .status-badge { flex: none; white-space: nowrap; }
+        .wallet-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
+        .wallet-amount { font-family: var(--mono); font-size: clamp(20px, 2vw, 26px); font-weight: 600; line-height: 1.2; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .wallet-amount.red { color: var(--red); }
+        .wallet-usdt { font-family: var(--mono); font-size: 12.5px; color: var(--text-dim); margin-top: 4px; min-height: 1em; }
+        .wallet-usdt.none { font-family: var(--sans); color: var(--text-faint); }
+        .wallet-rows { margin-top: 14px; border-top: 1px solid var(--border-soft); }
+        .wallet-row { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 0; font-size: 12.5px; color: var(--text-dim); border-bottom: 1px solid var(--border-soft); }
+        .wallet-row:last-child { border-bottom: none; padding-bottom: 0; }
+        .wallet-row-value { font-family: var(--mono); color: var(--text); text-align: end; }
+        .wallet-coins { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+        .wallet-coins .chip { font-size: 11.5px; }
+        .wallet-note { margin-top: 10px; font-size: 11.5px; color: var(--amber); }
     </style>
 </head>
 <body>
@@ -275,71 +301,74 @@
         fillSelect('fSell', providers);
     }
 
-    // What one side's wallets need added, from the top-up plan: each wallet
-    // counted once, not once per opportunity it was short on.
-    function needCard(side, data) {
-        const n = (data.wallet_needs || {})[side] || {};
-        const cov = I18N.format.number(data.coverage || 90);
-        const usdt = (v) => missing(v) ? '' : ` · ≈ ${qty(v, 2)} USDT`;
+    const statCard = ({ label, value, unit = '', tone = '', sub = '' }) => `
+        <div class="stat">
+            <div class="stat-label">${label}</div>
+            <div class="stat-value ${tone}">${value}${unit ? `<span class="stat-unit">${unit}</span>` : ''}</div>
+            <div class="stat-sub">${sub}</div>
+        </div>`;
+
+    // One side's wallets: how many opportunities they were short on, and what
+    // to add - from the top-up plan, so each wallet is counted once rather than
+    // once per opportunity.
+    function walletCard(side, shortCount, n = {}) {
+        const usdt = (v) => missing(v) ? '' : `≈ ${qty(v, 2)} USDT`;
+        const needed = n.topup_all_toman > 0;
+        const row = (label, value) => `<div class="wallet-row"><span>${label}</span><span class="wallet-row-value">${value}</span></div>`;
         // A sell wallet holds the pair's coin, so the Toman total hides which coins.
-        const assets = side === 'sell' && (n.assets || []).length
-            ? `<div class="fee-text">${n.assets.map(a => `${esc(a.asset)} +${qty(a.topup, 6)}`).join(' · ')}</div>` : '';
+        const coinList = side === 'sell' ? (n.assets || []).filter(a => a.topup > 0) : [];
+        const coins = coinList.length
+            ? row(t('missed.wallet.coins'), `<span class="wallet-coins">${coinList.map(a =>
+                `<span class="chip">${esc(a.asset)} +${qty(a.topup, 6)}</span>`).join('')}</span>`)
+            : '';
         const unpriced = (n.unpriced || []).length
-            ? `<div class="fee-text">${t('missed.summary.needUnpriced', { assets: esc(n.unpriced.join(', ')) })}</div>` : '';
+            ? `<div class="wallet-note">${t('missed.wallet.unpriced', { assets: esc(n.unpriced.join(', ')) })}</div>` : '';
         return `
-            <div class="stat">
-                <div class="stat-label">${t(`missed.summary.${side}Need`, { coverage: cov })}</div>
-                <div class="stat-value red">${toman(n.topup_toman)} <span class="fee-text">IRT</span></div>
-                <div class="stat-sub">${t('missed.summary.needSub', { wallets: qty(n.short_wallets, 0) })}${usdt(n.topup_usdt)}</div>
-                <div class="fee-text">${t('missed.summary.needAll', { toman: toman(n.topup_all_toman) })}${usdt(n.topup_all_usdt)}</div>
-                ${assets}${unpriced}
+            <div class="wallet-card">
+                <div class="wallet-head">
+                    <div>
+                        <div class="wallet-title">${t(`missed.wallet.${side}.title`)}</div>
+                        <div class="wallet-hint">${t(`missed.wallet.${side}.hint`)}</div>
+                    </div>
+                    <span class="status-badge ${shortCount > 0 ? 'failed' : 'completed'}">${t('missed.wallet.shortCount', { count: qty(shortCount, 0) })}</span>
+                </div>
+                <div class="wallet-label">${t('missed.wallet.topup')}</div>
+                <div class="wallet-amount ${n.topup_toman > 0 ? 'red' : ''}">${toman(n.topup_toman)}<span class="stat-unit">IRT</span></div>
+                <div class="wallet-usdt${needed ? '' : ' none'}">${needed ? usdt(n.topup_usdt) : t('missed.wallet.none')}</div>
+                <div class="wallet-rows">
+                    ${row(t('missed.wallet.wallets'), qty(n.short_wallets, 0))}
+                    ${row(t('missed.wallet.all'), `${toman(n.topup_all_toman)} IRT${n.topup_all_usdt ? ` <span class="fee-text">· ${usdt(n.topup_all_usdt)}</span>` : ''}`)}
+                    ${coins}
+                </div>
+                ${unpriced}
             </div>`;
     }
 
     function renderSummary(data) {
         const s = data.summary || {};
+        const needs = data.wallet_needs || {};
         const span = (s.first_detected_at && s.last_detected_at)
             ? `${I18N.format.date(s.first_detected_at)} → ${I18N.format.date(s.last_detected_at)}`
             : t('missed.summary.none');
-        const fraction = I18N.format.number(data.fraction || 70);
-        const kinds = (data.errors_by_kind || []).slice(0, 3)
+        const kinds = (data.errors_by_kind || []).slice(0, 2)
             .map(k => `${esc(errorLabel(k.kind))} ${qty(k.count, 0)}`).join(' · ');
 
         $('summaryStats').innerHTML = `
             ${data.truncated ? `<div class="note-line">⚠️ ${t('missed.summary.truncated')}</div>` : ''}
-            <div class="stats">
-                <div class="stat">
-                    <div class="stat-label">${t('missed.summary.count')}</div>
-                    <div class="stat-value">${qty(s.count, 0)}</div>
-                    <div class="stat-sub">${esc(span)}</div>
-                </div>
-                <div class="stat">
-                    <div class="stat-label">${t('missed.summary.gross', { fraction: fraction })}</div>
-                    <div class="stat-value">${toman(s.missed_gross)}</div>
-                    <div class="stat-sub">${t('missed.summary.grossSub', { count: qty(s.profitable, 0), capital: toman(s.missed_deployed) })}</div>
-                </div>
-                <div class="stat">
-                    <div class="stat-label">${t('missed.summary.net')}</div>
-                    <div class="stat-value green">${toman(s.missed_net)}</div>
-                    <div class="stat-sub">${t('missed.summary.netSub', { fees: toman(s.missed_fees) })}</div>
-                </div>
-                <div class="stat">
-                    <div class="stat-label">${t('missed.summary.buyShort')}</div>
-                    <div class="stat-value red">${qty(s.buy_short, 0)}</div>
-                    <div class="stat-sub">${t('missed.summary.buyShortSub')}</div>
-                </div>
-                <div class="stat">
-                    <div class="stat-label">${t('missed.summary.sellShort')}</div>
-                    <div class="stat-value red">${qty(s.sell_short, 0)}</div>
-                    <div class="stat-sub">${t('missed.summary.sellShortSub')}</div>
-                </div>
-                ${needCard('buy', data)}
-                ${needCard('sell', data)}
-                <div class="stat">
-                    <div class="stat-label">${t('missed.summary.errors')}</div>
-                    <div class="stat-value amber">${qty(s.errors, 0)}</div>
-                    <div class="stat-sub">${kinds || t('missed.summary.errorsSub')}</div>
-                </div>
+            <div class="stat-group-label">${t('missed.summary.groupOpps', { fraction: I18N.format.number(data.fraction || 70) })}</div>
+            <div class="stats kpis">
+                ${statCard({ label: t('missed.summary.count'), value: qty(s.count, 0), sub: esc(span) })}
+                ${statCard({ label: t('missed.summary.gross'), value: toman(s.missed_gross), unit: 'IRT',
+                    sub: t('missed.summary.grossSub', { capital: toman(s.missed_deployed) }) })}
+                ${statCard({ label: t('missed.summary.net'), value: toman(s.missed_net), unit: 'IRT', tone: 'green',
+                    sub: t('missed.summary.netSub', { fees: toman(s.missed_fees) }) })}
+                ${statCard({ label: t('missed.summary.errors'), value: qty(s.errors, 0), tone: 'amber',
+                    sub: kinds || t('missed.summary.errorsSub') })}
+            </div>
+            <div class="stat-group-label">${t('missed.summary.groupWallets', { coverage: I18N.format.number(data.coverage || 90) })}</div>
+            <div class="wallet-grid">
+                ${walletCard('buy', s.buy_short, needs.buy)}
+                ${walletCard('sell', s.sell_short, needs.sell)}
             </div>`;
     }
 
