@@ -98,6 +98,21 @@
                         <h2><span data-i18n="audit.trades.title"></span> <span class="count" id="tradeCount">0</span></h2>
                         <span class="panel-hint" id="generatedAt"></span>
                     </div>
+                    <div class="audit-toolbar" id="auditToolbar" hidden>
+                        <div class="segmented" id="auditFilter" role="tablist">
+                            <button type="button" data-filter="all" class="active"></button>
+                            <button type="button" data-filter="attention"></button>
+                            <button type="button" data-filter="clean"></button>
+                        </div>
+                        <div class="audit-legend">
+                            <span><span class="audit-mark ok">&#10003;</span> <span data-i18n="audit.legend.ok"></span></span>
+                            <span><span class="audit-mark near">&asymp;</span> <span data-i18n="audit.legend.near"></span></span>
+                            <span><span class="audit-mark bad">&#10005;</span> <span data-i18n="audit.legend.bad"></span></span>
+                        </div>
+                        <span class="spacer"></span>
+                        <button type="button" class="btn" id="expandAllBtn" data-i18n="audit.expandAll"></button>
+                        <button type="button" class="btn" id="collapseAllBtn" data-i18n="audit.collapseAll"></button>
+                    </div>
                     <div id="auditContent">
                         <div class="empty-state"><span class="big">&#128269;</span><span data-i18n="audit.prompt"></span></div>
                     </div>
@@ -131,13 +146,42 @@
         return esc(I18N.format.number(v, { minimumFractionDigits: 0, maximumFractionDigits: decimals }));
     }
 
-    function fmtDiff(field) {
-        if (field.diff === null || field.diff === undefined) return '<span class="audit-missing">&mdash;</span>';
-        const cls = field.diff > 0 ? 'diff-pos' : (field.diff < 0 ? 'diff-neg' : '');
+    const isBlank = (v) => v === null || v === undefined;
+
+    // A row is judged by the audit's own verdict, never by the sign of its
+    // difference: an exchange reporting more than we recorded is no better
+    // news than one reporting less, so direction gets no colour of its own.
+    // Differences that only exist past the display precision count as equal.
+    function fieldState(field, leg) {
+        if (isBlank(field.exchange) || isBlank(field.diff)) return 'missing';
+        if (field.mismatch) return 'bad';
+        const pct = isBlank(field.diff_pct) ? null : Math.abs(field.diff_pct);
+        if (field.diff === 0 || (pct !== null && pct < 0.0001)) return 'ok';
+        if (!leg.terminal && (field.field === 'executed_amount' || field.field === 'quote_total')) return 'open';
+        return 'near';
+    }
+
+    function fmtPct(pct) {
+        if (isBlank(pct)) return '';
+        const sign = pct > 0 ? '+' : '';
+        if (pct !== 0 && Math.abs(pct) < 0.01) return `${pct > 0 ? '+' : '−'}&lt;${I18N.format.percent(0.01, 2)}`;
+        return sign + I18N.format.percent(pct, 2);
+    }
+
+    function fmtCheck(field, state) {
+        if (state === 'missing') return '<span class="audit-missing">&mdash;</span>';
+        if (state === 'ok') return '<span class="audit-mark ok">&#10003;</span>';
         const sign = field.diff > 0 ? '+' : '';
-        const pct = (field.diff_pct === null || field.diff_pct === undefined)
-            ? '' : ` <span class="fee-text">(${sign}${I18N.format.percent(field.diff_pct, 4)})</span>`;
-        return `<span class="${cls}">${sign}${fmtVal(field.diff, field.unit)}</span>${pct}`;
+        const diff = `${sign}${fmtVal(field.diff, field.unit)} <span class="audit-pct">${fmtPct(field.diff_pct)}</span>`;
+        if (state === 'bad') return `<span class="audit-mark bad">&#10005;</span> <span class="audit-diff bad">${diff}</span>`;
+        if (state === 'open') return `<span class="audit-diff dim" title="${esc(t('audit.openExpected'))}">${diff}</span>`;
+        return `<span class="audit-mark near">&asymp;</span> <span class="audit-diff dim">${diff}</span>`;
+    }
+
+    function fieldLabel(name) {
+        const key = `audit.field.${name}`;
+        const label = t(key);
+        return label === key ? name.replace(/_/g, ' ') : label;
     }
 
     // Same syntax-highlighted JSON view the request-logs page uses, so the raw
@@ -172,34 +216,53 @@
         return ` · <span class="fee-text">${t('audit.feeCharged', { parts: parts.join(' + ') })}</span>`;
     }
 
+    // Status is compared like any other field - first, since it decides how
+    // every row under it should be read.
+    function statusRow(leg) {
+        const recorded = esc(leg.recorded_status || t('common.unknown'));
+        if (!leg.verified) {
+            return `<tr class="audit-row-missing">
+                <td>${t('audit.field.status')}</td>
+                <td>${recorded}</td>
+                <td><span class="audit-missing">${t('audit.notVerified')}</span></td>
+                <td><span class="audit-missing">&mdash;</span></td>
+            </tr>`;
+        }
+        const exchange = leg.exchange_status || t('common.unknown');
+        const bad = leg.status_mismatch || leg.status_stale;
+        const same = !bad && String(leg.recorded_status || '').toLowerCase() === String(exchange).toLowerCase();
+        const raw = leg.exchange_raw_status && leg.exchange_raw_status.toLowerCase() !== String(exchange).toLowerCase()
+            ? ` <span class="audit-sub">${esc(leg.exchange_raw_status)}</span>` : '';
+        const open = leg.terminal ? '' : ` <span class="audit-sub">· ${t('audit.stillOpen')}</span>`;
+        const note = leg.status_stale ? `<div class="audit-note-inline">${t('audit.statusStale')}</div>` : '';
+        const state = bad ? 'bad' : (same ? 'ok' : 'near');
+        const check = state === 'bad'
+            ? '<span class="audit-mark bad">&#10005;</span>'
+            : (state === 'ok' ? '<span class="audit-mark ok">&#10003;</span>' : '<span class="audit-mark near">&asymp;</span>');
+        return `<tr class="audit-row-${state}">
+            <td>${t('audit.field.status')}${note}</td>
+            <td>${recorded}</td>
+            <td class="audit-exch">${esc(exchange)}${raw}${open}</td>
+            <td>${check}</td>
+        </tr>`;
+    }
+
     function renderLeg(leg) {
         const sideClass = leg.side === 'buy' ? 'side-buy' : 'side-sell';
-        const rows = (leg.fields || []).map(f => `
-            <tr class="${f.mismatch ? 'mismatch' : ''}">
-                <td title="${esc(f.note || '')}">${esc(f.field.replace(/_/g, ' '))}</td>
+        const rows = (leg.fields || []).map(f => {
+            const state = fieldState(f, leg);
+            return `
+            <tr class="audit-row-${state}">
+                <td title="${esc(f.note || '')}">${esc(fieldLabel(f.field))}</td>
                 <td>${fmtVal(f.recorded, f.unit)}</td>
-                <td>${fmtVal(f.exchange, f.unit)}</td>
-                <td>${fmtDiff(f)}</td>
-            </tr>
-        `).join('');
+                <td class="audit-exch">${fmtVal(f.exchange, f.unit)}</td>
+                <td>${fmtCheck(f, state)}</td>
+            </tr>`;
+        }).join('');
 
         // A leg the exchange never answered for shows its recorded values with
         // an empty exchange column and says why - never a clean-looking row.
         const errorBlock = leg.error ? `<div class="audit-leg-error">${esc(leg.error)}</div>` : '';
-
-        let statusLine = '';
-        if (leg.verified) {
-            const cls = leg.status_mismatch ? 'failed' : (leg.filled ? 'completed' : 'pending');
-            const stale = leg.status_stale
-                ? ` <span class="status-badge stale">${t('audit.statusStale')}</span>` : '';
-            const raw = leg.exchange_raw_status ? ` <span class="fee-text">(${esc(leg.exchange_raw_status)})</span>` : '';
-            const open = leg.terminal ? '' : ` <span class="fee-text">${t('audit.stillOpen')}</span>`;
-            statusLine = `${statusBadge(leg.recorded_status || t('common.unknown'), 'stale')}
-                <span class="arrow">&rarr;</span>
-                ${statusBadge(leg.exchange_status || t('common.unknown'), cls)}${raw}${open}${stale}`;
-        } else {
-            statusLine = `${statusBadge(leg.recorded_status || t('common.unknown'), 'stale')} <span class="fee-text">${t('audit.notVerified')}</span>`;
-        }
 
         const rawBlock = leg.raw ? `
             <details class="audit-raw">
@@ -207,12 +270,19 @@
                 <div class="json-view">${renderJSON(leg.raw)}</div>
             </details>` : '';
 
+        const legBadge = !leg.verified
+            ? statusBadge(t('audit.notVerified'), 'pending')
+            : (leg.mismatch_count > 0
+                ? statusBadge(I18N.plural('audit.mismatches', leg.mismatch_count), 'failed')
+                : statusBadge(t('audit.matches'), 'ok'));
+
         return `
             <div class="audit-leg">
                 <div class="audit-leg-head">
                     <span class="${sideClass}">${esc(leg.side.toUpperCase())}</span>
                     <span class="provider-tag">${esc(leg.provider)}</span>
-                    ${statusLine}
+                    <span class="spacer"></span>
+                    ${legBadge}
                 </div>
                 <div class="audit-leg-order">${t('audit.order', { id: leg.order_id ? esc(leg.order_id) : '—' })}${feeLine(leg)}</div>
                 ${errorBlock}
@@ -225,7 +295,7 @@
                             <th>${t('audit.col.difference')}</th>
                         </tr>
                     </thead>
-                    <tbody>${rows}</tbody>
+                    <tbody>${statusRow(leg)}${rows}</tbody>
                 </table>
                 ${rawBlock}
             </div>
@@ -239,7 +309,8 @@
         // added together - the IRT change alone reads as a large loss on a
         // trade that made money. Both parts stay visible.
         let realized = `<span class="audit-missing">${t('audit.notMeasurable')}</span>`;
-        if (trade.realized_net !== null && trade.realized_net !== undefined) {
+        let breakdownLine = '';
+        if (!isBlank(trade.realized_net)) {
             const cls = trade.realized_net >= 0 ? 'profit-positive' : 'profit-negative';
             const flowCls = trade.quote_flow_net >= 0 ? 'profit-positive' : 'profit-negative';
             const breakdown = t('audit.realizedBreakdown', {
@@ -249,35 +320,78 @@
                 fees: fmtVal(trade.modeled_fees, 'IRT'),
                 feeLabel: t(trade.fees_measured ? 'audit.feesLabel' : 'audit.feesModeled'),
             });
-            realized = `<span class="${cls}">${fmtVal(trade.realized_net, 'IRT')}</span>
-                <span class="fee-text">${breakdown}</span>`;
+            realized = `<span class="${cls}">${fmtVal(trade.realized_net, 'IRT')}</span>`;
+            breakdownLine = `<span>${t('audit.realized')} <span class="${cls}">${fmtVal(trade.realized_net, 'IRT')}</span> ${breakdown}</span>`;
         }
 
-        const mismatchBadge = trade.mismatch_count > 0
+        const attention = needsAttention(trade);
+        const verdict = trade.mismatch_count > 0
             ? statusBadge(I18N.plural('audit.mismatches', trade.mismatch_count), 'failed')
-            : statusBadge(t('audit.matches'), 'ok');
+            : (attention ? statusBadge(t('audit.notVerified'), 'pending') : statusBadge(t('audit.matches'), 'ok'));
+        const statusCls = trade.status === 'completed' ? 'completed' : (trade.status === 'failed' ? 'failed' : 'pending');
+        const venue = (leg) => esc((leg && leg.provider) || '—');
 
+        // Clean trades start folded to their summary line, so what needs
+        // reading is what is left open.
         return `
-            <div class="audit-trade ${trade.mismatch_count > 0 ? 'has-mismatch' : ''}">
-                <div class="audit-trade-head">
+            <details class="audit-trade ${trade.mismatch_count > 0 ? 'has-mismatch' : ''}" ${attention ? 'open' : ''}>
+                <summary class="audit-trade-head">
+                    <span class="audit-caret" aria-hidden="true"></span>
                     <span class="audit-time">${esc(I18N.format.dateTime(trade.created_at))}</span>
                     <span class="provider-tag">${esc(trade.symbol)}</span>
-                    ${statusBadge(trade.status || 'pending', trade.status === 'completed' ? 'completed' : (trade.status === 'failed' ? 'failed' : 'pending'))}
+                    <span class="audit-route"><span class="side-buy">${venue(trade.buy)}</span> &rarr; <span class="side-sell">${venue(trade.sell)}</span></span>
+                    ${statusBadge(trade.status || 'pending', statusCls)}
                     ${trade.simulated ? statusBadge(t('common.simulated'), 'simulated') : ''}
                     <span class="spacer"></span>
-                    <span class="fee-text">${t('audit.expected')}</span>
-                    <span class="${profitClass}">${fmtVal(trade.expected_profit, 'IRT')}</span>
-                    <span class="fee-text">${t('audit.realized')}</span>
-                    ${realized}
-                    ${mismatchBadge}
-                </div>
+                    <span class="audit-fig"><span class="audit-fig-label">${t('audit.expected')}</span><span class="${profitClass}">${fmtVal(trade.expected_profit, 'IRT')}</span></span>
+                    <span class="audit-fig"><span class="audit-fig-label">${t('audit.realized')}</span>${realized}</span>
+                    ${verdict}
+                </summary>
                 <div class="audit-legs">
                     ${renderLeg(trade.buy)}
                     ${renderLeg(trade.sell)}
                 </div>
-                <div class="audit-note">${t('audit.execution', { id: esc(trade.execution_id) })}</div>
-            </div>
+                <div class="audit-note">
+                    ${breakdownLine}
+                    <span class="audit-exec-id">${t('audit.execution', { id: `<bdi>${esc(trade.execution_id)}</bdi>` })}</span>
+                </div>
+            </details>
         `;
+    }
+
+    function needsAttention(trade) {
+        return trade.mismatch_count > 0 || !(trade.buy && trade.buy.verified) || !(trade.sell && trade.sell.verified);
+    }
+
+    let activeFilter = 'all';
+
+    function filteredTrades(trades) {
+        if (activeFilter === 'attention') return trades.filter(needsAttention);
+        if (activeFilter === 'clean') return trades.filter(tr => !needsAttention(tr));
+        return trades;
+    }
+
+    function renderTradeList() {
+        const trades = (lastReport && lastReport.trades) || [];
+        const toolbar = document.getElementById('auditToolbar');
+        toolbar.hidden = trades.length === 0;
+        const attention = trades.filter(needsAttention).length;
+        const counts = { all: trades.length, attention, clean: trades.length - attention };
+        document.querySelectorAll('#auditFilter button').forEach(btn => {
+            const f = btn.dataset.filter;
+            btn.classList.toggle('active', f === activeFilter);
+            btn.textContent = `${t(`audit.filter.${f}`)} · ${I18N.format.number(counts[f])}`;
+        });
+
+        const container = document.getElementById('auditContent');
+        if (trades.length === 0) {
+            container.innerHTML = `<div class="empty-state"><span class="big">&#129534;</span>${t('audit.empty')}</div>`;
+            return;
+        }
+        const shown = filteredTrades(trades);
+        container.innerHTML = shown.length
+            ? shown.map(renderTrade).join('')
+            : `<div class="empty-state"><span class="big">&#10003;</span>${t('audit.filterEmpty')}</div>`;
     }
 
     function render(report) {
@@ -318,12 +432,7 @@
         const mismatchStat = document.getElementById('statMismatchTrades');
         mismatchStat.className = 'stat-value' + ((report.trades_with_mismatch || 0) > 0 ? ' red' : ' green');
 
-        const container = document.getElementById('auditContent');
-        if (trades.length === 0) {
-            container.innerHTML = `<div class="empty-state"><span class="big">&#129534;</span>${t('audit.empty')}</div>`;
-            return;
-        }
-        container.innerHTML = trades.map(renderTrade).join('');
+        renderTradeList();
     }
 
     // fmtVal returns markup for the "not reported" case; the stat tiles are
@@ -367,6 +476,16 @@
     }
 
     document.getElementById('runBtn').addEventListener('click', runAudit);
+    document.getElementById('auditFilter').addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-filter]');
+        if (!btn || btn.dataset.filter === activeFilter) return;
+        activeFilter = btn.dataset.filter;
+        renderTradeList();
+    });
+    const setAllOpen = (open) => document.querySelectorAll('#auditContent details.audit-trade')
+        .forEach(d => { d.open = open; });
+    document.getElementById('expandAllBtn').addEventListener('click', () => setAllOpen(true));
+    document.getElementById('collapseAllBtn').addEventListener('click', () => setAllOpen(false));
     // A report already in hand is repainted rather than re-fetched: this page
     // costs two live exchange lookups per trade, and changing language is not
     // a reason to spend them again.

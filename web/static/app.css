@@ -914,13 +914,37 @@ footer.page-footer {
 /* Recorded-vs-exchange comparison. The two sides sit next to each other in
    one row, so the mismatch signal has to read at a glance without colour
    alone carrying it - hence the left rule as well as the tint. */
-.audit-trade { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin-bottom: 14px; overflow: hidden; }
+.audit-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 14px; }
+.audit-toolbar[hidden] { display: none; }
+.audit-toolbar .spacer { flex: 1; }
+.audit-legend { display: flex; gap: 14px; font-size: 12px; color: var(--text-dim); }
+.audit-mark { display: inline-block; width: 1.1em; text-align: center; font-weight: 700; }
+.audit-mark.ok { color: var(--green); opacity: 0.75; }
+.audit-mark.near { color: var(--text-dim); }
+.audit-mark.bad { color: var(--red); }
+
+.audit-trade { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin-bottom: 10px; overflow: hidden; }
 .audit-trade.has-mismatch { border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
 .audit-trade-head {
     display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-    padding: 12px 16px; border-bottom: 1px solid var(--border-soft); background: var(--surface-2);
+    padding: 10px 16px; background: var(--surface-2);
+    cursor: pointer; list-style: none; user-select: none;
 }
+.audit-trade-head::-webkit-details-marker { display: none; }
+.audit-trade-head:hover { background: var(--surface-hover); }
+.audit-trade[open] > .audit-trade-head { border-bottom: 1px solid var(--border-soft); }
 .audit-trade-head .spacer { flex: 1; }
+.audit-caret {
+    width: 7px; height: 7px; flex: none;
+    border-inline-end: 2px solid var(--text-faint); border-bottom: 2px solid var(--text-faint);
+    transform: rotate(-45deg); transition: transform 0.15s ease; margin-inline-end: 2px;
+}
+[dir="rtl"] .audit-caret { transform: rotate(45deg); }
+.audit-trade[open] > .audit-trade-head .audit-caret { transform: rotate(45deg); }
+.audit-route { font-size: 13px; font-weight: 600; color: var(--text-faint); }
+.audit-route .side-buy, .audit-route .side-sell { text-transform: capitalize; }
+.audit-fig { display: inline-flex; align-items: baseline; gap: 6px; font-family: var(--mono); font-size: 13px; }
+.audit-fig-label { font-family: var(--sans); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); }
 .audit-time { font-family: var(--mono); font-size: 12.5px; color: var(--text-dim); }
 .audit-legs { display: grid; grid-template-columns: 1fr 1fr; }
 .audit-leg { padding: 14px 16px; }
@@ -929,24 +953,41 @@ footer.page-footer {
     .audit-legs { grid-template-columns: 1fr; }
     .audit-leg + .audit-leg { border-inline-start: none; border-top: 1px solid var(--border-soft); }
 }
-.audit-leg-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-.audit-leg-order { font-family: var(--mono); font-size: 11.5px; color: var(--text-faint); }
+.audit-leg-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.audit-leg-head .spacer { flex: 1; }
+.audit-leg-order { font-family: var(--mono); font-size: 11.5px; color: var(--text-faint); margin-bottom: 10px; word-break: break-all; }
 .audit-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 .audit-table th {
     text-align: end; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em;
     color: var(--text-faint); font-weight: 600; padding: 4px 8px; border-bottom: 1px solid var(--border-soft);
+    white-space: nowrap;
 }
 .audit-table th:first-child { text-align: start; }
-.audit-table td { padding: 6px 8px; text-align: end; font-family: var(--mono); border-bottom: 1px solid var(--border-soft); }
-.audit-table td:first-child { text-align: start; font-family: var(--sans); color: var(--text-dim); }
+.audit-table td { padding: 7px 8px; text-align: end; font-family: var(--mono); border-bottom: 1px solid var(--border-soft); vertical-align: top; font-variant-numeric: tabular-nums; }
+.audit-table td:first-child { text-align: start; font-family: var(--sans); color: var(--text-dim); min-width: 96px; }
+.audit-table td:last-child { white-space: nowrap; }
 .audit-table tr:last-child td { border-bottom: none; }
-.audit-table tr.mismatch td { background: var(--red-soft); }
-.audit-table tr.mismatch td:first-child { box-shadow: inset 2px 0 0 var(--red); color: var(--text); font-weight: 600; }
-[dir="rtl"] .audit-table tr.mismatch td:first-child { box-shadow: inset -2px 0 0 var(--red); }
-.audit-table .diff-pos { color: var(--green); }
-.audit-table .diff-neg { color: var(--red); }
+/* A matching row repeats the same number twice; the exchange copy is dimmed
+   so the eye lands only on columns that actually differ. */
+.audit-table tr.audit-row-ok .audit-exch { color: var(--text-faint); }
+.audit-table tr.audit-row-bad td { background: var(--red-soft); }
+.audit-table tr.audit-row-bad td:first-child { box-shadow: inset 2px 0 0 var(--red); color: var(--text); font-weight: 600; }
+[dir="rtl"] .audit-table tr.audit-row-bad td:first-child { box-shadow: inset -2px 0 0 var(--red); }
+/* Signed figures: in an RTL cell the bidi algorithm moves a leading minus to
+   the far end ("4.57-"), so value cells keep LTR order at RTL alignment. */
+[dir="rtl"] .audit-table td:not(:first-child) { direction: ltr; text-align: left; }
+.audit-table tr.audit-row-bad .audit-exch { color: var(--red); font-weight: 700; }
+.audit-diff.bad { color: var(--red); font-weight: 600; }
+.audit-diff.dim { color: var(--text-dim); }
+.audit-pct { font-size: 11px; opacity: 0.8; }
+.audit-sub { font-family: var(--sans); font-size: 11px; color: var(--text-faint); font-weight: 400; }
+.audit-note-inline { font-size: 11px; font-weight: 400; color: var(--text-dim); margin-top: 3px; line-height: 1.35; max-width: 220px; }
 .audit-missing { color: var(--text-faint); }
-.audit-note { color: var(--text-dim); font-size: 12px; padding: 10px 16px; border-top: 1px solid var(--border-soft); }
+.audit-note {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px;
+    color: var(--text-dim); font-size: 12px; padding: 10px 16px; border-top: 1px solid var(--border-soft);
+}
+.audit-exec-id { font-family: var(--mono); font-size: 11px; color: var(--text-faint); }
 .audit-leg-error {
     font-size: 12px; color: var(--amber); background: var(--amber-soft);
     padding: 8px 10px; border-radius: var(--radius-sm); margin-bottom: 10px;
@@ -1835,6 +1876,7 @@ code {
    and is aligned to the start of the row instead. */
 [dir="rtl"] .route-cell,
 [dir="rtl"] .audit-leg-order,
+[dir="rtl"] .audit-route,
 [dir="rtl"] .prov-mono,
 [dir="rtl"] .prov-code,
 [dir="rtl"] .json-view,
