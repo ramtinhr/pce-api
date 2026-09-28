@@ -301,7 +301,8 @@
         const el = $('topupContent');
         const cov = I18N.format.number(data.coverage || 90);
         $('topupCaption').innerHTML = t('missed.topup.caption', { coverage: cov })
-            + (data.live_balances ? '' : ' ' + t('missed.topup.noLive'));
+            + (data.live_balances ? '' : ' ' + t('missed.topup.noLive'))
+            + (data.live_credit ? '' : ' ' + t('missed.topup.noCredit'));
 
         const groups = data.topups || [];
         if (groups.length === 0) {
@@ -309,6 +310,9 @@
             return;
         }
 
+        const creditNote = (g) => g.live_credit === 'unlimited'
+            ? `<div class="fee-text">${t('missed.topup.creditUnlimited')}</div>`
+            : g.live_credit > 0 ? `<div class="fee-text">${t('missed.topup.credit', { amount: amountOf(g.live_credit, g.asset) })}</div>` : '';
         const body = groups.map(g => {
             const basisNote = g.topup_basis === 'live' ? '' : ` <span class="fee-text" title="${esc(t('missed.topup.basisLastSeen'))}">*</span>`;
             return `
@@ -320,7 +324,7 @@
                     <td>${amountOf(g.required, g.asset)}<div class="fee-text">${t('missed.topup.covers', { covered: qty(g.covered_count, 0), count: qty(g.count, 0), net: toman(g.covered_net) })}</div></td>
                     <td>${amountOf(g.required_all, g.asset)}</td>
                     <td title="${esc(g.last_seen_at ? I18N.format.dateTime(g.last_seen_at) : '')}">${amountOf(g.last_seen_have, g.asset)}</td>
-                    <td>${g.live_free === null || g.live_free === undefined ? `<span class="fee-text">${t('common.unknown')}</span>` : amountOf(g.live_free, g.asset)}</td>
+                    <td>${g.live_free === null || g.live_free === undefined ? `<span class="fee-text">${t('common.unknown')}</span>` : amountOf(g.live_free, g.asset)}${creditNote(g)}</td>
                     <td class="topup-cell ${g.topup > 0 ? 'profit-negative' : 'profit-positive'}">${g.topup > 0 ? '+' : ''}${amountOf(g.topup, g.asset)}${basisNote}</td>
                     <td class="${g.topup_all > 0 ? 'profit-negative' : 'profit-positive'}">${g.topup_all > 0 ? '+' : ''}${amountOf(g.topup_all, g.asset)}${basisNote}</td>
                 </tr>`;
@@ -402,8 +406,10 @@
         if (r.error) {
             badges.push(`<span class="status-badge ${r.error.kind === 'execution_failed' ? 'failed' : 'pending'}">${esc(errorLabel(r.error.kind))}</span>`);
         }
-        const message = r.error && r.error.message
-            ? `<div class="fee-text reason-line" title="${esc(r.error.message)}">${esc(r.error.message)}</div>` : '';
+        // A wallet refusal carries the bot's own reason, like an error does.
+        const text = r.error ? r.error.message : r.wallet_refusal ? r.outcome_detail : '';
+        const message = text
+            ? `<div class="fee-text reason-line" title="${esc(text)}">${esc(text)}</div>` : '';
         return `${badges.join(' ')}${r.simulated ? ` <span class="fee-text">${t('common.sim')}</span>` : ''}${message}`;
     }
 

@@ -6,7 +6,7 @@
 import { freeBalanceOf, readBalanceEntries } from '../lib/balances.js';
 import { Where } from '../lib/db.js';
 import { csvRow, goFloat, NO_CACHE, parseGoBool, parseIntParam, rfc3339 } from '../lib/format.js';
-import { analyzeRow, matchesReason, REASONS, summarize, topupPlan } from '../lib/missed.js';
+import { analyzeRow, creditLookup, matchesReason, REASONS, summarize, topupPlan } from '../lib/missed.js';
 import * as models from '../lib/models.js';
 
 // ORDER BY comes from this whitelist, never the raw query value.
@@ -228,12 +228,12 @@ export default async function opportunityRoutes(app) {
     const where = projectionFilters(q);
 
     const params = [...where.params, MISSED_LIMIT];
-    const [{ rows: raw }, { rows: symbolRows }, entries] = await Promise.all([
+    const [{ rows: raw }, { rows: symbolRows }, entries, botConfig] = await Promise.all([
       pg.query(
         `SELECT p.id, p.detected_at, p.symbol, p.buy_provider, p.sell_provider,
                 p.scored_buy_price, p.top_ask, p.top_ask_size, p.top_bid, p.top_bid_size,
                 p.buy_fee_pct, p.sell_fee_pct, p.projected_fraction, p.projected_amount, p.placeable,
-                p.buy_balance_max_amount, p.sell_balance_max_amount,
+                p.buy_balance_max_amount, p.sell_balance_max_amount, p.config_max_amount,
                 p.outcome, p.outcome_detail, p.simulated, p.execution_id,
                 e.status AS execution_status, e.error_message AS execution_error
            FROM (SELECT * FROM opportunity_projections ${where.sql}) p
@@ -247,6 +247,8 @@ export default async function opportunityRoutes(app) {
       // Live balances are a reference, not a dependency: without Redis the
       // top-ups fall back to the last balance the bot saw.
       readBalanceEntries(app.redis).catch(() => null),
+      // Credit lines, env-configured ones included, as the running bot counts them.
+      app.bot.config().catch(() => null),
     ]);
 
     const rows = raw.map(analyzeRow).filter((r) => r.missed && matchesReason(r, reason));
@@ -265,9 +267,10 @@ export default async function opportunityRoutes(app) {
       summary,
       pairs,
       errors_by_kind: errorsByKind,
-      topups: topupPlan(rows, coverage, liveFree),
+      topups: topupPlan(rows, coverage, liveFree, creditLookup(botConfig)),
       symbols: symbolRows.map((r) => r.symbol),
       live_balances: entries !== null,
+      live_credit: botConfig !== null,
       coverage,
       truncated: raw.length >= MISSED_LIMIT,
       page,

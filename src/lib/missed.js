@@ -14,6 +14,11 @@ import { rfc3339 } from './format.js';
 // better one. Every other outcome is a refusal and is listed as an error.
 const NOT_ERRORS = new Set(['executed', 'skipped_not_best']);
 
+// Executor.tradeGate returns this for a route it cannot size (no USDT price, so
+// config_max_amount is 0 too) and for one the wallets cannot fund at the bot's
+// own trade size. The second is a balance miss, not an error.
+const BELOW_MIN_TRADE = 'skipped_below_min_trade';
+
 export const REASONS = ['buy_balance', 'sell_balance', 'balance', 'error'];
 
 export function splitSymbol(symbol) {
@@ -38,6 +43,22 @@ function leg(side, venue, asset, cap, target, perUnit) {
   return out;
 }
 
+/**
+ * The leg whose wallet refused a skipped_below_min_trade row, or null when the
+ * refusal was not the wallets'. Executor.fundableQuantity caps the trade at the
+ * smaller of the two legs, so that leg is the one it named.
+ */
+function walletRefusal(row, tradeSize) {
+  if (row.outcome !== BELOW_MIN_TRADE || !(tradeSize > 0)) return null;
+  const buyCap = row.buy_balance_max_amount;
+  const sellCap = row.sell_balance_max_amount;
+  let side = null;
+  if (buyCap >= 0 && (sellCap < 0 || buyCap <= sellCap)) side = 'buy';
+  else if (sellCap >= 0) side = 'sell';
+  if (!side) return null;
+  return (side === 'buy' ? buyCap : sellCap) < tradeSize ? side : null;
+}
+
 /** One projection row (joined with its execution's status) judged against the best-price size. */
 export function analyzeRow(row) {
   const bp = bestPrice(row);
@@ -48,18 +69,28 @@ export function analyzeRow(row) {
   // Executor.balanceCaps), so the same per-unit cost turns it back into the
   // quote asset the wallet held, and the target into what it needed to hold.
   const perUnit = (Number(row.scored_buy_price) || Number(row.top_ask) || 0) * (1 + (Number(row.buy_fee_pct) || 0) / 100);
-  const buy = leg('buy', row.buy_provider, quote, row.buy_balance_max_amount, target, perUnit);
-  const sell = leg('sell', row.sell_provider, base, row.sell_balance_max_amount, target, 1);
+  let buy = leg('buy', row.buy_provider, quote, row.buy_balance_max_amount, target, perUnit);
+  let sell = leg('sell', row.sell_provider, base, row.sell_balance_max_amount, target, 1);
+
+  // A wallet refusal is judged at the bot's own trade size too: it could not
+  // fund even that, whatever the top of book held. config_max_amount is the
+  // largest size the bot draws, so it is the one to size the wallet for.
+  const tradeSize = Number(row.config_max_amount) || 0;
+  const refusedLeg = walletRefusal(row, tradeSize);
+  const refusedTarget = Math.max(target ?? 0, tradeSize);
+  if (refusedLeg === 'buy') buy = leg('buy', row.buy_provider, quote, row.buy_balance_max_amount, refusedTarget, perUnit);
+  if (refusedLeg === 'sell') sell = leg('sell', row.sell_provider, base, row.sell_balance_max_amount, refusedTarget, 1);
 
   let error = null;
   if (row.execution_status === 'failed') error = { kind: 'execution_failed', message: row.execution_error || '' };
-  else if (!NOT_ERRORS.has(row.outcome)) error = { kind: row.outcome, message: row.outcome_detail || '' };
+  else if (!NOT_ERRORS.has(row.outcome) && !refusedLeg) error = { kind: row.outcome, message: row.outcome_detail || '' };
 
-  // A wallet short of a size that would have lost money missed nothing.
+  // A wallet short of a size that would have lost money missed nothing. A
+  // wallet refusal already cleared the bot's minimum profit at its trade size.
   const profitable = bp.known && bp.net > 0;
   const reasons = [];
-  if (profitable && buy.short) reasons.push('buy_balance');
-  if (profitable && sell.short) reasons.push('sell_balance');
+  if ((profitable || refusedLeg === 'buy') && buy.short) reasons.push('buy_balance');
+  if ((profitable || refusedLeg === 'sell') && sell.short) reasons.push('sell_balance');
   if (error) reasons.push('error');
 
   return {
@@ -70,6 +101,8 @@ export function analyzeRow(row) {
     sell_provider: row.sell_provider,
     simulated: Boolean(row.simulated),
     outcome: row.outcome,
+    outcome_detail: row.outcome_detail || '',
+    wallet_refusal: refusedLeg,
     execution_id: row.execution_id ?? null,
     known: bp.known,
     matched_qty: bp.matched_qty,
@@ -100,12 +133,35 @@ function quantile(sorted, coverage) {
 }
 
 /**
+ * A venue's credit line in one asset, from the config the bot publishes
+ * (botbridge providerInfo.credit: asset to an amount or "unlimited"): a number,
+ * Infinity for unlimited, or null for every lookup when no bot is publishing -
+ * env-configured lines are only visible there.
+ */
+export function creditLookup(cfg) {
+  if (!cfg) return () => null;
+  const byVenue = new Map((cfg.providers ?? []).map((p) => [String(p.code).toLowerCase(), p.credit ?? {}]));
+  return (venue, asset) => {
+    const raw = byVenue.get(String(venue).toLowerCase())?.[String(asset).toUpperCase()];
+    if (raw === undefined || raw === null) return 0;
+    if (String(raw).trim().toLowerCase() === 'unlimited') return Infinity;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+}
+
+/**
  * Per venue and asset, what the wallet needed to hold to take the missed
  * opportunities it was short on: at the chosen coverage (the level that would
  * have funded that share of them) and for all of them. `liveFree` looks up
- * what the venue holds now, or null when that is not readable.
+ * what the venue holds now, or null when that is not readable; `creditOf` its
+ * credit line now (see creditLookup), or null when that is not known.
+ *
+ * A leg's have and need are spendable - free plus credit - because that is
+ * what Executor.balanceCaps sized the caps from. The live comparison adds the
+ * credit back for the same reason, so a top-up is what the free balance lacks.
  */
-export function topupPlan(rows, coverage, liveFree = () => null) {
+export function topupPlan(rows, coverage, liveFree = () => null, creditOf = () => null) {
   const groups = new Map();
   for (const r of rows) {
     // Only balance misses size a top-up; an error row's wallets may have been fine.
@@ -132,9 +188,11 @@ export function topupPlan(rows, coverage, liveFree = () => null) {
     const requiredAll = needs[needs.length - 1];
     const covered = g.entries.filter((e) => e.need <= required);
     const live = liveFree(g.venue, g.asset);
-    // Against what the venue holds now when that is readable, else against the
-    // last balance the bot saw while it was short.
-    const base = live ?? g.last_seen_have ?? 0;
+    const credit = creditOf(g.venue, g.asset);
+    // Against what the venue can spend now when both halves are readable, else
+    // against the last spendable balance the bot saw while it was short.
+    const liveBasis = live !== null && live !== undefined && credit !== null && credit !== undefined;
+    const base = liveBasis ? live + credit : g.last_seen_have ?? 0;
     plan.push({
       side: g.side,
       venue: g.venue,
@@ -148,8 +206,10 @@ export function topupPlan(rows, coverage, liveFree = () => null) {
       covered_net: covered.reduce((s, e) => s + e.net, 0),
       last_seen_at: g.last_seen_at,
       last_seen_have: g.last_seen_have,
-      live_free: live,
-      topup_basis: live === null || live === undefined ? 'last_seen' : 'live',
+      live_free: live ?? null,
+      // JSON has no Infinity, so an unlimited line is sent as its config spelling.
+      live_credit: credit === Infinity ? 'unlimited' : credit ?? null,
+      topup_basis: liveBasis ? 'live' : 'last_seen',
       topup: Math.max(0, required - base),
       topup_all: Math.max(0, requiredAll - base),
     });
@@ -167,7 +227,6 @@ export function summarize(rows) {
     sell_short: 0,
     errors: 0,
     missed_net: 0,
-    missed_qty: 0,
     first_detected_at: null,
     last_detected_at: null,
   };
@@ -185,7 +244,7 @@ export function summarize(rows) {
       errors.set(r.error.kind, (errors.get(r.error.kind) || 0) + 1);
     }
     if (r.net > 0) summary.missed_net += r.net;
-    if (r.target_qty) summary.missed_qty += r.target_qty;
+    // Quantity is only totalled per pair: across pairs it adds USDT to BTC.
     if (!summary.first_detected_at || r.detected_at < summary.first_detected_at) summary.first_detected_at = r.detected_at;
     if (!summary.last_detected_at || r.detected_at > summary.last_detected_at) summary.last_detected_at = r.detected_at;
 
