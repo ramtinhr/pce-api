@@ -241,6 +241,42 @@ test('trades carry the venue order id, so a fill can be traced to the venue', as
   await a.close();
 });
 
+test('candles are the venues\' midpoint, with volume from trades and a 24h summary', async () => {
+  const pg = fakePg();
+  const query = pg.query;
+  const candleParams = [];
+  pg.query = async (sql, params) => {
+    if (sql.includes('FROM ticker_snapshots')) {
+      candleParams.push(params);
+      return params[2] === 86400 * 2
+        ? { rows: [{ time: params[3], open: 100, high: 120, low: 90, close: 110 }] }
+        : { rows: [{ time: 1800, open: 100, high: 105, low: 99, close: 104 }, { time: 2700, open: 104, high: 104, low: 101, close: 102 }] };
+    }
+    if (sql.includes('FROM exchange.trades')) {
+      return params[1] === 86400 * 2
+        ? { rows: [{ time: params[2], volume: 3, quote_volume: 310 }] }
+        : { rows: [{ time: '2700', volume: 2, quote_volume: 205 }] };
+    }
+    return query(sql, params);
+  };
+  const { app: a } = await app({ pg });
+
+  const res = await a.inject('/api/v1/exchange/candles?symbol=USDT_IRT&interval=15m&limit=2');
+  assert.equal(res.statusCode, 200);
+  const body = res.json();
+  assert.equal(body.bucket_seconds, 900);
+  assert.deepEqual(body.candles.map((c) => [c.time, c.close, c.volume]), [[1800, 104, 0], [2700, 102, 2]]);
+  assert.deepEqual({ ...body.summary, change_pct: Math.round(body.summary.change_pct) }, {
+    open: 100, high: 120, low: 90, close: 110, change_pct: 10, volume: 3, quote_volume: 310,
+  });
+  const candleQuery = candleParams.find((p) => p[2] === 900);
+  assert.equal(candleQuery[3] % 900, 0, 'candles start on an interval boundary');
+
+  assert.equal((await a.inject('/api/v1/exchange/candles?symbol=USDT_IRT&interval=2m')).statusCode, 400);
+  assert.equal((await a.inject('/api/v1/exchange/candles?symbol=nope')).statusCode, 400);
+  await a.close();
+});
+
 test('cancel-all says which orders did not cancel, and why', async () => {
   const exchange = new FakeExchange((v) => ({ command_id: 'c', rejected_reason: v.order_id === 'o2' ? 'order_not_found' : '', orders: [], trades: [] }));
   const pg = fakePg();
