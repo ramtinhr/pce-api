@@ -1,6 +1,8 @@
 # marketbot-api
 
-The JSON API and web dashboard for [MarketBot](../marketbot), the cross-exchange arbitrage bot. It used to live inside the bot as a Gin server; it is now a separate Fastify service so the bot process does nothing but trade.
+The JSON API for [MarketBot](../marketbot), the cross-exchange arbitrage bot. It used to live inside the bot as a Gin server; it is now a separate Fastify service so the bot process does nothing but trade.
+
+**The dashboard is its own project**, [marketbot-web](../marketbot-web) (React). This service serves only `/api/v1/*`, `/health` and `/health/ready`; page names below (`/market`, `/providers`, ...) refer to routes in that app.
 
 It has **no exchange credentials and never talks to an exchange**. The manual trade page asks the bot to place orders through the job queue; the bot routes, signs and books them. Everything else it serves comes from what the bot already writes:
 
@@ -21,7 +23,7 @@ It has **no exchange credentials and never talks to an exchange**. The manual tr
 ```bash
 cp .env.example .env     # or point it at the bot's own .env - the variable names are the same
 npm install
-npm start                # http://localhost:8080/dashboard
+npm start                # http://localhost:8080/api/v1 - run marketbot-web for the UI
 npm run dev              # restarts on file changes
 npm test
 ```
@@ -76,7 +78,7 @@ All under `/api/v1`, with the same paths, parameters and response shapes the Go 
 
 `POST /test-order` is kept for compatibility; like the Go original it only echoes the request.
 
-Pages: `/`, `/dashboard`, `/market`, `/providers`, `/provider-edit`, `/manual-trade`, `/incidents`, `/balances`, `/reconciliation`, `/profit`, `/orders`, `/opportunities`, `/statistics`, `/order-audit`, `/request-logs`, plus `/static/*`.
+CORS is open (`*`) and admits `PATCH` and the `x-marketbot-intent` header, so the dashboard can be served from another origin. The intent header still does its job there: a cross-site *form* cannot send it, and a cross-site `fetch` cannot either without a preflight that nginx's basic auth answers with 401.
 
 ## Provider settings
 
@@ -103,21 +105,13 @@ It still holds no exchange credentials in the sense that matters: it encrypts a 
 - **Without Kafka** (`KAFKA_BROKERS` empty or unreachable) every other page works and the market page says why it cannot trade. Without the engine, orders answer 504 after 10s, and the page says no book has arrived.
 - **Behind nginx** the WebSocket has its own `location` block, because the shared proxy snippet clears the `Connection` header an upgrade needs. The server pings every 30s so an idle socket survives Cloudflare.
 
-To try it locally: start Postgres, Redis and Kafka from the marketbot repo (`docker compose up -d`, which also creates the topics), publish real books with `KAFKA_BROKERS=localhost:9092 go run ./cmd/test-marketstream` there, run marketbot-engine with `EXCHANGE_ENABLED=true`, then `npm start` here and open `/market`.
+To try it locally: start Postgres, Redis and Kafka from the marketbot repo (`docker compose up -d`, which also creates the topics), publish real books with `KAFKA_BROKERS=localhost:9092 go run ./cmd/test-marketstream` there, run marketbot-engine with `EXCHANGE_ENABLED=true`, then `npm start` here, `npm run dev` in marketbot-web, and open `/market` there.
 
 `src/gen` is generated from `../marketbot-contracts` by `npm run proto` and committed; never edit it by hand.
 
 ## Languages
 
-The dashboard ships in English and Persian (فارسی) and switches without a reload, from the toggle in the sidebar footer. The choice is remembered per browser; `?lang=fa` forces one for a single visit, and a first-time visitor gets whatever their browser asks for.
-
-- **One catalogue per language**, `web/static/locales/<code>.js`, loaded synchronously in `<head>`. They register themselves, so a third language is that file plus a `<script>` tag on each page — the switcher lists whatever registered. English is the fallback: a key missing from a translation falls back to it rather than putting a raw key on screen.
-- **No page holds a user-visible string.** Static markup carries `data-i18n="key"` (or `data-i18n-html` for the few strings with an `<em>` in them, or `data-i18n-<attribute>` for a placeholder, title or aria-label); scripts call the global `t('key', { vars })`. `web/static/i18n.js` is the whole runtime.
-- **Numbers, dates and plurals are locale properties, not strings.** Persian keeps Latin digits and Western grouping, because that is how Iranian exchanges print prices — but takes the Jalali calendar for dates, via `Intl`. Both are one line in `locales/fa.js`. Plural forms come from `Intl.PluralRules`, so `MarketBotI18n.plural('audit.mismatches', n)` picks a language's own buckets rather than testing `n === 1`.
-- **RTL is layout, not a stylesheet swap.** `app.css` uses logical properties (`margin-inline-start`, `inset-inline-start`, `text-align: start`), so the shell mirrors from `<html dir>` alone. The handful of things that carry a direction of their own — a `buy → sell` route, an order id, the ECharts canvas — are pinned LTR in one `[dir="rtl"]` block at the foot of the file.
-- **The sidebar and topbar are rendered, not copied.** `web/static/shell.js` holds the nav table and the per-page title strip, keyed by URL path the same way `src/routes/pages.js` is. A new page needs a route there and an entry here; it no longer needs a hundred lines of nav pasted into it.
-- **Charts rebuild rather than get relabelled.** ECharts paints its axes and tooltips into a canvas, which a DOM sweep cannot reach, so `charts.js` rebuilds every mounted option on `marketbot:languagechange` exactly as it already did on a theme change.
-- **`npm test` is the guard.** `test/i18n.test.js` fails if a locale is missing a key the English catalogue has, if a translation drops a `{placeholder}`, if a page uses a key no catalogue defines, or if a page forgets to load the runtime.
+The dashboard's English/Persian translations, RTL layout and their tests moved with it to marketbot-web. The API itself returns no user-facing text beyond `{"error": "..."}` messages, which stay in English.
 
 ## Things that must stay in step with the bot
 

@@ -11,14 +11,13 @@ import exchangeRoutes from './routes/exchange.js';
 import manualRoutes from './routes/manual.js';
 import marketRoutes from './routes/market.js';
 import opportunityRoutes from './routes/opportunities.js';
-import pageRoutes from './routes/pages.js';
 import profitRoutes from './routes/profit.js';
 import providerSettingsRoutes from './routes/providers.js';
 import recordRoutes from './routes/records.js';
 import statisticsRoutes from './routes/statistics.js';
 
 /**
- * Builds the dashboard server around already-connected clients, so tests can
+ * Builds the API server around already-connected clients, so tests can
  * pass in fakes and the entrypoint owns connection lifecycles.
  *
  * `exchange` is the Kafka bridge to marketbot-engine's exchange (lib/exchange.js);
@@ -44,13 +43,17 @@ export async function buildApp({ pg, redis, exchange = new NoExchange(), logger 
   app.addHook('onClose', async () => hub.close());
 
   await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
+  // The dashboard is a separate app (marketbot-web) and may be served from
+  // another origin, so every method and header it sends has to pass preflight -
+  // including PATCH (provider settings) and the x-marketbot-intent guard on
+  // manual orders and provider mutations.
   await app.register(cors, {
     origin: '*',
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-marketbot-intent'],
   });
 
-  // Every failure is {"error": "..."}, the shape the pages already read.
+  // Every failure is {"error": "..."}, the shape the dashboard reads.
   app.setErrorHandler((err, req, reply) => {
     const status = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
     if (status >= 500) req.log.error({ err, url: req.url }, 'request failed');
@@ -100,8 +103,6 @@ export async function buildApp({ pg, redis, exchange = new NoExchange(), logger 
     },
     { prefix: '/api/v1' },
   );
-
-  await app.register(pageRoutes);
 
   return app;
 }

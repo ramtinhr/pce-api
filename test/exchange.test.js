@@ -145,9 +145,8 @@ test('without the exchange tables the API says to start the engine', async () =>
   await a.close();
 });
 
-test('without Kafka the page is served and orders answer 503', async () => {
+test('without Kafka orders answer 503', async () => {
   const a = await buildApp({ pg: fakePg(), redis: quietRedis, logger: false });
-  assert.equal((await a.inject('/market')).statusCode, 200);
   const res = await a.inject({
     method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
     payload: { user_id: DEMO, symbol: 'USDT_IRT', side: 'sell', price: '1', quantity: '1' },

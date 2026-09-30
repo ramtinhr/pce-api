@@ -15,7 +15,7 @@ const app = await buildApp({ pg, redis, exchange, logger: { level: config.logLev
 exchange.log = app.log.child({ module: 'exchange' });
 exchange.start();
 
-// A lost connection is logged, never fatal: the pages show the error from the
+// A lost connection is logged, never fatal: the dashboard shows the error from the
 // failing request, and both clients reconnect on their own.
 pg.on('error', (err) => app.log.error({ err }, 'postgres pool error'));
 // Message only for Redis: ioredis attaches the failed command to the error, and
@@ -39,7 +39,7 @@ process.on('SIGTERM', shutdown);
 
 try {
   await app.listen({ host: config.host, port: config.port });
-  app.log.info(`dashboard: http://localhost:${config.port}/dashboard`);
+  app.log.info(`api: http://localhost:${config.port}/api/v1`);
 } catch (err) {
   app.log.error({ err }, 'failed to start');
   process.exit(1);

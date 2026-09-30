@@ -120,12 +120,29 @@ test('a silent bot times out as 504 rather than hanging', async () => {
   await assert.rejects(app.bot.call('providers.status', {}, { timeoutMs: 1 }), (err) => err.statusCode === 504);
 });
 
-test('dashboard pages and assets are served; the rest of web/ is not', async () => {
+test('only the API is served: the dashboard lives in marketbot-web', async () => {
   const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false });
-  assert.equal((await app.inject('/dashboard')).statusCode, 200);
-  assert.equal((await app.inject('/static/app.js')).statusCode, 200);
-  assert.equal((await app.inject('/dashboard.html')).statusCode, 404);
-  assert.equal((await app.inject('/api/v1/nope')).statusCode, 404);
+  for (const url of ['/', '/dashboard', '/static/app.js', '/api/v1/nope']) {
+    const res = await app.inject(url);
+    assert.equal(res.statusCode, 404, url);
+    assert.ok(res.json().error, `${url} should answer the JSON error shape`);
+  }
+});
+
+test('CORS preflight admits every method and header the dashboard sends', async () => {
+  const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false });
+  const res = await app.inject({
+    method: 'OPTIONS',
+    url: '/api/v1/providers/settings/wallex',
+    headers: {
+      origin: 'https://dashboard.example',
+      'access-control-request-method': 'PATCH',
+      'access-control-request-headers': 'content-type,x-marketbot-intent',
+    },
+  });
+  assert.equal(res.statusCode, 204);
+  assert.match(res.headers['access-control-allow-methods'], /PATCH/);
+  assert.match(res.headers['access-control-allow-headers'], /x-marketbot-intent/i);
 });
 
 test('projection filters reject bad input before querying', async () => {
@@ -237,7 +254,6 @@ test('manual order list groups legs under their order and hides the stored plan'
   assert.equal(body.orders[0].error_message, undefined);
   assert.equal(body.orders[0].legs[0].provider, 'wallex');
   assert.equal((await app.inject('/api/v1/manual-orders?status=evil')).statusCode, 400);
-  assert.equal((await app.inject('/manual-trade')).statusCode, 200);
 });
 
 test('provider quotes are served from Redis and config alone, with no bot job', async () => {

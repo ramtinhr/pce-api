@@ -1,7 +1,7 @@
 {
   "name": "marketbot-api",
   "version": "1.0.0",
-  "description": "API and dashboard for the MarketBot trading bot - reads what the bot writes to Postgres and Redis",
+  "description": "API for the MarketBot trading bot - reads what the bot writes to Postgres and Redis. The dashboard is marketbot-web.",
   "type": "module",
   "main": "src/server.js",
   "engines": {
@@ -18,7 +18,6 @@
   "dependencies": {
     "@bufbuild/protobuf": "^2.15.0",
     "@fastify/cors": "^11.3.0",
-    "@fastify/static": "^10.1.3",
     "@fastify/websocket": "^11.3.1",
     "@platformatic/kafka": "^2.11.0",
     "dotenv": "^17.4.2",
