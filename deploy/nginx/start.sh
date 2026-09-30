@@ -16,21 +16,10 @@ if [ -z "${API_DOMAIN:-}" ]; then
     echo "start.sh: API_DOMAIN is not set in .env; refusing to start" >&2
     exit 1
 fi
-# Fail closed: without a login the API would be public.
-if [ -z "${BASIC_AUTH_USER:-}" ] || [ -z "${BASIC_AUTH_PASSWORD:-}" ]; then
-    echo "start.sh: BASIC_AUTH_USER and BASIC_AUTH_PASSWORD must be set in .env; refusing to start" >&2
-    exit 1
-fi
 
 templates=/etc/marketbot-nginx/templates
 cert=/etc/letsencrypt/live/$API_DOMAIN/fullchain.pem
 site=/etc/nginx/conf.d/marketbot.conf
-
-# nginx reads {PLAIN} passwords natively; this image has no openssl to hash
-# with, and the plaintext already lives in the server's chmod-600 .env.
-printf '%s:{PLAIN}%s\n' "$BASIC_AUTH_USER" "$BASIC_AUTH_PASSWORD" > /etc/nginx/marketbot.htpasswd
-chown root:nginx /etc/nginx/marketbot.htpasswd
-chmod 640 /etc/nginx/marketbot.htpasswd
 
 # Optional second site: the marketbot-web dashboard on WEB_DOMAIN, served from
 # its container on 127.0.0.1:WEB_PORT, with its own certificate.

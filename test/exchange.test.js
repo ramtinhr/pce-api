@@ -3,6 +3,7 @@ import { EventEmitter, once } from 'node:events';
 import { test } from 'node:test';
 
 import { buildApp } from '../src/app.js';
+import { ALLOW_ALL } from './allowAll.js';
 import { normalizeOrderRequest } from '../src/lib/exchange.js';
 
 const DEMO = '11111111-1111-4111-8111-111111111111';
@@ -77,7 +78,7 @@ const order = (over = {}) => ({
 async function app(opts = {}) {
   const exchange = opts.exchange ?? new FakeExchange(() => ({ command_id: 'c', rejected_reason: '', orders: [order()], trades: [] }));
   const pg = opts.pg ?? fakePg();
-  const a = await buildApp({ pg, redis: quietRedis, exchange, logger: false });
+  const a = await buildApp({ pg, redis: quietRedis, exchange, logger: false, auth: ALLOW_ALL });
   return { app: a, exchange, pg };
 }
 
@@ -146,7 +147,7 @@ test('without the exchange tables the API says to start the engine', async () =>
 });
 
 test('without Kafka orders answer 503', async () => {
-  const a = await buildApp({ pg: fakePg(), redis: quietRedis, logger: false });
+  const a = await buildApp({ pg: fakePg(), redis: quietRedis, logger: false, auth: ALLOW_ALL });
   const res = await a.inject({
     method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
     payload: { user_id: DEMO, symbol: 'USDT_IRT', side: 'sell', price: '1', quantity: '1' },
@@ -222,13 +223,13 @@ test('status says which mode the exchange trades in and whether the bot would he
   exchange.books.set('USDT_IRT', { symbol: 'USDT_IRT', trading_mode: 'live', bids: [], asks: [] });
   const cfg = { published_at: 'x', exchange_hedging: { available: true, enabled: true, simulated: true, max_notional_toman: 5_000_000 } };
   const redis = { ...quietRedis, async get(key) { return key === 'marketbot:bot:config' ? JSON.stringify(cfg) : null; } };
-  const a = await buildApp({ pg: fakePg(), redis, exchange, logger: false });
+  const a = await buildApp({ pg: fakePg(), redis, exchange, logger: false, auth: ALLOW_ALL });
   const body = (await a.inject('/api/v1/exchange/status')).json();
   assert.equal(body.trading_mode, 'live');
   assert.deepEqual(body.hedging, { bot_running: true, available: true, enabled: true, simulated: true, max_notional_toman: 5_000_000 });
   await a.close();
 
-  const offline = await buildApp({ pg: fakePg(), redis: quietRedis, exchange, logger: false });
+  const offline = await buildApp({ pg: fakePg(), redis: quietRedis, exchange, logger: false, auth: ALLOW_ALL });
   assert.deepEqual((await offline.inject('/api/v1/exchange/status')).json().hedging, { bot_running: false });
   await offline.close();
 });
@@ -306,7 +307,7 @@ function balancesRedis(entries) {
 async function liveApp(entries) {
   const exchange = new FakeExchange(() => ({ command_id: 'c', rejected_reason: '', orders: [order()], trades: [] }));
   exchange.books.set('USDT_IRT', { symbol: 'USDT_IRT', trading_mode: 'live', asks: [], bids: [] });
-  const a = await buildApp({ pg: fakePg(), redis: balancesRedis(entries), exchange, logger: false });
+  const a = await buildApp({ pg: fakePg(), redis: balancesRedis(entries), exchange, logger: false, auth: ALLOW_ALL });
   return { app: a, exchange };
 }
 

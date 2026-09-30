@@ -5,8 +5,8 @@
 
 // Placing and cancelling need this header. It is not a secret: a header a page
 // on another origin cannot add without a CORS preflight is what stops a
-// cross-site form - which the browser would send with the operator's cached
-// basic-auth credentials - from placing an order.
+// cross-site request from placing an order, on top of the session cookie being
+// SameSite=Strict.
 export const INTENT_HEADER = 'x-marketbot-intent';
 export const INTENT_VALUE = 'manual-order';
 

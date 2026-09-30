@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { buildApp } from '../src/app.js';
+import { ALLOW_ALL } from './allowAll.js';
 
 // Just enough of ioredis for the paths under test: config reads and the job
 // queue. `answer` decides what the "bot" replies to a job, or null for silence.
@@ -65,14 +66,14 @@ const botConfig = {
 };
 
 test('health answers without touching dependencies', async () => {
-  const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false });
+  const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false, auth: ALLOW_ALL });
   const res = await app.inject('/health');
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.json(), { status: 'ok' });
 });
 
 test('endpoints needing the bot say so when it is not running', async () => {
-  const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false });
+  const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false, auth: ALLOW_ALL });
   for (const url of ['/api/v1/order-limits', '/api/v1/arbitrage', '/api/v1/providers']) {
     const res = await app.inject(url);
     assert.equal(res.statusCode, 503, url);
@@ -81,7 +82,7 @@ test('endpoints needing the bot say so when it is not running', async () => {
 });
 
 test('order limits: the strictest venue that lists the pair sets the floor', async () => {
-  const app = await buildApp({ pg: fakePg, redis: fakeRedis({ config: botConfig }), logger: false });
+  const app = await buildApp({ pg: fakePg, redis: fakeRedis({ config: botConfig }), logger: false, auth: ALLOW_ALL });
   const body = (await app.inject('/api/v1/order-limits')).json();
   assert.equal(body.strictest_min_order_qty, 1);
   assert.equal(body.strictest_provider, 'nobitex');
@@ -89,7 +90,7 @@ test('order limits: the strictest venue that lists the pair sets the floor', asy
 
 test('order audit validates before spending a job', async () => {
   const redis = fakeRedis({ config: botConfig });
-  const app = await buildApp({ pg: fakePg, redis, logger: false });
+  const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
   assert.equal((await app.inject('/api/v1/order-audit?limit=0')).statusCode, 400);
   assert.equal((await app.inject('/api/v1/order-audit?execution_id=x')).statusCode, 400);
   assert.equal(redis.pushed.length, 0);
@@ -97,7 +98,7 @@ test('order audit validates before spending a job', async () => {
 
 test('order audit passes options to the bot in its own field names', async () => {
   const redis = fakeRedis({ config: botConfig, answer: () => ({ ok: true, status: 200, data: { trades: [] } }) });
-  const app = await buildApp({ pg: fakePg, redis, logger: false });
+  const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
   const id = '3207138b-dc40-497d-b406-82714fd7ca49';
   const res = await app.inject(`/api/v1/order-audit?limit=5&include_simulated=true&execution_id=${id}&qty_tolerance_pct=bad`);
   assert.equal(res.statusCode, 200);
@@ -108,7 +109,7 @@ test('order audit passes options to the bot in its own field names', async () =>
 
 test('a bot-side failure keeps its status', async () => {
   const redis = fakeRedis({ config: botConfig, answer: () => ({ ok: false, status: 500, error: 'no startup baseline' }) });
-  const app = await buildApp({ pg: fakePg, redis, logger: false });
+  const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
   const res = await app.inject('/api/v1/arbitrage-executions/trade-report');
   assert.equal(res.statusCode, 500);
   assert.deepEqual(res.json(), { error: 'no startup baseline' });
@@ -116,12 +117,12 @@ test('a bot-side failure keeps its status', async () => {
 
 test('a silent bot times out as 504 rather than hanging', async () => {
   const redis = fakeRedis({ config: botConfig });
-  const app = await buildApp({ pg: fakePg, redis, logger: false });
+  const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
   await assert.rejects(app.bot.call('providers.status', {}, { timeoutMs: 1 }), (err) => err.statusCode === 504);
 });
 
 test('only the API is served: the dashboard lives in marketbot-web', async () => {
-  const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false });
+  const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false, auth: ALLOW_ALL });
   for (const url of ['/', '/dashboard', '/static/app.js', '/api/v1/nope']) {
     const res = await app.inject(url);
     assert.equal(res.statusCode, 404, url);
@@ -130,7 +131,7 @@ test('only the API is served: the dashboard lives in marketbot-web', async () =>
 });
 
 test('CORS preflight admits every method and header the dashboard sends', async () => {
-  const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false });
+  const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false, auth: ALLOW_ALL });
   const res = await app.inject({
     method: 'OPTIONS',
     url: '/api/v1/providers/settings/wallex',
@@ -146,7 +147,7 @@ test('CORS preflight admits every method and header the dashboard sends', async 
 });
 
 test('projection filters reject bad input before querying', async () => {
-  const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false });
+  const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false, auth: ALLOW_ALL });
   for (const q of ['sort=evil', 'simulated=maybe', 'from=garbage', 'min_net_profit=abc']) {
     const res = await app.inject(`/api/v1/opportunity-projections?${q}`);
     assert.equal(res.statusCode, 400, q);
@@ -172,7 +173,7 @@ const placeBody = {
 
 test('manual quote validates before spending a job and forwards in bot field names', async () => {
   const redis = fakeRedis({ config: manualConfig, answer: () => ({ ok: true, status: 200, data: { legs: [] } }) });
-  const app = await buildApp({ pg: fakePg, redis, logger: false });
+  const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
 
   for (const body of [{ symbol: 'USDT_IRT', side: 'buy' }, { symbol: 'FOO_IRT', side: 'buy', quantity: 1 }, { symbol: 'USDT_IRT', side: 'buy', price: -1 }, { symbol: 'USDT_IRT', side: 'buy', quantity: 1, providers: ['kraken'] }]) {
     const res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders/quote', payload: body });
@@ -190,7 +191,7 @@ test('manual quote validates before spending a job and forwards in bot field nam
 
 test('placing a manual order needs the intent header, an enabled desk and a preview', async () => {
   const redis = fakeRedis({ config: manualConfig, answer: () => ({ ok: true, status: 200, data: { order: {}, legs: [] } }) });
-  const app = await buildApp({ pg: fakePg, redis, logger: false });
+  const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
 
   let res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders', payload: placeBody });
   assert.equal(res.statusCode, 403, 'no intent header');
@@ -206,7 +207,7 @@ test('placing a manual order needs the intent header, an enabled desk and a prev
   assert.deepEqual(redis.pushed[0].params.providers, ['wallex']);
 
   const disabled = fakeRedis({ config: { ...manualConfig, manual_orders: { available: true, enabled: false } } });
-  const app2 = await buildApp({ pg: fakePg, redis: disabled, logger: false });
+  const app2 = await buildApp({ pg: fakePg, redis: disabled, logger: false, auth: ALLOW_ALL });
   res = await app2.inject({ method: 'POST', url: '/api/v1/manual-orders', headers: INTENT, payload: placeBody });
   assert.equal(res.statusCode, 403);
   assert.equal(disabled.pushed.length, 0);
@@ -214,7 +215,7 @@ test('placing a manual order needs the intent header, an enabled desk and a prev
 
 test('a bot without the manual desk is reported, not sent unknown jobs', async () => {
   const redis = fakeRedis({ config: botConfig });
-  const app = await buildApp({ pg: fakePg, redis, logger: false });
+  const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
   const res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders/quote', payload: { symbol: 'USDT_IRT', side: 'buy', quantity: 1 } });
   assert.equal(res.statusCode, 503);
   assert.equal(redis.pushed.length, 0);
@@ -224,7 +225,7 @@ test('manual cancel checks ids and intent, and a refused placement keeps its sta
   const redis = fakeRedis({ config: manualConfig, answer: (job) => job.method === 'manual_order.place'
     ? { ok: false, status: 409, error: 'the books moved' }
     : { ok: true, status: 200, data: { order: {}, legs: [] } } });
-  const app = await buildApp({ pg: fakePg, redis, logger: false });
+  const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
   const id = '3207138b-dc40-497d-b406-82714fd7ca49';
 
   assert.equal((await app.inject({ method: 'POST', url: `/api/v1/manual-orders/${id}/cancel` })).statusCode, 403);
@@ -247,7 +248,7 @@ test('manual order list groups legs under their order and hides the stored plan'
       return { rows: [] };
     },
   };
-  const app = await buildApp({ pg, redis: fakeRedis(), logger: false });
+  const app = await buildApp({ pg, redis: fakeRedis(), logger: false, auth: ALLOW_ALL });
   const body = (await app.inject('/api/v1/manual-orders')).json();
   assert.equal(body.count, 1);
   assert.equal(body.orders[0].plan, undefined);
@@ -263,7 +264,7 @@ test('provider quotes are served from Redis and config alone, with no bot job', 
   const get = redis.get;
   redis.get = async (key) => (key === 'marketbot:prices:USDT_IRT' ? JSON.stringify(snapshot) : get(key));
 
-  const app = await buildApp({ pg: fakePg, redis, logger: false });
+  const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
   const res = await app.inject('/api/v1/provider-quotes?symbol=USDT_IRT');
   assert.equal(res.statusCode, 200);
   const body = res.json();

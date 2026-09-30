@@ -1,5 +1,6 @@
 import { buildApp } from './app.js';
 import { config } from './config.js';
+import { AuthStore } from './lib/auth.js';
 import { createPool } from './lib/db.js';
 import { ExchangeBridge } from './lib/exchange.js';
 import { createRedis } from './lib/redis.js';
@@ -11,9 +12,21 @@ const redis = createRedis(config.redis);
 // in the background and never blocks startup.
 const exchange = new ExchangeBridge({ brokers: config.kafka.brokers, clientId: config.kafka.clientId });
 
-const app = await buildApp({ pg, redis, exchange, logger: { level: config.logLevel } });
+const auth = new AuthStore(pg, config.auth);
+
+const app = await buildApp({ pg, redis, exchange, auth, logger: { level: config.logLevel } });
 exchange.log = app.log.child({ module: 'exchange' });
 exchange.start();
+
+// Tables and the first admin up front, so a missing ADMIN_* shows in the log at
+// deploy time. Not fatal: the first sign-in retries it.
+auth.log = app.log.child({ module: 'auth' });
+auth.ready()
+  .then(() => auth.listAdmins())
+  .then((admins) => {
+    if (!admins.length) app.log.warn('no dashboard admins yet - set ADMIN_USERNAME and ADMIN_PASSWORD, or run `node src/admin.js set-password <username>`');
+  })
+  .catch((err) => app.log.error({ err: { message: err.message } }, 'could not prepare dashboard admin tables'));
 
 // A lost connection is logged, never fatal: the dashboard shows the error from the
 // failing request, and both clients reconnect on their own.

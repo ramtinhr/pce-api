@@ -20,8 +20,8 @@ services:
       # The bot's Kafka, on the host's loopback: the market page's exchange.
       KAFKA_BROKERS: ${KAFKA_BROKERS:-127.0.0.1:9092}
       # Loopback only. On the host network HOST=0.0.0.0 publishes :PORT to
-      # the internet, where it answers without nginx's basic auth. nginx
-      # reaches it at 127.0.0.1 (deploy/nginx/start.sh).
+      # the internet over plain HTTP, and the API trusts X-Forwarded-* from
+      # loopback only. nginx reaches it at 127.0.0.1 (deploy/nginx/start.sh).
       HOST: 127.0.0.1
       # The bot's Redis requires a password; fail the deploy loudly rather
       # than start an api that crash-loops on NOAUTH.
@@ -50,11 +50,9 @@ services:
       # Not :? - a missing value must stop nginx (start.sh refuses to start),
       # not stop compose from bringing up the api.
       API_DOMAIN: ${API_DOMAIN:-}
-      BASIC_AUTH_USER: ${BASIC_AUTH_USER:-}
-      BASIC_AUTH_PASSWORD: ${BASIC_AUTH_PASSWORD:-}
       APP_PORT: ${PORT:-8080}
       # Optional: serve marketbot-web (deployed from its own repo, listening
-      # on 127.0.0.1:WEB_PORT) on this hostname too, behind the same login.
+      # on 127.0.0.1:WEB_PORT) on this hostname too.
       WEB_DOMAIN: ${WEB_DOMAIN:-}
       WEB_PORT: ${WEB_PORT:-8081}
     volumes:

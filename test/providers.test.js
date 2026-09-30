@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { buildApp } from '../src/app.js';
+import { ALLOW_ALL } from './allowAll.js';
 
 // A 32-byte key, and a blob the *bot* encrypted under it
 // (marketbot/internal/provider/registration/credentials_test.go holds the
@@ -71,7 +72,7 @@ function fakeRedis({ config = null } = {}) {
 }
 
 async function appWith(pg, { config = null } = {}) {
-  return buildApp({ pg, redis: fakeRedis({ config }), logger: false });
+  return buildApp({ pg, redis: fakeRedis({ config }), logger: false, auth: ALLOW_ALL });
 }
 
 const wallexRow = { id: 'id-wallex', code: 'wallex', name: 'Wallex', base_url: 'https://api.wallex.ir/v1', is_active: true, config: {} };

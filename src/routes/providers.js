@@ -37,8 +37,8 @@ const RELOAD_TIMEOUT_MS = 30_000;
 /**
  * The same header the manual trade page sends, for the same reason: a header a
  * cross-origin form cannot set without a CORS preflight, which is what stops
- * another site riding the browser's cached basic-auth credentials to rewrite an
- * exchange key.
+ * another site riding the operator's session to rewrite an exchange key - on
+ * top of the session cookie being SameSite=Strict.
  */
 function requireIntent(req, reply) {
   if (req.headers[INTENT_HEADER] !== INTENT_VALUE) {

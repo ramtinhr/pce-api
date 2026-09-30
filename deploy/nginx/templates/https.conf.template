@@ -36,24 +36,19 @@ server {
 
     client_max_body_size 1m;
 
-    # The API has no authentication of its own, and it serves exchange
-    # balances, raw order request/response logs, and /api/v1/order-audit,
-    # which spends live exchange rate limit on every call.
-    auth_basic           "MarketBot";
-    auth_basic_user_file /etc/nginx/marketbot.htpasswd;
+    # Sign-in is the API's own: every /api/v1 route but login and logout
+    # needs a dashboard session cookie (src/lib/auth.js).
 
     # Behind Cloudflare with "Always Use HTTPS", renewal challenges arrive
-    # here instead of on port 80, and must not hit basic auth.
+    # here instead of on port 80.
     location /.well-known/acme-challenge/ {
-        auth_basic off;
         root /var/www/certbot;
     }
 
-    # Liveness probe for external uptime monitors; returns no trading data.
-    location = /health {
-        auth_basic off;
-        proxy_pass http://marketbot;
-        include /etc/nginx/snippets/marketbot-proxy.conf;
+    # Readiness names the dependencies and their errors; the deploy workflow
+    # reads it on the host, so it is not served to the internet.
+    location = /health/ready {
+        return 404;
     }
 
     # The market page's live feed. A WebSocket needs the upgrade passed on,

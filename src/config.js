@@ -44,6 +44,14 @@ export const config = {
     clientId: str('KAFKA_CLIENT_ID', 'marketbot-api'),
   },
 
+  // Dashboard sign-in. ADMIN_* only creates the first admin, while there is
+  // none; after that admins are managed on the dashboard's Admins page.
+  auth: {
+    bootstrap: { username: str('ADMIN_USERNAME', ''), password: str('ADMIN_PASSWORD', '') },
+    ttlHours: Number(str('SESSION_TTL_HOURS', '12')) || 12,
+    idleMinutes: Number(str('SESSION_IDLE_MINUTES', '120')) || 120,
+  },
+
   // Only a fallback: the bot publishes the interval it actually records at.
   tickerHistoryIntervalSeconds: Number(str('TICKER_HISTORY_INTERVAL_SECONDS', '10')) || 10,
 };

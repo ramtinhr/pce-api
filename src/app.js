@@ -2,10 +2,12 @@ import Fastify, { LogController } from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 
+import { AuthStore } from './lib/auth.js';
 import { BotClient } from './lib/bot.js';
 import { NoExchange } from './lib/exchange.js';
 import { ExchangeHub } from './lib/exchangeHub.js';
 import { PriceReader } from './lib/prices.js';
+import { authRoutes, publicAuthRoutes, requireAdmin } from './routes/auth.js';
 import botRoutes from './routes/bot.js';
 import exchangeRoutes from './routes/exchange.js';
 import manualRoutes from './routes/manual.js';
@@ -23,11 +25,19 @@ import statisticsRoutes from './routes/statistics.js';
  * `exchange` is the Kafka bridge to marketbot-engine's exchange (lib/exchange.js);
  * without one, the market page's API answers 503 and everything else works.
  *
- * @param {{ pg: import('pg').Pool, redis: import('ioredis').Redis, exchange?: object, logger?: object|boolean }} deps
+ * `auth` holds the dashboard's admins and sessions (lib/auth.js); every route
+ * under /api/v1 except sign-in and sign-out needs one of its sessions.
+ *
+ * @param {{ pg: import('pg').Pool, redis: import('ioredis').Redis, exchange?: object, auth?: object, logger?: object|boolean }} deps
  */
-export async function buildApp({ pg, redis, exchange = new NoExchange(), logger = true }) {
+export async function buildApp({ pg, redis, exchange = new NoExchange(), auth = new AuthStore(pg), logger = true }) {
   const app = Fastify({
     logger,
+    // Reached only through nginx on loopback, which sets X-Forwarded-*: the
+    // client address for the login throttle, and https for the Secure cookie.
+    // Loopback hops only, so an X-Forwarded-For the client wrote itself is
+    // not taken as its address.
+    trustProxy: 'loopback',
     // The pages poll every few seconds; one line per poll buries everything else.
     logController: new LogController({ disableRequestLogging: true }),
   });
@@ -89,8 +99,16 @@ export async function buildApp({ pg, redis, exchange = new NoExchange(), logger 
     return reply.code(ready ? 200 : 503).send({ status: ready ? 'ok' : 'degraded', checks });
   });
 
+  auth.log ??= app.log;
+  app.decorate('auth', auth);
+  await app.register(publicAuthRoutes({ auth }), { prefix: '/api/v1' });
+
   await app.register(
     async (api) => {
+      // Before any route in this scope, the exchange WebSocket included: a hook
+      // that answers stops the upgrade.
+      api.addHook('onRequest', requireAdmin(auth));
+      await api.register(authRoutes({ auth }));
       await api.register(marketRoutes);
       await api.register(recordRoutes);
       await api.register(profitRoutes);

@@ -38,13 +38,13 @@ This repo builds and deploys itself; the bot repo no longer knows about it.
 
 - **CI** (`.github/workflows/ci.yml`): on push/PR to `main` — `npm ci`, parse check, tests, compose validation, then builds the image and pushes it to GHCR (`latest`, branch and sha tags) on `main`.
 - **Deploy** (`.github/workflows/deploy.yml`): manual. Pulls the image on the runner, ships it plus `docker-compose.prod.yml`, `deploy/nginx/` and `.env` to the server over SSH, runs `docker compose up -d`, and waits for `/health/ready`.
-- **Production stack** (`docker-compose.prod.yml`): `api`, `nginx` (TLS, basic auth, `API_DOMAIN`) and `certbot`. Postgres and Redis are **not** here: they are the bot's, deployed by the marketbot repo on the same host and reached on localhost. Deploy the bot first.
+- **Production stack** (`docker-compose.prod.yml`): `api`, `nginx` (TLS, `API_DOMAIN`) and `certbot`. Postgres and Redis are **not** here: they are the bot's, deployed by the marketbot repo on the same host and reached on localhost. Deploy the bot first.
 
 Repository settings the deploy needs, in the `production` environment:
 
 | Kind | Name | Holds |
 |---|---|---|
-| secret | `API_ENV` | this service's `.env` — see `.env.example` (`PORT`, `DB_*`, `REDIS_*` matching the bot, `API_DOMAIN`, `BASIC_AUTH_*`, and `CREDENTIALS_KEY` matching the bot's) |
+| secret | `API_ENV` | this service's `.env` — see `.env.example` (`PORT`, `DB_*`, `REDIS_*` matching the bot, `API_DOMAIN`, `ADMIN_USERNAME`/`ADMIN_PASSWORD` for the first dashboard admin, and `CREDENTIALS_KEY` matching the bot's) |
 | secret | `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `SSH_HOST`, `SSH_USER` | same values as the bot repo |
 | variable | `API_DEPLOY_PATH` | a directory on the server, **different from the bot's `DEPLOY_PATH`** |
 | variable | `SSH_PORT` | optional, defaults to 22 |
@@ -52,11 +52,23 @@ Repository settings the deploy needs, in the `production` environment:
 
 **Moving nginx off the bot's stack (one time).** nginx and certbot used to run in the bot's compose project. Deploy the bot first — its deploy runs `up --remove-orphans`, which stops the old nginx and frees ports 80/443 — then this project, then issue the certificate for `API_DOMAIN` once as described in `docker-compose.prod.yml`. The bot's old certificate volumes (for its former domain) are not reused and can be removed with `docker volume rm`.
 
-**Behind Cloudflare.** Issue the first certificate with the DNS record set to DNS only (grey cloud), then turn the proxy on with SSL/TLS mode **Full (strict)**. Renewals keep working with the proxy on, since the challenge path is served on 443 without basic auth.
+**Behind Cloudflare.** Issue the first certificate with the DNS record set to DNS only (grey cloud), then turn the proxy on with SSL/TLS mode **Full (strict)**. Renewals keep working with the proxy on, since the challenge path is served on 443 too.
+
+## Sign-in
+
+The dashboard has its own login page; nginx adds no login of its own. Every route under `/api/v1` except `POST /auth/login` and `POST /auth/logout` needs a session, and answers `401 {"error":"not signed in"}` without one — the exchange WebSocket included. `/health` stays public; `/health/ready` is only served on the host.
+
+- **Admins** live in `dashboard_admins`, sessions in `dashboard_sessions`. Both tables are this service's own and are created on startup (`CREATE TABLE IF NOT EXISTS`), not by `marketbot migrate`.
+- **Passwords** are scrypt (N=2^15) with a per-password salt, and at least 12 characters.
+- **Sessions** are a random 256-bit token in an `HttpOnly`, `SameSite=Strict` cookie (`mb_session`), `Secure` whenever the request came over HTTPS. Only the token's SHA-256 is stored. A session ends on sign-out, `SESSION_IDLE_MINUTES` (120) after its last request, `SESSION_TTL_HOURS` (12) after sign-in, and when its admin's password changes or the admin is removed.
+- **Failed sign-ins** get one generic answer, take as long for an unknown username as for a wrong password, and are throttled: 5 per address and username, 30 per address, per 15 minutes (`429` with `Retry-After`).
+- **The first admin** comes from `ADMIN_USERNAME`/`ADMIN_PASSWORD`, used only while there is no admin at all. After that, admins are added, reset and removed on the dashboard's Admins page. If everyone is locked out: `docker exec -it marketbot-api node src/admin.js set-password <username>` (creates the admin if missing; reads the password from the terminal).
+
+`GET /auth/me`, `POST /auth/password` (`current_password`, `new_password`; ends your other sessions), `GET /admins`, `POST /admins` (`username`, `password`), `POST /admins/:id/password` (`password`; ends their sessions), `DELETE /admins/:id` (not yourself).
 
 ## Endpoints
 
-All under `/api/v1`, with the same paths, parameters and response shapes the Go API had, so the pages did not change.
+All under `/api/v1`, with the same paths, parameters and response shapes the Go API had, so the pages did not change. All need a session (see Sign-in).
 
 **Live market** (Redis): `GET /ticker/:symbol`, `/best-prices`, `/arbitrage`, `/balances`, `/debug/cache`
 
@@ -72,13 +84,13 @@ All under `/api/v1`, with the same paths, parameters and response shapes the Go 
 
 **Provider settings** (`/providers`, `/provider-edit`): `GET /providers/settings`, `GET /providers/settings/:code`, `POST /providers/settings`, `PATCH /providers/settings/:code`, `POST /providers/settings/:code/{activate,deactivate}`, `PUT /providers/settings/:code/credentials`, `DELETE /providers/settings/:code/credentials/:field`, `POST /providers/settings/reload`. Every mutation needs `x-marketbot-intent: provider-settings`, for the same reason the manual trade page does. See Provider settings below.
 
-**Manual trade** (`/manual-trade`): `GET /manual-orders/config`, `POST /manual-orders/quote`, `POST /manual-orders`, `POST /manual-orders/:id/cancel` (all run inside the bot), and `GET /manual-orders`, `/manual-orders/:id` (Postgres). Placing and cancelling require the header `x-marketbot-intent: manual-order` — a header another origin cannot send without a CORS preflight, which is what stops a cross-site form riding the browser's cached basic-auth credentials. Placing also needs `MANUAL_ORDERS_ENABLED=true` **on the bot**, and the preview's `expected_avg_price` / `expected_quantity`; the bot re-routes against live balances and answers 409 if the books moved past the tolerance.
+**Manual trade** (`/manual-trade`): `GET /manual-orders/config`, `POST /manual-orders/quote`, `POST /manual-orders`, `POST /manual-orders/:id/cancel` (all run inside the bot), and `GET /manual-orders`, `/manual-orders/:id` (Postgres). Placing and cancelling require the header `x-marketbot-intent: manual-order` — a header another origin cannot send without a CORS preflight, a second guard behind the `SameSite=Strict` session cookie against a cross-site request placing an order. Placing also needs `MANUAL_ORDERS_ENABLED=true` **on the bot**, and the preview's `expected_avg_price` / `expected_quantity`; the bot re-routes against live balances and answers 409 if the books moved past the tolerance.
 
 **Market** (`/market`): `GET /exchange/status`, `/exchange/symbols`, `/exchange/depth/:symbol`, `/exchange/users`, `/exchange/users/:id/balances`, `/exchange/orders`, `/exchange/trades` (Postgres and Kafka), `POST /exchange/orders`, `POST /exchange/orders/:id/cancel`, `POST /exchange/orders/cancel-all`, `POST /exchange/users/:id/faucet`, and the WebSocket `/exchange/ws`. Every POST needs `x-marketbot-intent: market-order`. See Market below.
 
 `POST /test-order` is kept for compatibility; like the Go original it only echoes the request.
 
-CORS is open (`*`) and admits `PATCH` and the `x-marketbot-intent` header, so the dashboard can be served from another origin. The intent header still does its job there: a cross-site *form* cannot send it, and a cross-site `fetch` cannot either without a preflight that nginx's basic auth answers with 401.
+CORS is open (`*`) but without credentials, so another origin can reach the public endpoints and nothing else: the session cookie is `SameSite=Strict` and is never sent cross-site. The dashboard therefore has to be served from the same site as the API — marketbot-web's nginx proxies `/api` for exactly that.
 
 ## Provider settings
 
