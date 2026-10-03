@@ -1,87 +1,115 @@
 // The provider settings model: what may be added, what each venue needs, and
 // how a providers row is turned into something safe to serve.
 //
-// The catalogue below mirrors the switch in marketbot's
-// internal/provider/registration/register.go. That switch is what decides
-// whether a row becomes a trading venue: a code it does not know is logged as
-// "Unknown provider code" and skipped, so a free-form code here would create a
-// row that looks configured on this page and does nothing in the bot. Adding a
-// venue is a Go package first and a row second - keep the two in step.
+// Which venues exist, and which credentials and hosts each reads, is the bot's
+// to say: it publishes its catalogue (marketbot/internal/provider/registration/
+// catalog.go) in its config, and every route here works from that. A code the
+// bot cannot build would be a row that looks configured on this page and is
+// skipped at registration, so nothing outside the catalogue can be added.
 //
-// The default URLs are the consts inside those packages, not the values
-// `marketbot seed` wrote into providers.base_url - three of the six seeded
-// values are stale (nobitex's apiv2 host, ramzinex's two hosts, abanprime's
-// docs site). A URL stored here is an *override*, kept in providers.config and
-// empty unless an operator sets one; with no override the bot uses its own
-// const. That is why editing this page cannot break a venue that was working.
+// BUILTIN_CATALOG is the same list, used only while no bot is publishing - so
+// the page still works with the bot stopped. It can fall behind the bot without
+// harm: the moment a bot publishes, its own list replaces this one.
+//
+// A URL stored here is an *override*, kept in providers.config and empty unless
+// an operator sets one; with no override the bot uses its own const. That is
+// why editing this page cannot break a venue that was working.
 
 import { decryptSecret, encryptSecret, isEncrypted, maskSecret } from './credentials.js';
 
-/** @typedef {{ field: string, label: string, env: string, hint?: string }} CredentialField */
+/**
+ * @typedef {{ field: string, env: string, kind: string, required?: boolean }} CredentialSpec
+ * @typedef {{ field: string, env?: string, default: string, required?: boolean, note?: string }} HostSpec
+ * @typedef {{ code: string, name: string, credentials: CredentialSpec[], urls: HostSpec[] }} VenueSpec
+ * @typedef {{ source: 'bot' | 'builtin', venues: Map<string, VenueSpec> }} Catalog
+ */
 
-export const PROVIDER_CATALOG = {
-  nobitex: {
-    name: 'Nobitex',
-    credentials: [
-      { field: 'api_key', label: 'API key', env: 'NOBITEX_API_KEY' },
-      { field: 'api_secret', label: 'Private key', env: 'NOBITEX_API_SECRET', hint: 'Ed25519 private key - requests are signed, not bearer-authenticated' },
-    ],
-    urls: [{ field: 'base_url', label: 'API host', default: 'https://apiv2.nobitex.ir' }],
-  },
-  wallex: {
-    name: 'Wallex',
-    credentials: [{ field: 'api_key', label: 'API key', env: 'WALLEX_API_KEY' }],
-    urls: [{ field: 'base_url', label: 'API host', default: 'https://api.wallex.ir/v1' }],
-  },
-  tabdeal: {
-    name: 'Tabdeal',
-    credentials: [
-      { field: 'api_key', label: 'API key', env: 'TABDEAL_API_KEY' },
-      { field: 'api_secret', label: 'API secret', env: 'TABDEAL_API_SECRET', hint: 'HMAC-SHA256 signing secret' },
-    ],
-    urls: [{ field: 'base_url', label: 'API host', default: 'https://api1.tabdeal.org' }],
-  },
-  bitpin: {
-    name: 'Bitpin',
-    credentials: [
-      { field: 'api_key', label: 'API key', env: 'BITPIN_API_KEY' },
-      { field: 'api_secret', label: 'Secret key', env: 'BITPIN_SECRET_KEY', hint: 'HMAC-SHA256 signing secret' },
-    ],
-    urls: [{ field: 'base_url', label: 'API host', default: 'https://api.bitpin.ir/api/v1' }],
-  },
-  ramzinex: {
-    name: 'Ramzinex',
-    credentials: [
-      { field: 'api_key', label: 'API key', env: 'RAMZINEX_API_KEY' },
-      { field: 'api_secret', label: 'Secret key', env: 'RAMZINEX_SECRET_KEY', hint: 'Exchanged for a 10-minute bearer token' },
-    ],
-    // Two hosts, and they are not interchangeable: the public one serves the
-    // order book from anywhere, the private one is geo-blocked to Iran and
-    // answers 403 to everything else (SOCKS5_PROXY on the bot is the way in).
+const apiKey = (env) => ({ field: 'api_key', env, kind: 'api_key' });
+const apiSecret = (env, kind) => ({ field: 'api_secret', env, kind });
+const host = (url) => ({ field: 'base_url', default: url });
+
+/** @type {VenueSpec[]} */
+export const BUILTIN_CATALOG = [
+  { code: 'nobitex', name: 'Nobitex', credentials: [apiKey('NOBITEX_API_KEY'), apiSecret('NOBITEX_API_SECRET', 'private_key')], urls: [host('https://apiv2.nobitex.ir')] },
+  { code: 'wallex', name: 'Wallex', credentials: [apiKey('WALLEX_API_KEY')], urls: [host('https://api.wallex.ir/v1')] },
+  { code: 'tabdeal', name: 'Tabdeal', credentials: [apiKey('TABDEAL_API_KEY'), apiSecret('TABDEAL_API_SECRET', 'signing_secret')], urls: [host('https://api1.tabdeal.org')] },
+  { code: 'bitpin', name: 'Bitpin', credentials: [apiKey('BITPIN_API_KEY'), apiSecret('BITPIN_SECRET_KEY', 'login_secret')], urls: [host('https://api.bitpin.ir/api/v1')] },
+  {
+    code: 'ramzinex', name: 'Ramzinex',
+    credentials: [apiKey('RAMZINEX_API_KEY'), apiSecret('RAMZINEX_SECRET_KEY', 'login_secret')],
     urls: [
-      { field: 'base_url', label: 'Public host', default: 'https://publicapi.ramzinex.com', hint: 'Order book and currencies - no credentials' },
-      { field: 'private_base_url', label: 'Private host', default: 'https://api.ramzinex.ir', hint: 'Authenticated endpoints - geo-blocked to Iran' },
+      { field: 'base_url', default: 'https://publicapi.ramzinex.com', note: 'Order book and currencies - no credentials' },
+      { field: 'private_base_url', default: 'https://api.ramzinex.ir', note: 'Authenticated endpoints - geo-blocked to Iran' },
     ],
   },
-  abanprime: {
-    name: 'Aban Tether Prime',
-    credentials: [
-      { field: 'api_key', label: 'API key', env: 'ABANPRIME_API_KEY' },
-      { field: 'api_secret', label: 'Secret key', env: 'ABANPRIME_SECRET_KEY' },
-    ],
-    // The one venue whose host is genuinely not published in the code. Without
-    // it registration skips the provider entirely, so it is required here.
-    urls: [{ field: 'base_url', label: 'API host', default: '', env: 'ABANPRIME_BASE_URL', required: true, hint: 'Aban does not publish a fixed host - the bot skips this venue without one' }],
+  {
+    code: 'abanprime', name: 'Aban Tether Prime',
+    credentials: [apiKey('ABANPRIME_API_KEY'), apiSecret('ABANPRIME_SECRET_KEY', 'private_key')],
+    urls: [{ field: 'base_url', env: 'ABANPRIME_BASE_URL', default: '', required: true, note: 'Aban does not publish a fixed host - the bot skips this venue without one' }],
   },
+  {
+    code: 'okex', name: 'OK-EX',
+    credentials: [apiKey('OKEX_API_KEY'), apiSecret('OKEX_API_SECRET', 'signing_secret')],
+    urls: [{ field: 'base_url', env: 'OKEX_BASE_URL', default: '', required: true, note: 'OK-EX does not publish a fixed host - the bot skips this venue without one' }],
+  },
+  { code: 'bit24', name: 'Bit24', credentials: [{ ...apiKey('BIT24_API_KEY'), required: true }], urls: [host('https://rest.bit24.cash')] },
+  {
+    code: 'tetherland', name: 'Tetherland',
+    credentials: [{ field: 'api_key', env: 'TETHERLAND_API_KEY', kind: 'bearer_token' }],
+    urls: [
+      { field: 'base_url', env: 'TETHERLAND_BASE_URL', default: 'https://market.tetherland.com', note: 'Order book and trading' },
+      { field: 'service_base_url', env: 'TETHERLAND_SERVICE_BASE_URL', default: 'https://service.tetherland.com', note: 'Balances' },
+    ],
+  },
+];
+
+// English names for error messages and logs; the page names each in its own language.
+const CREDENTIAL_LABELS = {
+  api_key: 'API key',
+  signing_secret: 'Signing secret',
+  private_key: 'Private key',
+  login_secret: 'Login secret',
+  bearer_token: 'Access token',
 };
+const HOST_LABELS = { base_url: 'API host', private_base_url: 'Private host', service_base_url: 'Service host' };
 
-export const KNOWN_CODES = Object.keys(PROVIDER_CATALOG);
+export const credentialLabel = (spec) => CREDENTIAL_LABELS[spec.kind] ?? spec.field;
+export const hostLabel = (spec) => HOST_LABELS[spec.field] ?? spec.field;
 
-/** Every field name the config blob is allowed to carry, for validation. */
-export function catalogFields(code) {
-  const entry = PROVIDER_CATALOG[code];
-  if (!entry) return { credentials: [], urls: [] };
-  return { credentials: entry.credentials, urls: entry.urls };
+const CODE_RE = /^[a-z0-9_-]{2,32}$/;
+const FIELD_RE = /^[a-z][a-z0-9_]{0,63}$/;
+const str = (v) => (typeof v === 'string' ? v : '');
+
+/**
+ * The bot's published catalogue, keeping only well-formed entries. Redis is
+ * not an input to trust blindly: a field name from it becomes a key this
+ * service writes into providers.config.
+ */
+function sanitizeCatalog(raw) {
+  if (!Array.isArray(raw)) return [];
+  const venues = [];
+  for (const v of raw) {
+    if (!v || !CODE_RE.test(str(v.code))) continue;
+    const credentials = (Array.isArray(v.credentials) ? v.credentials : [])
+      .filter((c) => c && FIELD_RE.test(str(c.field)))
+      .map((c) => ({ field: c.field, env: str(c.env), kind: str(c.kind) || 'api_key', required: c.required === true }));
+    const urls = (Array.isArray(v.urls) ? v.urls : [])
+      .filter((u) => u && FIELD_RE.test(str(u.field)))
+      .map((u) => ({ field: u.field, env: str(u.env), default: str(u.default), required: u.required === true, note: str(u.note) }));
+    venues.push({ code: v.code, name: str(v.name) || v.code, credentials, urls });
+  }
+  return venues;
+}
+
+/**
+ * The catalogue in force: the running bot's, or the builtin one while no bot
+ * is publishing.
+ * @returns {Catalog}
+ */
+export function catalogFrom(botConfig) {
+  const published = sanitizeCatalog(botConfig?.catalog);
+  const list = published.length ? published : BUILTIN_CATALOG;
+  return { source: published.length ? 'bot' : 'builtin', venues: new Map(list.map((v) => [v.code, v])) };
 }
 
 const MAX_SECRET_LENGTH = 4096;
@@ -184,9 +212,9 @@ export function validateName(raw) {
  * cannot see that environment. With no bot publishing, the environment columns
  * read "unknown" rather than "not set".
  */
-export function providerView(row, { botInfo = null } = {}) {
+export function providerView(row, { botInfo = null, catalog = catalogFrom(null) } = {}) {
   const code = row.code;
-  const entry = PROVIDER_CATALOG[code];
+  const entry = catalog.venues.get(code);
   const config = row.config && typeof row.config === 'object' ? row.config : {};
   const resolved = botInfo?.credentials ?? null;
 
@@ -211,9 +239,10 @@ export function providerView(row, { botInfo = null } = {}) {
     const botSource = resolved ? (resolved[field.field] ?? 'none') : null;
     return {
       field: field.field,
-      label: field.label,
-      hint: field.hint ?? null,
+      kind: field.kind,
+      label: credentialLabel(field),
       env: field.env,
+      required: Boolean(field.required),
       stored: Boolean(stored),
       unreadable,
       mask: mask?.hint ?? null,
@@ -228,9 +257,9 @@ export function providerView(row, { botInfo = null } = {}) {
     const override = typeof config[u.field] === 'string' ? config[u.field] : '';
     return {
       field: u.field,
-      label: u.label,
-      hint: u.hint ?? null,
-      env: u.env ?? null,
+      label: hostLabel(u),
+      note: u.note || null,
+      env: u.env || null,
       default: u.default,
       required: Boolean(u.required),
       override: override || null,

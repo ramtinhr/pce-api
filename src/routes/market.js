@@ -98,13 +98,18 @@ export default async function marketRoutes(app) {
   app.get('/arbitrage', async (req, reply) => {
     const cfg = await bot.requireConfig();
 
-    // Net of both legs' fees, matching the executor's own default.
-    let minProfit = 0.1;
+    // By default the routes the executor would trade: netting min_profit_toman
+    // after both fees at real depth, at a size both venues accept. ?min_profit=
+    // (a net rate, negative to see how close the market is) is what-if only and
+    // replaces that filter.
+    let minProfit = -Infinity;
+    let minProfitToman = typeof cfg.min_profit_toman === 'number' ? cfg.min_profit_toman : 0;
     if (req.query.min_profit !== undefined && Number.isFinite(Number.parseFloat(req.query.min_profit))) {
       minProfit = Number.parseFloat(req.query.min_profit);
+      minProfitToman = null;
     }
-    // The size the executor actually trades; ?amount= is what-if sizing only.
-    let amount = cfg.trade_amount_usdt;
+    // The largest size the executor trades; ?amount= is what-if sizing only.
+    let amount = cfg.trade_amount_max_usd || cfg.trade_amount_usdt;
     if (req.query.amount !== undefined && Number.isFinite(Number.parseFloat(req.query.amount))) {
       amount = Number.parseFloat(req.query.amount);
     }
@@ -119,7 +124,7 @@ export default async function marketRoutes(app) {
       }
     }
 
-    const opportunities = findArbitrageOpportunities(tickersBySymbol, cfg, minProfit, amount);
+    const opportunities = findArbitrageOpportunities(tickersBySymbol, cfg, minProfit, amount, Date.now(), { minProfitToman });
     const lastUpdate = await prices.lastUpdateRaw();
 
     reply.headers({ 'cache-control': NO_CACHE, pragma: 'no-cache', expires: '0' });

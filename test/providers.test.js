@@ -259,6 +259,58 @@ test('the page is told where the running bot is getting each credential', async 
   assert.equal(apiKey.active_source, 'environment');
 });
 
+test('the venues and their fields come from the catalogue the running bot publishes', async () => {
+  const pg = fakePg([]);
+  const app = await appWith(pg, {
+    config: {
+      published_at: '2026-10-03T10:00:00Z',
+      providers: [],
+      catalog: [
+        {
+          code: 'newex', name: 'NewEx',
+          credentials: [
+            { field: 'api_key', env: 'NEWEX_API_KEY', kind: 'api_key' },
+            { field: 'api_secret', env: 'NEWEX_SECRET', kind: 'signing_secret', required: true },
+          ],
+          urls: [{ field: 'base_url', default: 'https://api.newex.io' }],
+        },
+        // Malformed entries are dropped, not trusted: a field name from Redis
+        // becomes a key written into providers.config.
+        { code: 'Bad Code!', name: 'x', credentials: [], urls: [] },
+        { code: 'evil', name: 'Evil', credentials: [{ field: '__proto__', kind: 'api_key' }], urls: [] },
+      ],
+    },
+  });
+
+  const list = (await app.inject('/api/v1/providers/settings')).json();
+  assert.equal(list.catalog_source, 'bot');
+  assert.deepEqual(list.available_codes.map((c) => c.code), ['newex', 'evil']);
+
+  // A venue the builtin list has never heard of can be added...
+  const added = await app.inject({ method: 'POST', url: '/api/v1/providers/settings', headers: INTENT, payload: { code: 'newex' } });
+  assert.equal(added.statusCode, 201);
+  const { credentials, urls } = added.json().provider;
+  assert.deepEqual(credentials.map((c) => [c.field, c.kind, c.label, c.required]), [
+    ['api_key', 'api_key', 'API key', false],
+    ['api_secret', 'signing_secret', 'Signing secret', true],
+  ]);
+  assert.equal(urls[0].default, 'https://api.newex.io');
+  assert.equal(pg.rows.get('newex').base_url, 'https://api.newex.io');
+
+  // ...and one the bot no longer publishes cannot.
+  const gone = await app.inject({ method: 'POST', url: '/api/v1/providers/settings', headers: INTENT, payload: { code: 'wallex' } });
+  assert.equal(gone.statusCode, 400);
+});
+
+test('with no bot publishing, the builtin catalogue lists all nine venues', async () => {
+  const list = (await (await appWith(fakePg([]))).inject('/api/v1/providers/settings')).json();
+  assert.equal(list.catalog_source, 'builtin');
+  assert.deepEqual(
+    list.available_codes.map((c) => c.code).sort(),
+    ['abanprime', 'bit24', 'bitpin', 'nobitex', 'okex', 'ramzinex', 'tabdeal', 'tetherland', 'wallex'],
+  );
+});
+
 test('without CREDENTIALS_KEY the page still lists and activates, and says why it cannot store', async () => {
   delete process.env.CREDENTIALS_KEY;
   const pg = fakePg([wallexRow]);

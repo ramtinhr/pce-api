@@ -45,6 +45,46 @@ test('arbitrage fees are a percentage of traded value, not quantity', () => {
   assert.equal(opp.min_amount, 2);
 });
 
+// The 2026-10-03 screenshot: 0.08 USDT at the best levels, multiplied out to $5,
+// advertised 2,555 Toman. At real depth it nets ~41 and is not a trade.
+test('arbitrage prices at real depth and lists only routes netting the Toman floor', () => {
+  const now = Date.parse('2026-10-03T08:50:00Z');
+  const ts = new Date(now).toISOString();
+  const live = {
+    fees: { ramzinex: 0.2, nobitex: 0.25 },
+    default_fee_pct: 0.3,
+    trade_amount_usdt: 5,
+    trade_amount_max_usd: 5,
+    min_profit_toman: 180,
+    order_limits: { USDT_IRT: [{ provider: 'ramzinex', min_order_qty: 0.43, tradable: true }, { provider: 'nobitex', min_order_qty: 0, tradable: true }] },
+  };
+  const thin = {
+    USDT_IRT: {
+      ramzinex: { BestBid: 264000, BestAsk: 265548.5, Asks: [{ Price: 265548.5, Size: 0.08 }, { Price: 267800, Size: 40 }], Bids: [{ Price: 264000, Size: 40 }], Timestamp: ts },
+      nobitex: { BestBid: 267258, BestAsk: 268000, Bids: [{ Price: 267258, Size: 0.08 }, { Price: 265000, Size: 40 }], Asks: [{ Price: 268000, Size: 40 }], Timestamp: ts },
+    },
+  };
+  assert.deepEqual(findArbitrageOpportunities(thin, live, -Infinity, 5, now, { minProfitToman: 180 }), []);
+
+  // The what-if view still shows it, priced at the 0.08 that pays.
+  const [whatIf] = findArbitrageOpportunities(thin, live, 0, 5, now);
+  assert.ok(Math.abs(whatIf.min_amount - 0.08) < 1e-9);
+  assert.ok(whatIf.profit_after_fees < 180);
+  assert.equal(whatIf.placeable, false, '0.08 is under ramzinex\'s 0.43 minimum');
+
+  // Deep enough to take 3 USDT of the edge: listed, sized there, profit real.
+  const deep = structuredClone(thin);
+  deep.USDT_IRT.ramzinex.Asks[0].Size = 3;
+  deep.USDT_IRT.nobitex.Bids[0].Size = 3;
+  const [opp, ...rest] = findArbitrageOpportunities(deep, live, -Infinity, 5, now, { minProfitToman: 180 });
+  assert.equal(rest.length, 0);
+  assert.equal(opp.buy_provider, 'ramzinex');
+  assert.ok(Math.abs(opp.min_amount - 3) < 1e-9, 'sized to where the books stop paying, not the $5 draw');
+  const want = 3 * (267258 * (1 - 0.0025) - 265548.5 * (1 + 0.002));
+  assert.ok(Math.abs(opp.profit_after_fees - want) < 1e-6);
+  assert.ok(opp.profit_after_fees >= 180);
+});
+
 test('arbitrage skips stale quotes', () => {
   const now = Date.parse('2026-09-14T10:00:00Z');
   const tickers = {

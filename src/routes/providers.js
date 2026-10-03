@@ -17,9 +17,10 @@ import { CredentialsKeyError, credentialsAvailable } from '../lib/credentials.js
 import { NO_CACHE } from '../lib/format.js';
 import {
   CREDIT_FIELD,
-  KNOWN_CODES,
-  PROVIDER_CATALOG,
   applyConfigPatch,
+  catalogFrom,
+  credentialLabel,
+  hostLabel,
   providerView,
   validateBaseURL,
   validateCredit,
@@ -31,7 +32,7 @@ export const INTENT_HEADER = 'x-marketbot-intent';
 export const INTENT_VALUE = 'provider-settings';
 
 // Rebuilding the registry health-checks nothing, but it does re-read the table
-// and rebuild six providers; it is not a request the bot answers instantly.
+// and rebuild every provider; it is not a request the bot answers instantly.
 const RELOAD_TIMEOUT_MS = 30_000;
 
 /**
@@ -67,16 +68,20 @@ function normalizeCode(raw) {
 }
 
 /**
- * The bot's view of each venue, keyed by code, or an empty map when no bot is
- * publishing. Used to answer "where is this credential actually coming from",
- * which this service cannot answer on its own - the bot falls back to its own
- * environment, and that environment is in another container.
+ * What the running bot says, read once per request: its view of each venue by
+ * code (empty when no bot is publishing) - the only answer to "where is this
+ * credential actually coming from", since the bot falls back to an environment
+ * in another container - and the venue catalogue in force.
  */
-async function botInfoByCode(bot) {
+async function botState(bot) {
   const cfg = await bot.config().catch(() => null);
-  const map = new Map();
-  for (const p of cfg?.providers ?? []) map.set(p.code, p);
-  return map;
+  const infos = new Map((cfg?.providers ?? []).map((p) => [p.code, p]));
+  return { infos, catalog: catalogFrom(cfg), publishing: cfg !== null };
+}
+
+/** The required hosts a venue has no value for: registration skips it without them. */
+function missingHosts(view) {
+  return view.urls.filter((u) => u.required && !u.effective).map((u) => u.label);
 }
 
 /** @param {import('fastify').FastifyInstance} app */
@@ -116,27 +121,28 @@ export default async function providerSettingsRoutes(app) {
 
   async function sendOne(reply, code, reload) {
     const row = await loadRow(code);
-    const infos = await botInfoByCode(bot);
+    const { infos, catalog } = await botState(bot);
     reply.header('cache-control', NO_CACHE);
-    return { provider: providerView(row, { botInfo: infos.get(code) ?? null }), reload };
+    return { provider: providerView(row, { botInfo: infos.get(code) ?? null, catalog }), reload };
   }
 
   // Every row, plus the codes that could still be added and whether this
   // service is able to store a credential at all.
   app.get('/providers/settings', async (req, reply) => {
     const { rows } = await query(pg, 'SELECT * FROM providers ORDER BY code');
-    const infos = await botInfoByCode(bot);
+    const { infos, catalog, publishing } = await botState(bot);
     const present = new Set(rows.map((r) => r.code));
 
     reply.header('cache-control', NO_CACHE);
     return {
-      providers: rows.map((r) => providerView(r, { botInfo: infos.get(r.code) ?? null })),
+      providers: rows.map((r) => providerView(r, { botInfo: infos.get(r.code) ?? null, catalog })),
       count: rows.length,
-      // Only codes the bot has a Go package for: anything else is a row that
-      // registration logs as unknown and skips.
-      available_codes: KNOWN_CODES.filter((c) => !present.has(c)).map((c) => ({ code: c, name: PROVIDER_CATALOG[c].name })),
+      // Only codes the bot can build: anything else is a row that registration
+      // logs as unknown and skips.
+      available_codes: [...catalog.venues.values()].filter((v) => !present.has(v.code)).map((v) => ({ code: v.code, name: v.name })),
+      catalog_source: catalog.source,
       credentials_available: credentialsAvailable(),
-      bot_publishing: infos.size > 0 || (await bot.config().catch(() => null)) !== null,
+      bot_publishing: publishing,
     };
   });
 
@@ -144,10 +150,10 @@ export default async function providerSettingsRoutes(app) {
     const code = normalizeCode(req.params.code);
     const row = await loadRow(code);
     if (!row) return reply.code(404).send({ error: `no provider with code ${code}` });
-    const infos = await botInfoByCode(bot);
+    const { infos, catalog } = await botState(bot);
     reply.header('cache-control', NO_CACHE);
     return {
-      provider: providerView(row, { botInfo: infos.get(code) ?? null }),
+      provider: providerView(row, { botInfo: infos.get(code) ?? null, catalog }),
       credentials_available: credentialsAvailable(),
     };
   });
@@ -162,14 +168,15 @@ export default async function providerSettingsRoutes(app) {
     const code = normalizeCode(body.code);
 
     if (!code) return reply.code(400).send({ error: 'code is required' });
-    if (!PROVIDER_CATALOG[code]) {
+    const { catalog } = await botState(bot);
+    const entry = catalog.venues.get(code);
+    if (!entry) {
       return reply.code(400).send({
-        error: `unknown provider code "${code}" - the bot registers only ${KNOWN_CODES.join(', ')}, and a code without a Go package is skipped at startup`,
+        error: `unknown provider code "${code}" - the bot registers only ${[...catalog.venues.keys()].join(', ')}, and a code without a Go package is skipped at startup`,
       });
     }
     if (await loadRow(code)) return reply.code(409).send({ error: `provider ${code} already exists - edit it instead` });
 
-    const entry = PROVIDER_CATALOG[code];
     const { value: name, error: nameError } = validateName(body.name ?? entry.name);
     if (nameError) return reply.code(400).send({ error: nameError });
 
@@ -187,7 +194,7 @@ export default async function providerSettingsRoutes(app) {
     );
     req.log.info({ provider: code }, 'provider added');
     reply.header('cache-control', NO_CACHE);
-    return reply.code(201).send({ provider: providerView(rows[0], { botInfo: null }), reload: null });
+    return reply.code(201).send({ provider: providerView(rows[0], { botInfo: null, catalog }), reload: null });
   });
 
   // Rename, and activate or deactivate.
@@ -215,12 +222,9 @@ export default async function providerSettingsRoutes(app) {
       // Activating a venue the bot cannot build is a row that looks on and is
       // not: registration skips it and logs, which nobody reads at 3am.
       if (body.is_active) {
-        const view = providerView(row, { botInfo: null });
-        const missing = view.urls.filter((u) => u.required && !u.effective);
+        const missing = missingHosts(providerView(row, { catalog: (await botState(bot)).catalog }));
         if (missing.length) {
-          return reply.code(400).send({
-            error: `${code} cannot be activated without ${missing.map((u) => u.label).join(', ')} - the bot skips it at registration`,
-          });
+          return reply.code(400).send({ error: `${code} cannot be activated without ${missing.join(', ')} - the bot skips it at registration` });
         }
       }
       push('is_active', body.is_active);
@@ -245,15 +249,13 @@ export default async function providerSettingsRoutes(app) {
       if (!row) return reply.code(404).send({ error: `no provider with code ${code}` });
 
       if (active) {
-        const view = providerView(row, { botInfo: null });
-        if (!PROVIDER_CATALOG[code]) {
+        const { catalog } = await botState(bot);
+        if (!catalog.venues.has(code)) {
           return reply.code(400).send({ error: `${code} has no provider package in the bot - it would be skipped at registration` });
         }
-        const missing = view.urls.filter((u) => u.required && !u.effective);
+        const missing = missingHosts(providerView(row, { catalog }));
         if (missing.length) {
-          return reply.code(400).send({
-            error: `${code} cannot be activated without ${missing.map((u) => u.label).join(', ')} - the bot skips it at registration`,
-          });
+          return reply.code(400).send({ error: `${code} cannot be activated without ${missing.join(', ')} - the bot skips it at registration` });
         }
       }
 
@@ -272,7 +274,7 @@ export default async function providerSettingsRoutes(app) {
     const row = await loadRow(code);
     if (!row) return reply.code(404).send({ error: `no provider with code ${code}` });
 
-    const entry = PROVIDER_CATALOG[code];
+    const entry = (await botState(bot)).catalog.venues.get(code);
     if (!entry) return reply.code(400).send({ error: `${code} has no provider package in the bot - it takes no credentials` });
 
     const body = req.body;
@@ -291,7 +293,7 @@ export default async function providerSettingsRoutes(app) {
           continue;
         }
         const { value, error } = validateSecret(raw);
-        if (error) return reply.code(400).send({ error: `${secretFields.get(field).label}: ${error}` });
+        if (error) return reply.code(400).send({ error: `${credentialLabel(secretFields.get(field))}: ${error}` });
         patch[field] = { secret: value };
       } else if (field === CREDIT_FIELD) {
         if (raw === null) {
@@ -305,13 +307,13 @@ export default async function providerSettingsRoutes(app) {
         const spec = urlFields.get(field);
         if (raw === null || String(raw).trim() === '') {
           if (spec.required && !spec.default) {
-            return reply.code(400).send({ error: `${spec.label} is required for ${code} - the bot skips the venue without it` });
+            return reply.code(400).send({ error: `${hostLabel(spec)} is required for ${code} - the bot skips the venue without it` });
           }
           patch[field] = null;
           continue;
         }
         const { value, error } = validateBaseURL(raw);
-        if (error) return reply.code(400).send({ error: `${spec.label}: ${error}` });
+        if (error) return reply.code(400).send({ error: `${hostLabel(spec)}: ${error}` });
         patch[field] = { url: value };
       } else {
         return reply.code(400).send({
@@ -344,10 +346,10 @@ export default async function providerSettingsRoutes(app) {
     const row = await loadRow(code);
     if (!row) return reply.code(404).send({ error: `no provider with code ${code}` });
 
-    const entry = PROVIDER_CATALOG[code];
+    const entry = (await botState(bot)).catalog.venues.get(code);
     const spec = entry?.urls.find((u) => u.field === field);
     if (spec?.required && !spec.default) {
-      return reply.code(400).send({ error: `${spec.label} is required for ${code} - replace it rather than clearing it` });
+      return reply.code(400).send({ error: `${hostLabel(spec)} is required for ${code} - replace it rather than clearing it` });
     }
     const known = entry && (field === CREDIT_FIELD || [...entry.credentials, ...entry.urls].some((f) => f.field === field));
     if (!known) return reply.code(404).send({ error: `${code} has no field "${field}"` });
