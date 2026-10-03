@@ -1,0 +1,63 @@
+# Rendered by start.sh once a certificate for ${MINIAPP_DOMAIN} exists. Serves
+# the Telegram Mini App (marketbot-miniapp), whose web container listens on
+# 127.0.0.1:MINIAPP_PORT and proxies /api to the mini app's own server. Its
+# sign-in is Telegram's signed launch parameters plus an SMS code; nginx adds none.
+
+server {
+    listen 80;
+    server_name ${MINIAPP_DOMAIN};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${MINIAPP_DOMAIN};
+
+    ssl_certificate     /etc/letsencrypt/live/${MINIAPP_DOMAIN}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/${MINIAPP_DOMAIN}/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_session_cache   shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    # Not X-Frame-Options DENY like the other sites: Telegram's web clients
+    # open Mini Apps in an iframe, so only they may frame it.
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options    "nosniff" always;
+    add_header Content-Security-Policy   "frame-ancestors 'self' https://web.telegram.org https://*.telegram.org" always;
+    add_header Referrer-Policy           "same-origin" always;
+
+    client_max_body_size 1m;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    # The trade page's live book, passed through the web container to the
+    # mini app's server.
+    location = /api/v1/market/ws {
+        proxy_pass http://marketbot_miniapp;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade           $http_upgrade;
+        proxy_set_header Connection        "upgrade";
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_connect_timeout 5s;
+        proxy_read_timeout    1h;
+        proxy_send_timeout    1h;
+    }
+
+    location / {
+        proxy_pass http://marketbot_miniapp;
+        include /etc/nginx/snippets/marketbot-proxy.conf;
+    }
+}

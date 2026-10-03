@@ -3,7 +3,8 @@
 #
 # Renders the site config for API_DOMAIN — the HTTPS proxy if a certificate
 # exists, otherwise a port-80-only bootstrap that serves the ACME challenge —
-# and the same for WEB_DOMAIN (marketbot-web) when it is set, then hands off to the stock nginx entrypoint. A background loop re-renders
+# and the same for WEB_DOMAIN (marketbot-web) and MINIAPP_DOMAIN
+# (marketbot-miniapp) when they are set, then hands off to the stock nginx entrypoint. A background loop re-renders
 # every few minutes and reloads nginx when the config or certificate changed,
 # which is how the first issued certificate and every renewal get picked up
 # without restarting the container.
@@ -28,6 +29,13 @@ if [ -n "${WEB_DOMAIN:-}" ]; then
     web_cert=/etc/letsencrypt/live/$WEB_DOMAIN/fullchain.pem
 fi
 
+# Optional third site: the Telegram Mini App (marketbot-miniapp) on
+# MINIAPP_DOMAIN, served from its web container on 127.0.0.1:MINIAPP_PORT.
+miniapp_cert=
+if [ -n "${MINIAPP_DOMAIN:-}" ]; then
+    miniapp_cert=/etc/letsencrypt/live/$MINIAPP_DOMAIN/fullchain.pem
+fi
+
 render() {
     if [ -f "$cert" ]; then template=https; else template=bootstrap; fi
     {
@@ -38,13 +46,18 @@ render() {
             printf '\nupstream marketbot_web {\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n\n' "${WEB_PORT:-8081}"
             envsubst '${WEB_DOMAIN}' < "$templates/$template.conf.template"
         fi
+        if [ -n "$miniapp_cert" ]; then
+            if [ -f "$miniapp_cert" ]; then template=miniapp-https; else template=miniapp-bootstrap; fi
+            printf '\nupstream marketbot_miniapp {\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n\n' "${MINIAPP_PORT:-8082}"
+            envsubst '${MINIAPP_DOMAIN}' < "$templates/$template.conf.template"
+        fi
     } > "$site.tmp"
     mv "$site.tmp" "$site"
 }
 
 # Changes whenever the rendered config or a certificate behind it does.
 fingerprint() {
-    cat "$site" "$cert" $web_cert 2>/dev/null | md5sum
+    cat "$site" "$cert" $web_cert $miniapp_cert 2>/dev/null | md5sum
 }
 
 rm -f /etc/nginx/conf.d/default.conf
@@ -59,6 +72,13 @@ if [ -n "$web_cert" ]; then
         echo "start.sh: serving https for $WEB_DOMAIN"
     else
         echo "start.sh: no certificate at $web_cert yet; serving ACME challenge only for $WEB_DOMAIN" >&2
+    fi
+fi
+if [ -n "$miniapp_cert" ]; then
+    if [ -f "$miniapp_cert" ]; then
+        echo "start.sh: serving https for $MINIAPP_DOMAIN"
+    else
+        echo "start.sh: no certificate at $miniapp_cert yet; serving ACME challenge only for $MINIAPP_DOMAIN" >&2
     fi
 fi
 

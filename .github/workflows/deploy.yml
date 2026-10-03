@@ -64,7 +64,8 @@ jobs:
       # API_ENV holds this service's .env: PORT, DB_* and REDIS_* matching the
       # bot's, API_DOMAIN (hostname only), and ADMIN_USERNAME/ADMIN_PASSWORD for
       # the first dashboard admin.
-      # Optionally WEB_DOMAIN and WEB_PORT, to also serve marketbot-web.
+      # Optionally WEB_DOMAIN and WEB_PORT, to also serve marketbot-web, and
+      # MINIAPP_DOMAIN and MINIAPP_PORT, to also serve marketbot-miniapp.
       - name: Build .env for the server
         env:
           API_ENV: ${{ secrets.API_ENV }}

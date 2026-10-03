@@ -55,6 +55,10 @@ services:
       # on 127.0.0.1:WEB_PORT) on this hostname too.
       WEB_DOMAIN: ${WEB_DOMAIN:-}
       WEB_PORT: ${WEB_PORT:-8081}
+      # Optional: serve the Telegram Mini App (marketbot-miniapp, its web
+      # container on 127.0.0.1:MINIAPP_PORT) on this hostname.
+      MINIAPP_DOMAIN: ${MINIAPP_DOMAIN:-}
+      MINIAPP_PORT: ${MINIAPP_PORT:-8082}
     volumes:
       - ./nginx/start.sh:/etc/marketbot-nginx/start.sh:ro
       - ./nginx/templates:/etc/marketbot-nginx/templates:ro
@@ -70,7 +74,8 @@ services:
   # server, with nginx already up in bootstrap mode:
   #   docker compose run --rm --entrypoint certbot certbot certonly \
   #     --webroot -w /var/www/certbot -d "$API_DOMAIN"
-  # and the same with -d "$WEB_DOMAIN" once WEB_DOMAIN is set.
+  # and the same with -d "$WEB_DOMAIN" once WEB_DOMAIN is set, and with
+  # -d "$MINIAPP_DOMAIN" once MINIAPP_DOMAIN is set.
   certbot:
     image: certbot/certbot:v4.1.1
     pull_policy: never
