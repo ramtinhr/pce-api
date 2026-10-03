@@ -54,7 +54,7 @@ function fakePg({ missingTables = false } = {}) {
         if (params[0] === REAL) return { rows: [{ id: REAL, username: 'real', display_name: 'Real', is_demo: false }] };
         return { rows: [] };
       }
-      if (sql.includes('FROM exchange.balances WHERE user_id = $1')) {
+      if (sql.includes('FROM exchange.wallets WHERE user_id = $1')) {
         return { rows: [{ asset: 'IRT', available: 5, locked: 0 }] };
       }
       return { rows: [], rowCount: 1 };
@@ -157,18 +157,12 @@ test('without Kafka orders answer 503', async () => {
   await a.close();
 });
 
-test('test funds are only for demo users, and credit Toman plus the base', async () => {
-  const { app: a, exchange, pg } = await app();
+// What a top-up credits is tested against real Postgres in users.test.js.
+test('test funds are only for demo users', async () => {
+  const { app: a, exchange } = await app();
   exchange.books.set('USDT_IRT', { symbol: 'USDT_IRT', last_price: '100000', bids: [], asks: [] });
-
-  let res = await a.inject({ method: 'POST', url: `/api/v1/exchange/users/${REAL}/faucet`, headers: INTENT, payload: { symbol: 'USDT_IRT' } });
+  const res = await a.inject({ method: 'POST', url: `/api/v1/exchange/users/${REAL}/faucet`, headers: INTENT, payload: { symbol: 'USDT_IRT' } });
   assert.equal(res.statusCode, 403);
-
-  res = await a.inject({ method: 'POST', url: `/api/v1/exchange/users/${DEMO}/faucet`, headers: INTENT, payload: { symbol: 'USDT_IRT' } });
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.json().credited, { IRT: 1_000_000_000, USDT: 10000 });
-  const credit = pg.queries.find((q) => q.sql.includes('INSERT INTO exchange.balances'));
-  assert.deepEqual(credit.params, [DEMO, 1_000_000_000, 'USDT', '10000.00000000']);
   await a.close();
 });
 

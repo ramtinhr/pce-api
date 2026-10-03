@@ -1,10 +1,11 @@
 // The exchange: the market page's order book, orders, trades and balances.
 //
-// Orders are matched by marketbot-engine (src/exchange there), which is also
-// the only writer of the `exchange` schema in Postgres - except for test funds,
-// which this service credits to demo users. Placing and cancelling go through
-// Kafka (src/lib/exchange.js) and wait for the engine's answer; everything the
-// page reads comes from Postgres, or live over the WebSocket at /exchange/ws.
+// Orders are matched by marketbot-engine (src/exchange there), which owns the
+// `exchange` schema in Postgres. Users and their wallets are this service's
+// (routes/users.js); here the market page trades for demo users and tops them
+// up with test funds. Placing and cancelling go through Kafka
+// (src/lib/exchange.js) and wait for the engine's answer; everything the page
+// reads comes from Postgres, or live over the WebSocket at /exchange/ws.
 
 import { config } from '../config.js';
 import { readBalanceEntries, realBalances } from '../lib/balances.js';
@@ -13,10 +14,13 @@ import {
   INTENT_HEADER,
   INTENT_VALUE,
   REJECTIONS,
+  cancelOpenOrders,
   isSymbol,
   isUUID,
   normalizeOrderRequest,
 } from '../lib/exchange.js';
+import { exchangeDbError } from '../lib/errors.js';
+import { BALANCE_COLUMNS } from '../lib/wallets.js';
 
 // What a demo user is credited per top-up: Toman, plus this much Toman's worth
 // of the pair's base asset at the current price.
@@ -36,12 +40,7 @@ async function query(pg, sql, params) {
   try {
     return await pg.query(sql, params);
   } catch (err) {
-    if (err.code === '42P01' || err.code === '3F000') {
-      const e = new Error('the exchange tables do not exist yet - start marketbot-engine with EXCHANGE_ENABLED=true');
-      e.statusCode = 503;
-      throw e;
-    }
-    throw err;
+    throw exchangeDbError(err);
   }
 }
 
@@ -69,7 +68,7 @@ async function requireDemoUser(pg, userId) {
 async function balancesOf(pg, userId) {
   const { rows } = await query(
     pg,
-    'SELECT asset, available, locked, updated_at FROM exchange.balances WHERE user_id = $1 ORDER BY asset',
+    `SELECT ${BALANCE_COLUMNS} FROM exchange.wallets WHERE user_id = $1 ORDER BY asset`,
     [userId],
   );
   return rows;
@@ -160,11 +159,12 @@ export default async function exchangeRoutes(app) {
   app.get('/exchange/users', async (req, reply) => {
     const { rows: users } = await query(
       pg,
-      'SELECT id, username, display_name, is_demo, created_at FROM exchange.users WHERE is_demo ORDER BY username',
+      `SELECT id, username, display_name, is_demo, status, created_at FROM exchange.users
+        WHERE is_demo AND status <> 'closed' ORDER BY username`,
     );
     const { rows: balances } = await query(
       pg,
-      'SELECT user_id, asset, available, locked FROM exchange.balances WHERE user_id = ANY($1::uuid[]) ORDER BY asset',
+      'SELECT user_id, asset, status, available, frozen, locked FROM exchange.wallets WHERE user_id = ANY($1::uuid[]) ORDER BY asset',
       [users.map((u) => u.id)],
     );
     reply.header('cache-control', NO_CACHE);
@@ -184,9 +184,9 @@ export default async function exchangeRoutes(app) {
     return { balances: await balancesOf(pg, req.params.id) };
   });
 
-  // Test funds for a demo user. The one write this service makes to the
-  // exchange's tables: a credit, which can never conflict with what the engine
-  // has locked, since it only ever adds to `available`.
+  // Test funds for a demo user: two wallet credits, recorded in the ledger as
+  // from the faucet. A credit only adds to `available`, so it can never
+  // conflict with what the engine has locked.
   app.post('/exchange/users/:id/faucet', async (req, reply) => {
     if (!requireIntent(req, reply)) return reply;
     const user = await requireDemoUser(pg, req.params.id);
@@ -209,12 +209,10 @@ export default async function exchangeRoutes(app) {
     const reference = (bestAsk && bestBid ? (bestAsk + bestBid) / 2 : bestAsk || bestBid) || Number(depth?.last_price) || 0;
     const baseAmount = reference > 0 ? (FAUCET_TOMAN / reference).toFixed(8) : '1000';
 
-    await query(
-      pg,
-      `INSERT INTO exchange.balances (user_id, asset, available) VALUES ($1, 'IRT', $2), ($1, $3, $4)
-       ON CONFLICT (user_id, asset) DO UPDATE SET available = exchange.balances.available + EXCLUDED.available, updated_at = now()`,
-      [user.id, FAUCET_TOMAN, base, baseAmount],
-    );
+    const actor = `admin:${req.admin.username}`;
+    const faucet = (amount) => ({ amount, reason: `test funds for ${symbol}`, reference_type: 'faucet' });
+    await app.wallets.credit(user.id, 'IRT', faucet(String(FAUCET_TOMAN)), actor);
+    await app.wallets.credit(user.id, base, faucet(baseAmount), actor);
     req.log.info({ user: user.username, symbol, toman: FAUCET_TOMAN, [base]: baseAmount }, 'exchange: demo funds credited');
     const balances = await balancesOf(pg, user.id);
     app.exchangeHub.balancesChanged(user.id, balances);
@@ -366,24 +364,11 @@ export default async function exchangeRoutes(app) {
     const symbol = req.body?.symbol;
     await requireDemoUser(pg, userId);
     if (symbol && !isSymbol(symbol)) return reply.code(400).send({ error: 'unknown symbol' });
-
-    const params = [userId, OPEN];
-    const { rows } = await query(
-      pg,
-      `SELECT id, symbol FROM exchange.orders WHERE user_id = $1 AND status = ANY($2)
-       ${symbol ? `AND symbol = $${params.push(symbol)}` : ''} ORDER BY created_at`,
-      params,
-    );
-    const results = await Promise.allSettled(
-      rows.map((o) => exchange.cancel({ symbol: o.symbol, order_id: o.id, user_id: userId })),
-    );
-    // Each failure with its reason: a count alone read as success when none went.
-    const failures = results.flatMap((r, i) => {
-      if (r.status === 'rejected') return [{ order_id: rows[i].id, error: r.reason?.message ?? String(r.reason) }];
-      const reason = r.value.rejected_reason;
-      return reason ? [{ order_id: rows[i].id, reason, error: REJECTIONS[reason] ?? reason }] : [];
-    });
-    return { requested: rows.length, cancelled: rows.length - failures.length, failed: failures.length, failures };
+    try {
+      return await cancelOpenOrders({ pg, exchange, userId, symbol });
+    } catch (err) {
+      throw exchangeDbError(err);
+    }
   });
 
   // ---- Live ----------------------------------------------------------------

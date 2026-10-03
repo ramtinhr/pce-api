@@ -2,6 +2,8 @@
 // client watches one pair and, optionally, one user: it gets that pair's book
 // and trades, and that user's orders, trades and balances.
 
+import { BALANCE_COLUMNS } from './wallets.js';
+
 const OPEN = 1; // WebSocket.OPEN
 
 // A burst of fills touches the same balances many times; one read covers them.
@@ -97,7 +99,7 @@ export class ExchangeHub {
         this.balanceTimers.delete(userId);
         try {
           const { rows } = await this.pg.query(
-            'SELECT asset, available, locked, updated_at FROM exchange.balances WHERE user_id = $1 ORDER BY asset',
+            `SELECT ${BALANCE_COLUMNS} FROM exchange.wallets WHERE user_id = $1 ORDER BY asset`,
             [userId],
           );
           this.balancesChanged(userId, rows);

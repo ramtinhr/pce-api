@@ -17,6 +17,9 @@ import profitRoutes from './routes/profit.js';
 import providerSettingsRoutes from './routes/providers.js';
 import recordRoutes from './routes/records.js';
 import statisticsRoutes from './routes/statistics.js';
+import userRoutes from './routes/users.js';
+import { UserService } from './lib/users.js';
+import { WalletService } from './lib/wallets.js';
 
 /**
  * Builds the API server around already-connected clients, so tests can
@@ -48,6 +51,9 @@ export async function buildApp({ pg, redis, exchange = new NoExchange(), auth = 
   app.decorate('bot', bot);
   app.decorate('prices', new PriceReader(redis, () => bot.tradedSymbols()));
   app.decorate('exchange', exchange);
+  // Exchange customers and their wallets (lib/users.js, lib/wallets.js).
+  app.decorate('users', new UserService(pg));
+  app.decorate('wallets', new WalletService(pg));
   const hub = new ExchangeHub({ exchange, pg, log: app.log });
   app.decorate('exchangeHub', hub);
   app.addHook('onClose', async () => hub.close());
@@ -60,7 +66,7 @@ export async function buildApp({ pg, redis, exchange = new NoExchange(), auth = 
   await app.register(cors, {
     origin: '*',
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-marketbot-intent'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-marketbot-intent', 'Idempotency-Key'],
   });
 
   // Every failure is {"error": "..."}, the shape the dashboard reads.
@@ -118,6 +124,7 @@ export async function buildApp({ pg, redis, exchange = new NoExchange(), auth = 
       await api.register(manualRoutes);
       await api.register(providerSettingsRoutes);
       await api.register(exchangeRoutes);
+      await api.register(userRoutes);
     },
     { prefix: '/api/v1' },
   );

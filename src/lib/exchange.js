@@ -36,6 +36,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export const REJECTIONS = {
   invalid_order: 'the engine refused the order as malformed',
   unknown_user: 'no such exchange user',
+  user_inactive: 'the user is not active - only active users can place orders',
+  wallet_inactive: 'the wallet this order pays from is frozen or closed',
   insufficient_balance: 'insufficient balance for this order',
   order_not_found: 'no such open order for this user',
   order_closed: 'the order is already filled or cancelled',
@@ -81,6 +83,26 @@ export function normalizeOrderRequest(body) {
 
 export const isUUID = (v) => UUID_RE.test(String(v ?? ''));
 export const isSymbol = (v) => SYMBOL_RE.test(String(v ?? ''));
+
+/**
+ * Cancels every open order of a user (on one pair, if given), one command per
+ * order, and says what each did: a count alone reads as success when none went.
+ */
+export async function cancelOpenOrders({ pg, exchange, userId, symbol = null }) {
+  const params = [userId];
+  const { rows } = await pg.query(
+    `SELECT id, symbol FROM exchange.orders WHERE user_id = $1 AND status IN ('open', 'partial')
+     ${symbol ? `AND symbol = $${params.push(symbol)}` : ''} ORDER BY created_at`,
+    params,
+  );
+  const results = await Promise.allSettled(rows.map((o) => exchange.cancel({ symbol: o.symbol, order_id: o.id, user_id: userId })));
+  const failures = results.flatMap((r, i) => {
+    if (r.status === 'rejected') return [{ order_id: rows[i].id, error: r.reason?.message ?? String(r.reason) }];
+    const reason = r.value.rejected_reason;
+    return reason ? [{ order_id: rows[i].id, reason, error: REJECTIONS[reason] ?? reason }] : [];
+  });
+  return { requested: rows.length, cancelled: rows.length - failures.length, failed: failures.length, failures };
+}
 
 /**
  * The Kafka side of the exchange. Emits:
