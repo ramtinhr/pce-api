@@ -14,7 +14,7 @@ const exchange = new ExchangeBridge({ brokers: config.kafka.brokers, clientId: c
 
 const auth = new AuthStore(pg, config.auth);
 
-const app = await buildApp({ pg, redis, exchange, auth, logger: { level: config.logLevel } });
+const app = await buildApp({ pg, redis, exchange, auth, logger: { level: config.logLevel }, docs: config.docs });
 exchange.log = app.log.child({ module: 'exchange' });
 exchange.start();
 
@@ -53,6 +53,7 @@ process.on('SIGTERM', shutdown);
 try {
   await app.listen({ host: config.host, port: config.port });
   app.log.info(`api: http://localhost:${config.port}/api/v1`);
+  if (config.docs) app.log.info(`api reference: http://localhost:${config.port}/docs`);
 } catch (err) {
   app.log.error({ err }, 'failed to start');
   process.exit(1);

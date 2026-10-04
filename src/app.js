@@ -2,6 +2,7 @@ import Fastify, { LogController } from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 
+import { docsRoutes } from './docs.js';
 import { AuthStore } from './lib/auth.js';
 import { BotClient } from './lib/bot.js';
 import { NoExchange } from './lib/exchange.js';
@@ -31,9 +32,11 @@ import { WalletService } from './lib/wallets.js';
  * `auth` holds the dashboard's admins and sessions (lib/auth.js); every route
  * under /api/v1 except sign-in and sign-out needs one of its sessions.
  *
- * @param {{ pg: import('pg').Pool, redis: import('ioredis').Redis, exchange?: object, auth?: object, logger?: object|boolean }} deps
+ * `docs` serves the API reference at /docs (src/docs.js).
+ *
+ * @param {{ pg: import('pg').Pool, redis: import('ioredis').Redis, exchange?: object, auth?: object, logger?: object|boolean, docs?: boolean }} deps
  */
-export async function buildApp({ pg, redis, exchange = new NoExchange(), auth = new AuthStore(pg), logger = true }) {
+export async function buildApp({ pg, redis, exchange = new NoExchange(), auth = new AuthStore(pg), logger = true, docs = false }) {
   const app = Fastify({
     logger,
     // Reached only through nginx on loopback, which sets X-Forwarded-*: the
@@ -104,6 +107,8 @@ export async function buildApp({ pg, redis, exchange = new NoExchange(), auth = 
     const ready = checks.postgres === 'ok' && checks.redis === 'ok';
     return reply.code(ready ? 200 : 503).send({ status: ready ? 'ok' : 'degraded', checks });
   });
+
+  if (docs) await app.register(docsRoutes);
 
   auth.log ??= app.log;
   app.decorate('auth', auth);

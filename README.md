@@ -2,7 +2,7 @@
 
 The JSON API for [MarketBot](../marketbot), the cross-exchange arbitrage bot. It used to live inside the bot as a Gin server; it is now a separate Fastify service so the bot process does nothing but trade.
 
-**The dashboard is its own project**, [marketbot-web](../marketbot-web) (React). This service serves only `/api/v1/*`, `/health` and `/health/ready`; page names below (`/market`, `/providers`, ...) refer to routes in that app.
+**The dashboard is its own project**, [marketbot-web](../marketbot-web) (React). This service serves only `/api/v1/*`, `/health`, `/health/ready` and its API reference at `/docs`; page names below (`/market`, `/providers`, ...) refer to routes in that app.
 
 It has **no exchange credentials and never talks to an exchange**. The manual trade page asks the bot to place orders through the job queue; the bot routes, signs and books them. Everything else it serves comes from what the bot already writes:
 
@@ -66,17 +66,24 @@ The dashboard has its own login page; nginx adds no login of its own. Every rout
 
 `GET /auth/me`, `POST /auth/password` (`current_password`, `new_password`; ends your other sessions), `GET /admins`, `POST /admins` (`username`, `password`), `POST /admins/:id/password` (`password`; ends their sessions), `DELETE /admins/:id` (not yourself).
 
+## API reference
+
+**[`/docs`](http://localhost:8080/docs)** is the full, interactive reference: every endpoint with its parameters, request and response shapes, error cases, curl and client snippets in a dozen languages, and a *Test Request* button. It is served by this service, so requests from it run on the same origin with the same session cookie - call `POST /auth/login` from it once and every other endpoint works. The raw OpenAPI 3.1 document is at `/docs/openapi.json` and `/docs/openapi.yaml`, ready for Postman, Insomnia, Bruno or a client generator. `API_DOCS=false` stops serving it.
+
+- **The source is [`docs/openapi.yaml`](docs/openapi.yaml)**, written by hand and rendered by [Scalar](https://scalar.com). It is not generated from route schemas on purpose: putting JSON schemas on the routes would make Fastify start coercing and stripping bodies the handlers already validate themselves.
+- **It cannot drift.** `test/openapi.test.js` (also `npm run docs:check`) fails when a route is added, removed or renamed without the document, when the document is not valid OpenAPI 3.1, or when an operation lacks an id, tag, summary or its `401`. Adding a route means adding it to `docs/openapi.yaml` in the same change.
+
 ## Endpoints
 
-All under `/api/v1`, with the same paths, parameters and response shapes the Go API had, so the pages did not change. All need a session (see Sign-in).
+All under `/api/v1`, with the same paths, parameters and response shapes the Go API had, so the pages did not change. All need a session (see Sign-in). See `/docs` for the details of each.
 
-**Live market** (Redis): `GET /ticker/:symbol`, `/best-prices`, `/arbitrage`, `/balances`, `/debug/cache`
+**Live market** (Redis): `GET /ticker/:symbol`, `/provider-quotes`, `/best-prices`, `/arbitrage`, `/balances`, `/debug/cache`
 
-**Records** (Postgres): `GET /orders`, `/unresolved-orders`, `/providers/health-events`, `/request-logs`, `/reconciliation`
+**Records** (Postgres): `GET /orders`, `/unresolved-orders`, `/providers/health-events`, `/request-logs`, `/request-logs/providers`, `/reconciliation`
 
 **Profit** (Postgres): `GET /profit/daily`, `/profit/daily-verified`, `/balance-snapshots`, `/balance-snapshots/profit`, `/balance-snapshots/:group_id`, `/arbitrage-executions/:id/balance-impact`
 
-**Opportunities** (Postgres): `GET /opportunity-projections`, `/opportunity-projections/export` (CSV), `/opportunity-projections/:id`
+**Opportunities** (Postgres): `GET /opportunity-projections`, `/opportunity-projections/export` (CSV), `/opportunity-projections/:id`, `/missed-opportunities`
 
 **Statistics**: `GET /ticker-history` (Postgres), `/order-limits` (bot config)
 
@@ -88,7 +95,7 @@ All under `/api/v1`, with the same paths, parameters and response shapes the Go 
 
 **Users and wallets**: `GET /users`, `POST /users`, `GET|PATCH /users/:id`, `POST /users/:id/status`, `GET|POST /users/:id/wallets`, `GET /users/:id/wallets/:asset`, `POST /users/:id/wallets/:asset/{credit,debit,freeze,unfreeze,status}`, `GET /users/:id/entries`. Every wallet change needs `x-marketbot-intent: wallet-operation`. See Users and wallets below.
 
-**Market** (`/market`): `GET /exchange/status`, `/exchange/symbols`, `/exchange/depth/:symbol`, `/exchange/users`, `/exchange/users/:id/balances`, `/exchange/orders`, `/exchange/trades` (Postgres and Kafka), `POST /exchange/orders`, `POST /exchange/orders/:id/cancel`, `POST /exchange/orders/cancel-all`, `POST /exchange/users/:id/faucet`, and the WebSocket `/exchange/ws`. Every POST needs `x-marketbot-intent: market-order`. See Market below.
+**Market** (`/market`): `GET /exchange/status`, `/exchange/symbols`, `/exchange/depth/:symbol`, `/exchange/users`, `/exchange/users/:id/balances`, `/exchange/real-balances`, `/exchange/orders`, `/exchange/trades`, `/exchange/candles` (Postgres, Redis and Kafka), `POST /exchange/orders`, `POST /exchange/orders/:id/cancel`, `POST /exchange/orders/cancel-all`, `POST /exchange/users/:id/faucet`, and the WebSocket `/exchange/ws`. Every POST needs `x-marketbot-intent: market-order`. See Market below.
 
 `POST /test-order` is kept for compatibility; like the Go original it only echoes the request.
 

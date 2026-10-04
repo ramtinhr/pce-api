@@ -54,4 +54,8 @@ export const config = {
 
   // Only a fallback: the bot publishes the interval it actually records at.
   tickerHistoryIntervalSeconds: Number(str('TICKER_HISTORY_INTERVAL_SECONDS', '10')) || 10,
+
+  // The API reference at /docs. Public, like /health: it lists the routes, and
+  // every route but sign-in still needs a session.
+  docs: str('API_DOCS', 'true') !== 'false',
 };
