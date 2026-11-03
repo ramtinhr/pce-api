@@ -1,3 +1,4 @@
+import { BankAccounts } from './lib/bankAccounts.js';
 import Fastify, { LogController } from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
@@ -19,6 +20,7 @@ import providerSettingsRoutes from './routes/providers.js';
 import recordRoutes from './routes/records.js';
 import statisticsRoutes from './routes/statistics.js';
 import userRoutes from './routes/users.js';
+import withdrawalRoutes from './routes/withdrawals.js';
 import { UserService } from './lib/users.js';
 import { WalletService } from './lib/wallets.js';
 
@@ -57,6 +59,7 @@ export async function buildApp({ pg, redis, exchange = new NoExchange(), auth = 
   // Exchange customers and their wallets (lib/users.js, lib/wallets.js).
   app.decorate('users', new UserService(pg));
   app.decorate('wallets', new WalletService(pg));
+  app.decorate('bankAccounts', new BankAccounts(pg));
   const hub = new ExchangeHub({ exchange, pg, log: app.log });
   app.decorate('exchangeHub', hub);
   app.addHook('onClose', async () => hub.close());
@@ -130,6 +133,7 @@ export async function buildApp({ pg, redis, exchange = new NoExchange(), auth = 
       await api.register(providerSettingsRoutes);
       await api.register(exchangeRoutes);
       await api.register(userRoutes);
+      await api.register(withdrawalRoutes);
     },
     { prefix: '/api/v1' },
   );

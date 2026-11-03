@@ -2575,6 +2575,439 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/BotUnavailable' }
 
+  /api/v1/users/{id}/bank-accounts:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      operationId: listUserBankAccounts
+      tags: [Wallets]
+      summary: List saved bank accounts shared with the Mini App
+      responses:
+        '200':
+          description: Saved accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accounts:
+                    type: array
+                    items: {$ref: '#/components/schemas/BankAccount'}
+        '401': {description: Not signed in}
+        '404': {description: User not found}
+    post:
+      operationId: addUserBankAccount
+      tags: [Wallets]
+      summary: Save a bank account for an exchange user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label, holder_name, iban]
+              properties:
+                label: {type: string, minLength: 1, maxLength: 80}
+                holder_name: {type: string, minLength: 1, maxLength: 120}
+                iban: {type: string, description: Iranian Sheba with mod-97 validation}
+      responses:
+        '201':
+          description: Saved account
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account: {$ref: '#/components/schemas/BankAccount'}
+        '400': {description: Invalid account}
+        '401': {description: Not signed in}
+        '404': {description: User not found}
+        '409': {description: IBAN already saved}
+  /api/v1/users/{id}/bank-accounts/{accountId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: accountId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    delete:
+      operationId: deleteUserBankAccount
+      tags: [Wallets]
+      summary: Archive a saved bank account
+      responses:
+        '204': {description: Account archived; historical withdrawals retain destination details}
+        '401': {description: Not signed in}
+        '404': {description: User or account not found}
+
+  /api/v1/withdrawals:
+    get:
+      operationId: listWithdrawals
+      tags:
+        - Users
+      summary: List Mini App withdrawal requests
+      description: Admin review queue shared with the Mini App. Amounts are exact
+        decimal strings. No bank or blockchain payouts are sent by these
+        endpoints.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+              - processing
+              - paid
+              - rejected
+              - cancelled
+        - name: q
+          in: query
+          description: Search withdrawal ID, exchange user ID, destination or beneficiary
+          schema:
+            type: string
+            maxLength: 128
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            enum:
+              - 10
+              - 25
+              - 50
+              - 100
+            default: 25
+      responses:
+        "200":
+          description: Paged withdrawals and supported crypto networks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  withdrawals:
+                    type: array
+                    items: &a1
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        user_id:
+                          type:
+                            - integer
+                            - string
+                        exchange_user_id:
+                          type: string
+                          format: uuid
+                        asset:
+                          type: string
+                        amount:
+                          type: string
+                          description: Exact decimal amount, up to eight decimals
+                        destination:
+                          type: string
+                        network:
+                          type:
+                            - string
+                            - "null"
+                        beneficiary_name:
+                          type:
+                            - string
+                            - "null"
+                        status:
+                          type: string
+                          enum:
+                            - pending
+                            - processing
+                            - paid
+                            - rejected
+                            - cancelled
+                        note:
+                          type:
+                            - string
+                            - "null"
+                        created_at:
+                          type: string
+                          format: date-time
+                        revision:
+                          type: string
+                          description: Opaque version token; pass back unchanged when reviewing
+                  networks:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                  page:
+                    type: integer
+                  page_size:
+                    type: integer
+                  total:
+                    type: integer
+                  total_pages:
+                    type: integer
+        "400": &a2
+          description: Invalid input
+        "401": &a3
+          description: Admin session required
+        "403": &a4
+          description: Missing review intent header
+        "404": &a5
+          description: Withdrawal not found
+        "409": &a6
+          description: Stale revision, ineligible status, or insufficient funds
+        "503": &a7
+          description: Mini App withdrawal tables not initialized
+  /api/v1/withdrawals/{id}:
+    patch:
+      operationId: editWithdrawal
+      tags:
+        - Users
+      summary: Edit a pending withdrawal and adjust its reservation
+      description: Locks the request and checks its revision. Writes an admin audit
+        snapshot in the same transaction as wallet movements. Approval keeps funds
+        reserved; recording paid requires a completed external payout. Edits
+        cannot change the user or asset.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+              properties:
+                revision:
+                  type: string
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                  description: Reason for the review action
+                amount:
+                  type: string
+                  pattern: ^\d{1,15}(\.\d{1,8})?$
+                destination:
+                  type: string
+                  maxLength: 128
+                network:
+                  type: string
+                beneficiary_name:
+                  type: string
+                  maxLength: 120
+                note:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "200":
+          description: Updated withdrawal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  withdrawal: *a1
+        "400": *a2
+        "401": *a3
+        "403": *a4
+        "404": *a5
+        "409": *a6
+        "503": *a7
+  /api/v1/withdrawals/{id}/approve:
+    post:
+      operationId: approveWithdrawal
+      tags:
+        - Users
+      summary: Approve a pending withdrawal for processing
+      description: Locks the request and checks its revision. Writes an admin audit
+        snapshot in the same transaction as wallet movements. Approval keeps funds
+        reserved; recording paid requires a completed external payout. Edits
+        cannot change the user or asset.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+              properties:
+                revision:
+                  type: string
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                  description: Reason for the review action
+      responses:
+        "200":
+          description: Updated withdrawal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  withdrawal: *a1
+        "400": *a2
+        "401": *a3
+        "403": *a4
+        "404": *a5
+        "409": *a6
+        "503": *a7
+  /api/v1/withdrawals/{id}/reject:
+    post:
+      operationId: rejectWithdrawal
+      tags:
+        - Users
+      summary: Reject a pending or processing withdrawal and release funds
+      description: Locks the request and checks its revision. Writes an admin audit
+        snapshot in the same transaction as wallet movements. Approval keeps funds
+        reserved; recording paid requires a completed external payout. Edits
+        cannot change the user or asset.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+              properties:
+                revision:
+                  type: string
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                  description: Reason for the review action
+      responses:
+        "200":
+          description: Updated withdrawal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  withdrawal: *a1
+        "400": *a2
+        "401": *a3
+        "403": *a4
+        "404": *a5
+        "409": *a6
+        "503": *a7
+  /api/v1/withdrawals/{id}/paid:
+    post:
+      operationId: paidWithdrawal
+      tags:
+        - Users
+      summary: Record an external payout and debit reserved funds
+      description: Locks the request and checks its revision. Writes an admin audit
+        snapshot in the same transaction as wallet movements. Approval keeps funds
+        reserved; recording paid requires a completed external payout. Edits
+        cannot change the user or asset.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+              properties:
+                revision:
+                  type: string
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                  description: External payout reference / transaction ID
+      responses:
+        "200":
+          description: Updated withdrawal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  withdrawal: *a1
+        "400": *a2
+        "401": *a3
+        "403": *a4
+        "404": *a5
+        "409": *a6
+        "503": *a7
+
 components:
   securitySchemes:
     sessionCookie:
@@ -2871,6 +3304,15 @@ components:
           example: { error: 'insufficient available USDT: the wallet has 12.5, this needs 20', reason: insufficient_funds }
 
   schemas:
+    BankAccount:
+      type: object
+      required: [id, label, holder_name, iban, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        label: {type: string}
+        holder_name: {type: string}
+        iban: {type: string}
+        created_at: {type: string, format: date-time}
     # ------------------------------------------------------------ Common
     Error:
       type: object

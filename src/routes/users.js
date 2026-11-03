@@ -91,6 +91,21 @@ export default async function userRoutes(app) {
     }
   });
 
+  // Uses the same account records as the Mini App, scoped to the exchange user.
+  app.get('/users/:id/bank-accounts', async (req) => {
+    await users.get(req.params.id);
+    return { accounts: await app.bankAccounts.list(req.params.id) };
+  });
+  app.post('/users/:id/bank-accounts', async (req, reply) => {
+    await users.get(req.params.id);
+    return reply.code(201).send({ account: await app.bankAccounts.add(req.params.id, req.body) });
+  });
+  app.delete('/users/:id/bank-accounts/:accountId', async (req, reply) => {
+    await users.get(req.params.id);
+    await app.bankAccounts.remove(req.params.id, req.params.accountId);
+    return reply.code(204).send();
+  });
+
   app.get('/users/:id/wallets', async (req) => ({ wallets: await wallets.list(req.params.id) }));
 
   app.post('/users/:id/wallets', async (req, reply) => {

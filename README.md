@@ -158,3 +158,39 @@ The dashboard's English/Persian translations, RTL layout and their tests moved w
 - **Ported calculations** — arbitrage scoring (`src/lib/arbitrage.js`), best-price projection (`src/lib/projection.js` and its SQL twin in `src/routes/opportunities.js`), verified profit (`src/lib/snapshots.js`), and the reconciliation threshold (`src/lib/reconciliation.js`) — mirror Go code in the bot. If the bot's model changes, these change with it.
 - **Money columns are `NUMERIC`**, which `pg` returns as strings. `src/lib/db.js` parses them to numbers once, because the pages do arithmetic on them.
 # parsexchangr-rezae
+
+### Saved bank accounts
+
+Existing authenticated admin sessions can list/create a customer's saved bank
+accounts at `GET|POST /api/v1/users/:id/bank-accounts`, and archive one with
+`DELETE /api/v1/users/:id/bank-accounts/:accountId`. Creation takes
+`{label, holder_name, iban}`; Iranian IBAN checksum is checked. The table
+`public.marketbot_bank_accounts` is shared with the Telegram Mini App using
+the exchange user ID. Saving does not verify bank-account ownership.
+`src/lib/bankAccounts.js` mirrors the Mini App's `server/src/bank-accounts.js`
+for independent deployment; keep their schema/validation contract synchronized.
+The Mini App uses its own verified sessions to access the same records, since
+core API sessions currently belong to admins. No role model was introduced.
+
+## Withdrawal review
+
+The admin panel's `/withdrawals` page reads the Mini App's shared
+`public.miniapp_withdrawals` table. Deploy the Mini App with its current schema
+first (including bank destination snapshot columns); otherwise listing returns
+503. Deploy this API and marketbot-web together for the review workflow.
+
+- `GET /api/v1/withdrawals`: status/search filters and pagination.
+- `PATCH /api/v1/withdrawals/:id`: pending requests only; edit amount,
+  destination, network, beneficiary name and note. Asset and user stay fixed.
+- `POST /api/v1/withdrawals/:id/approve`: pending → processing; funds stay held.
+- `POST /api/v1/withdrawals/:id/reject`: pending/processing → rejected; release funds.
+- `POST /api/v1/withdrawals/:id/paid`: processing → paid; debit held funds after
+  an operator completes the external payout. This API does not send payouts.
+
+Writes require the admin session, `x-marketbot-intent: withdrawal-review`,
+`revision` from the listed record, and a nonempty `reason` (the payout reference
+for `paid`). Amounts remain decimal strings. Request row locking serializes
+reviews with Mini App cancellation. Edits adjust reservations atomically; stale
+reviews return 409. Each successful write stores actor, reason and before/after
+snapshots in `public.marketbot_withdrawal_reviews`, created on first use, with
+wallet movements recorded in `exchange.wallet_entries` in the same transaction.
