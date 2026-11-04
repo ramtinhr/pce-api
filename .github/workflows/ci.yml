@@ -18,6 +18,22 @@ jobs:
   test:
     name: Test
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: marketbot_test
+          POSTGRES_PASSWORD: test-only-password
+          POSTGRES_DB: marketbot_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U marketbot_test -d marketbot_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://marketbot_test:test-only-password@127.0.0.1:5432/marketbot_test
     steps:
       - uses: actions/checkout@v4
 
@@ -39,6 +55,9 @@ jobs:
 
       - name: Test
         run: npm test
+
+      - name: Build isolated wallet image
+        run: docker build -f Dockerfile.wallet -t marketbot-wallet:ci .
 
       - name: Validate compose files
         run: |

@@ -1,0 +1,36 @@
+import { requireCustomer as customerGuard } from './http/authentication.js';
+import authRoutes from './http/routes/auth.js';
+import walletRoutes from './http/routes/wallet.js';
+import bankAccountRoutes from './http/routes/bank-accounts.js';
+import marketRoutes from './http/routes/market.js';
+import { CustomerWalletService } from './services/wallet.js';
+import { CustomerMarketRepository } from './repositories/market.js';
+// Customer routes are deliberately outside the backoffice session hook.
+export default async function customersModule(app, { auth }) {
+  app.setErrorHandler((err, req, reply) => {
+    const status = err.statusCode >= 400 ? err.statusCode : 500;
+    if (status >= 500) req.log.error({ err }, 'customer API failed');
+    return reply.code(status).send({
+      code: status === 500 ? 'internal' : (err.code ?? 'bad_request'),
+      error: status === 500 ? 'internal error' : err.message,
+      ...(err.extra?.retry_after ? { retry_after: err.extra.retry_after } : {}),
+    });
+  });
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('cache-control', 'no-store');
+  });
+  const requireCustomer = customerGuard(auth);
+  await app.register(authRoutes, { auth, requireCustomer });
+  await app.register(walletRoutes, {
+    wallets: new CustomerWalletService({
+      wallets: app.wallets,
+      exchange: app.exchange,
+    }),
+    requireCustomer,
+  });
+  await app.register(bankAccountRoutes, { requireCustomer });
+  await app.register(marketRoutes, {
+    market: new CustomerMarketRepository(app.pg),
+    exchange: app.exchange,
+  });
+}

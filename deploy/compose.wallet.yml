@@ -1,0 +1,29 @@
+# Start only after provisioning read-only secret files and private socket directory.
+# Mount the socket directory into the API container separately; never mount secrets there.
+services:
+  wallet:
+    build:
+      context: ..
+      dockerfile: Dockerfile.wallet
+    user: '1000:1000'
+    read_only: true
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 32
+    mem_limit: 512m
+    cpus: 1
+    restart: 'on-failure:3'
+    ulimits:
+      core: {soft: 0, hard: 0}
+      nofile: {soft: 128, hard: 128}
+    environment:
+      HD_SOCKET_PATH: /run/hd-wallet/wallet.sock
+      HD_KEY_FILE: /run/hd-secrets/key
+      HD_SECRET_FILE: /run/hd-secrets/envelope.json
+      HD_WALLET_ID: ${HD_WALLET_ID:?Set verified wallet ID}
+      HD_KEY_ID: ${HD_KEY_ID:?Set secret key version}
+      HD_IDENTITY_ADDRESS: ${HD_IDENTITY_ADDRESS:?Set independently verified BTC index-zero address}
+    volumes:
+      - ${HD_SOCKET_DIRECTORY:?Set private socket directory}:/run/hd-wallet
+      - ${HD_SECRET_DIRECTORY:?Set private secret directory}:/run/hd-secrets:ro

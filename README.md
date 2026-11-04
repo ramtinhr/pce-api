@@ -2,7 +2,7 @@
 
 The JSON API for [MarketBot](../marketbot), the cross-exchange arbitrage bot. It used to live inside the bot as a Gin server; it is now a separate Fastify service so the bot process does nothing but trade.
 
-**The dashboard is its own project**, [marketbot-web](../marketbot-web) (React). This service serves only `/api/v1/*`, `/health`, `/health/ready` and its API reference at `/docs`; page names below (`/market`, `/providers`, ...) refer to routes in that app.
+**The dashboard is its own project**, [marketbot-web](../marketbot-web) (React). This service serves only `/backoffice/v1/*`, `/health`, `/health/ready` and its API reference at `/docs`; page names below (`/market`, `/providers`, ...) refer to routes in that app.
 
 It has **no exchange credentials and never talks to an exchange**. The manual trade page asks the bot to place orders through the job queue; the bot routes, signs and books them. Everything else it serves comes from what the bot already writes:
 
@@ -23,7 +23,8 @@ It has **no exchange credentials and never talks to an exchange**. The manual tr
 ```bash
 cp .env.example .env     # or point it at the bot's own .env - the variable names are the same
 npm install
-npm start                # http://localhost:8080/api/v1 - run marketbot-web for the UI
+npm run migrate          # engine schema must exist; see Financial request identities below
+npm start                # http://localhost:8080/backoffice/v1 - run marketbot-web for the UI
 npm run dev              # restarts on file changes
 npm test
 ```
@@ -56,7 +57,7 @@ Repository settings the deploy needs, in the `production` environment:
 
 ## Sign-in
 
-The dashboard has its own login page; nginx adds no login of its own. Every route under `/api/v1` except `POST /auth/login` and `POST /auth/logout` needs a session, and answers `401 {"error":"not signed in"}` without one — the exchange WebSocket included. `/health` stays public; `/health/ready` is only served on the host.
+The dashboard has its own login page; nginx adds no login of its own. Every route under `/backoffice/v1` except `POST /auth/login` and `POST /auth/logout` needs a session, and answers `401 {"error":"not signed in"}` without one — the exchange WebSocket included. `/health` stays public; `/health/ready` is only served on the host.
 
 - **Admins** live in `dashboard_admins`, sessions in `dashboard_sessions`. Both tables are this service's own and are created on startup (`CREATE TABLE IF NOT EXISTS`), not by `marketbot migrate`.
 - **Passwords** are scrypt (N=2^15) with a per-password salt, and at least 12 characters.
@@ -75,7 +76,7 @@ The dashboard has its own login page; nginx adds no login of its own. Every rout
 
 ## Endpoints
 
-All under `/api/v1`, with the same paths, parameters and response shapes the Go API had, so the pages did not change. All need a session (see Sign-in). See `/docs` for the details of each.
+All under `/backoffice/v1`, with the same paths, parameters and response shapes the Go API had, so the pages did not change. All need a session (see Sign-in). See `/docs` for the details of each.
 
 **Live market** (Redis): `GET /ticker/:symbol`, `/provider-quotes`, `/best-prices`, `/arbitrage`, `/balances`, `/debug/cache`
 
@@ -110,7 +111,7 @@ It still holds no exchange credentials in the sense that matters: it encrypts a 
 - **Encryption.** AES-256-GCM under `CREDENTIALS_KEY`, stored in `providers.config` as `enc:v1:<base64(iv|tag|ciphertext)>`. **The bot needs the same key**, or it cannot read what this page writes. GCM rather than a plain cipher because the authentication tag is the point: a host or a key rewritten by someone with only database access would otherwise redirect signed orders, and instead fails to decrypt. Without `CREDENTIALS_KEY` the page still lists, adds and activates — only the credential form is disabled.
 - **Nothing takes effect until the bot reloads.** `RegisterAllFromDB` reads this table once, when the registry is built. Every mutation here therefore asks the bot to rebuild it over the job queue (`providers.reload`), and the page reports whether that landed — a change saved but not delivered is shown as such rather than as a success. The rebuild is staged and swapped only on success, so a failed reload leaves the bot on the set it already had. It also resets every circuit breaker and rate limiter, which is why it is operator-initiated and not on a timer.
 - **The bot falls back to its environment.** A venue with no key in the row still registers with `WALLEX_API_KEY` and friends, exactly as before this page existed. Nothing changes for a deployment that never opens it. The per-field "where is this coming from" the page shows is reported *by the bot*, because this service runs in a different container and cannot see that environment.
-- **Only known codes can be added.** The bot registers a fixed set (`nobitex`, `wallex`, `tabdeal`, `bitpin`, `ramzinex`, `abanprime`); any other code is logged as unknown and skipped. Adding a venue is a Go package in the bot first and a row second. The catalogue in `src/lib/providers.js` and the switch in `marketbot/internal/provider/registration` are one contract.
+- **Only known codes can be added.** The bot registers a fixed set (`nobitex`, `wallex`, `tabdeal`, `bitpin`, `ramzinex`, `abanprime`); any other code is logged as unknown and skipped. Adding a venue is a Go package in the bot first and a row second. The catalogue in `src/backoffice/services/providers.js` and the switch in `marketbot/internal/provider/registration` are one contract.
 - **Hosts are overrides, not the `base_url` column.** Each exchange package has its own host as a const; a value set here goes into `providers.config` and wins over it. The `providers.base_url` column is left alone and shown for reference only — three of the six values `marketbot seed` wrote named a host the bot has never called, so honouring it would have broken working venues. Aban Tether Prime is the exception: it publishes no fixed host, so it is required, and without one the bot skips the venue.
 - **Deactivate, never delete.** `providers.id` is a foreign key from `provider_symbol_map` and `hedge_orders`, so there is no delete: a venue is taken out of trading by deactivating it.
 
@@ -118,14 +119,14 @@ It still holds no exchange credentials in the sense that matters: it encrypts a 
 
 The exchange's customers, and their money. The tables are in marketbot-engine's `exchange` schema (it migrates them), but this service is the only way a user is created or changed: nobody is seeded, and the engine only reads a user's status when an order is placed.
 
-The code is layered: `src/routes/users.js` is HTTP only, `src/lib/users.js` and `src/lib/wallets.js` hold the rules and the SQL, and errors carry their HTTP status (`src/lib/errors.js`).
+The code is layered: `src/backoffice/http/routes/users.js` is HTTP only, `src/shared/services/users.js` and `src/shared/services/wallets.js` hold the rules and the SQL, and errors carry their HTTP status (`src/shared/domain/errors.js`).
 
 - **A user** has a `username` (fixed at creation), `display_name`, `first_name`, `last_name`, `email`, `phone`, `national_id`, `birth_date`, `kyc_level` (0-3), `note`, and `is_demo` (fixed at creation). Email is lowercased; a phone is stored as E.164, with Iranian mobiles (`0912...`) and Persian digits accepted; a national id must pass the national code checksum. Email, phone and national id are each unique. Unknown fields are refused, not ignored.
 - **Status** is `pending`, `active`, `suspended` or `closed`, changed only through `POST /users/:id/status` with a `reason` (required to suspend or close). Only `active` users can place orders - the engine refuses others as `user_inactive`. Suspending cancels the user's open orders. Closing needs no open orders and every wallet empty, closes the wallets, and is final.
 - **A wallet** is one per user and asset, opened explicitly or by its first credit. Its money is in three places: `available` (free), `frozen` (held by an admin) and `locked` (held by open orders, moved only by the engine). A wallet's own status is `active`, `frozen` or `closed`: a frozen wallet still receives credits and trade proceeds, but cannot be debited or place orders (`wallet_inactive`). Closing a wallet needs it empty; it can be reopened.
 - **Movements**: `credit` adds to available; `debit` takes from available (or, with `"source": "frozen"`, from frozen - funds seized after a hold); `freeze` moves available to frozen; `unfreeze` moves it back. Each takes `amount` (at most 8 decimal places), a required `reason`, and optionally `reference_type` (`deposit`, `withdrawal`, `adjustment`, ...) and `reference_id`. Each is one conditional `UPDATE` - a balance can never go negative - and answers 409 with what the wallet has when it would.
 - **The ledger** (`exchange.wallet_entries`) gets one row per movement in the same transaction: kind, amount, the delta to each of available, frozen and locked, the balances after, the reference, the reason and the actor (`admin:<username>`, or `engine` for lock, unlock and trade). A wallet always equals the sum of its entries; the tests check exactly that against real Postgres. `GET /users/:id/entries` pages it newest first (`?before=<next_before>`).
-- **Idempotency.** Send an `Idempotency-Key` header (8-128 characters) with a movement, and a retry with the same key answers with the first entry (200, `"replayed": true`) instead of moving money again; the same key on a different request is a 409.
+- **Idempotency.** Every financial movement requires an `Idempotency-Key` header (8-128 characters) with a movement, and a retry with the same key answers with the first entry (200, `"replayed": true`) instead of moving money again; the same key on a different request is a 409.
 - **Test funds** on the market page are two credits with `reference_type: faucet`, so they are in the ledger too.
 
 ## Market
@@ -153,21 +154,21 @@ The dashboard's English/Persian translations, RTL layout and their tests moved w
 - **The `exchange.*` Kafka messages** are a contract with marketbot-engine, defined in `marketbot-contracts`. Change the `.proto`, then run `npm run proto` here and in the engine.
 - **The `exchange` schema** is marketbot-engine's (`src/exchange/schema.ts`). `test/fixtures/exchange-schema.sql` is a copy of it that the tests run against; regenerate it when the engine's changes.
 - **Redis keys and the bot-config shape** are a contract with `marketbot/internal/botbridge`. Change both together.
-- **The credential envelope and the `providers.config` field names** are a contract with `marketbot/internal/provider/registration`. `src/lib/credentials.js` and that package's `credentials.go` must agree byte for byte — each pins a blob the other produced (`test/providers.test.js`, `credentials_test.go`) precisely so they cannot drift together. A change to either orphans every key already stored.
+- **The credential envelope and the `providers.config` field names** are a contract with `marketbot/internal/provider/registration`. `src/backoffice/services/credentials.js` and that package's `credentials.go` must agree byte for byte — each pins a blob the other produced (`test/providers.test.js`, `credentials_test.go`) precisely so they cannot drift together. A change to either orphans every key already stored.
 - **Fees, trade sizes and order limits are never copied here.** They come from the bot's published config. A separate fee table once drifted and the dashboard advertised profit the executor would never trade.
-- **Ported calculations** — arbitrage scoring (`src/lib/arbitrage.js`), best-price projection (`src/lib/projection.js` and its SQL twin in `src/routes/opportunities.js`), verified profit (`src/lib/snapshots.js`), and the reconciliation threshold (`src/lib/reconciliation.js`) — mirror Go code in the bot. If the bot's model changes, these change with it.
-- **Money columns are `NUMERIC`**, which `pg` returns as strings. `src/lib/db.js` parses them to numbers once, because the pages do arithmetic on them.
+- **Ported calculations** — arbitrage scoring (`src/backoffice/services/arbitrage.js`), best-price projection (`src/backoffice/services/projection.js` and its SQL twin in `src/backoffice/http/routes/opportunities.js`), verified profit (`src/backoffice/services/snapshots.js`), and the reconciliation threshold (`src/backoffice/services/reconciliation.js`) — mirror Go code in the bot. If the bot's model changes, these change with it.
+- **Money columns are `NUMERIC`**, which `pg` returns as strings. `src/shared/infrastructure/db.js` preserves exact strings by default. Legacy bot-report queries explicitly opt into approximate numbers; customer wallet and ledger amounts remain strings.
 # parsexchangr-rezae
 
 ### Saved bank accounts
 
 Existing authenticated admin sessions can list/create a customer's saved bank
-accounts at `GET|POST /api/v1/users/:id/bank-accounts`, and archive one with
-`DELETE /api/v1/users/:id/bank-accounts/:accountId`. Creation takes
+accounts at `GET|POST /backoffice/v1/users/:id/bank-accounts`, and archive one with
+`DELETE /backoffice/v1/users/:id/bank-accounts/:accountId`. Creation takes
 `{label, holder_name, iban}`; Iranian IBAN checksum is checked. The table
 `public.marketbot_bank_accounts` is shared with the Telegram Mini App using
 the exchange user ID. Saving does not verify bank-account ownership.
-`src/lib/bankAccounts.js` mirrors the Mini App's `server/src/bank-accounts.js`
+`src/shared/services/bankAccounts.js` mirrors the Mini App's `server/src/bank-accounts.js`
 for independent deployment; keep their schema/validation contract synchronized.
 The Mini App uses its own verified sessions to access the same records, since
 core API sessions currently belong to admins. No role model was introduced.
@@ -179,12 +180,12 @@ The admin panel's `/withdrawals` page reads the Mini App's shared
 first (including bank destination snapshot columns); otherwise listing returns
 503. Deploy this API and marketbot-web together for the review workflow.
 
-- `GET /api/v1/withdrawals`: status/search filters and pagination.
-- `PATCH /api/v1/withdrawals/:id`: pending requests only; edit amount,
+- `GET /backoffice/v1/withdrawals`: status/search filters and pagination.
+- `PATCH /backoffice/v1/withdrawals/:id`: pending requests only; edit amount,
   destination, network, beneficiary name and note. Asset and user stay fixed.
-- `POST /api/v1/withdrawals/:id/approve`: pending → processing; funds stay held.
-- `POST /api/v1/withdrawals/:id/reject`: pending/processing → rejected; release funds.
-- `POST /api/v1/withdrawals/:id/paid`: processing → paid; debit held funds after
+- `POST /backoffice/v1/withdrawals/:id/approve`: pending → processing; funds stay held.
+- `POST /backoffice/v1/withdrawals/:id/reject`: pending/processing → rejected; release funds.
+- `POST /backoffice/v1/withdrawals/:id/paid`: processing → paid; debit held funds after
   an operator completes the external payout. This API does not send payouts.
 
 Writes require the admin session, `x-marketbot-intent: withdrawal-review`,
@@ -194,3 +195,179 @@ reviews with Mini App cancellation. Edits adjust reservations atomically; stale
 reviews return 409. Each successful write stores actor, reason and before/after
 snapshots in `public.marketbot_withdrawal_reviews`, created on first use, with
 wallet movements recorded in `exchange.wallet_entries` in the same transaction.
+
+## Exact customer accounting and ledger assessment
+
+Customer wallet balances and ledger amounts/deltas/after-balances are now exact
+**decimal strings** in REST and WebSocket responses. Database-backed exchange
+order and trade amounts are strings too. Consumers must preserve these strings
+for accounting; convert only for approximate charts or display. This changes
+previous numeric response types; see `ExactDecimal` in `docs/openapi.yaml`.
+
+Send financial wallet movements and exchange limit-order prices/quantities as
+strings (for example `"0.12345678"`). Fractional JSON numbers are rejected because
+they may already have lost precision during JSON parsing. Safe positive integer
+numbers remain accepted within the existing 15-digit input limit. The eight
+fractional-digit input limit is unchanged. Manual bot RPC requests retain their
+existing bot-defined format.
+
+Postgres NUMERIC parsing now preserves strings by default. Accounting updates
+and ledger writes use SQL numeric arithmetic and exact text values throughout.
+Legacy bot analytics/report routes explicitly use `reportingDb` for approximate
+numeric output; their chart calculations, Redis market data and bot RPC formats
+have not been converted into an exact customer-accounting contract.
+
+Run the assessment using the intended database's `DB_*` environment variables
+(or its configured `.env`):
+
+```bash
+npm run --silent audit:ledger > ledger-assessment.json
+```
+
+The command opens a **read-only, repeatable-read transaction**, with a 60-second
+statement timeout, and reports:
+
+- Recorded entry after-balances differing from cumulative exact deltas.
+- Current wallet balances differing from their ledger totals.
+- Ledger entries whose user/asset does not match their wallet.
+
+Counts and decimal values are strings; samples are capped at 100 per category.
+Exit codes: `0` = no discrepancies found, `2` = discrepancies found, `1` = the
+assessment failed (including unreachable database or missing schema). Protect
+the output as financial data. The command checks all ledger history; run it
+against a suitable environment with enough resources for the scan.
+
+Expected snapshots assume complete ledger history ordered by entry ID. Missing
+opening entries, another service's writer, or retained/removed history require
+investigation. A discrepancy does not authorize rewriting history. This command
+never updates wallets or ledger entries. Inspect findings and preserve original
+records before designing any correction. Other services writing the same tables
+must also preserve exact decimals; this API change cannot fix their processes.
+
+## Financial request identities and reservations
+
+Deploy this API and **marketbot-web** together. Wallet movements, withdrawal
+reviews, exchange order placement and the demo faucet now require
+`Idempotency-Key` (8–128 visible ASCII characters). Other callers must retain one
+key per instruction across retries. Do not generate another key after a timeout.
+The updated dashboard retains unresolved keys in localStorage across reloads and browser restarts;
+only the payload digest and key are stored there.
+
+The request record includes the operation and a fingerprint of its normalized
+financial payload, including actor, source and business references. A matching
+retry returns the persisted original result. Reusing a key for another payload
+returns 409. Money, ledger history and completed database-only request results
+commit in one transaction. Faucet credits also commit together. Responses from
+an old request are historical snapshots; reload balances to see current funds.
+
+For exchange placement, command/order IDs are stored before dispatch. In-flight
+or uncertain outcomes return **202** with `request_id`, `order_id` and
+`status: unknown`. Poll `GET /backoffice/v1/exchange/order-requests/:id`, or retry the
+original instruction with its original key. The server reconciles an existing
+engine order and records late Kafka replies. It **never automatically redispatches**
+an uncertain command. A bridge preflight that proves nothing was sent returns
+503/prepared and allows retrying the same stored IDs. If the engine did not persist an order and its reply was
+lost, operator reconciliation is needed; the API does not claim end-to-end
+exactly-once Kafka delivery. Existing bot manual orders retain their own
+`client_request_id` contract. Cancels already target a stable existing order ID.
+
+An admin `freeze` returns a `reservation` with its ID, purpose, remaining,
+released and consumed amounts. To release it:
+
+```json
+{
+  "amount": "20",
+  "reason": "hold cleared",
+  "reservation_id": "<id returned by freeze>"
+}
+```
+
+Send that body to `POST /backoffice/v1/users/:id/wallets/:asset/unfreeze`, with the wallet
+intent and a new instruction key. Frozen debits likewise need `reservation_id`
+and `source: frozen`. Partial releases/consumption are supported. These generic
+admin operations accept only that wallet's `admin_hold`; they cannot consume
+withdrawal reservations. List active and exhausted holds at
+`GET /backoffice/v1/users/:id/wallets/:asset/reservations`.
+
+Withdrawal reserves are maintained by an insert trigger on their ledger entries,
+so the independently deployed Mini App's existing request/cancel protocol also
+updates reservation ownership. Admin edits resize the same withdrawal hold;
+approval preserves it, rejection releases it, and paid consumes it. Each review
+key covers its revision and reason too, so a lost response can be replayed even
+after the revision has advanced. Deferred database constraints prevent **any
+writer** from reducing a wallet's frozen balance below its protected reserves.
+The wallet row is locked before changing a reservation.
+
+Existing engine `locked` funds and Mini App auction/rial holds retain their own
+protocols. Protected withdrawal/admin reserves are a subset of frozen funds;
+legacy/unclassified frozen funds are not silently assigned to an admin hold.
+Their owners must be reviewed before an explicit data migration. They cannot be
+released through the new generic admin endpoint without a named admin reservation.
+
+Apply schema changes explicitly **before starting the new API**:
+
+```bash
+npm run migrate
+```
+
+The engine must have initialized `exchange.wallets` and `exchange.wallet_entries`.
+Versioned migrations run in a transaction under an advisory lock. Migration 001
+adopts pending/processing withdrawal holds only when their exact per-reference
+ledger totals reconcile to their amounts and total wallet funds cover them.
+Inconsistent legacy records stop and roll back the migration. Resolve those
+findings from the read-only ledger assessment and business records; do not
+silently rewrite financial history. The deployment workflow runs this migration
+before replacing the API. No migration has been applied to production in this
+workspace session.
+
+Tests include serial PostgreSQL behavior through PGlite. A separate concurrency
+test uses multiple real Postgres connections when `TEST_DATABASE_URL` points to a
+**dedicated empty disposable database**; CI supplies PostgreSQL 17 for it. That
+test deliberately leaves its database for inspection. Never use an application
+database for this test. Without that variable it is reported as skipped.
+
+## API boundaries (breaking route change)
+
+- Customer application: `/v1/*`.
+- Backoffice application: `/backoffice/v1/*`.
+- `/api/v1/*` is retired; there is no compatibility alias that mixes identities.
+
+Backoffice routes retain their existing functionality and use the
+`mb_backoffice_session` cookie, scoped to `/backoffice/v1`. Existing backoffice
+browsers must sign in again. Deploy `marketbot-web` with this API version; its
+API base, WebSocket paths, development proxy, and nginx proxy now use the new
+namespace. Update any explicit `VITE_API_BASE` override too.
+
+Customer handlers live in `src/customer/`, outside `requireAdmin`. They use
+independent bearer sessions stored in `marketbot_customer_sessions`, and never
+accept backoffice cookies. Authenticated resources derive the exchange user ID
+from the customer session, not a request parameter. Existing exchange customers
+are linked by their verified phone number, preserving balances and history.
+
+Before enabling customer login:
+
+1. Apply `npm run migrate` to the intended database. Migration 004 adds only
+   customer login challenges and sessions; no production migration was run here.
+2. Set an independent `CUSTOMER_AUTH_SECRET` (32+ random characters),
+   `SMS_PROVIDER=kavenegar`, `KAVENEGAR_API_KEY`, and `KAVENEGAR_OTP_TEMPLATE`.
+3. Deploy the API and backoffice app together, then configure
+   `marketbot-frontend` with this core API's origin and demo mode false.
+
+Implemented customer routes: SMS send/verify/logout, `/me`, wallet balances and
+ledger reads, saved bank destinations, and market symbols/depth/recent trades.
+The market response currently returns `summary: null`; historical/24-hour
+aggregates are not inferred from a short trade sample.
+
+Customer order submission/cancellation, auctions, deposit gateway integration,
+and withdrawal workflows still require customer-specific core API handlers.
+Their backoffice equivalents must not be exposed or reused as customer routes.
+The namespace migration does not claim those financial workflows are complete.
+
+## Source modules
+
+The source is split into `src/backoffice/`, `src/customers/`, and `src/shared/`.
+The previous mixed `src/lib/`, `src/routes/`, and singular `src/customer/`
+directories have been removed. See [project structure](docs/project-structure.md)
+for the module tree, dependency rules, and the patterns used at each boundary.
+API paths, database tables, financial calculations, and CLI commands remain the
+same as before this source reorganization.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { buildApp } from '../src/app.js';
-import { hashPassword, LoginThrottle, passwordProblem, readCookie, usernameProblem, verifyPassword } from '../src/lib/auth.js';
+import { hashPassword, LoginThrottle, passwordProblem, readCookie, usernameProblem, verifyPassword } from '../src/backoffice/services/auth.js';
 
 const quietRedis = {
   async get() { return null; },
@@ -38,7 +38,7 @@ async function app(auth = fakeAuth()) {
   return buildApp({ pg: noPg, redis: quietRedis, auth, logger: false });
 }
 
-const login = (a, body, headers = {}) => a.inject({ method: 'POST', url: '/api/v1/auth/login', payload: body, headers });
+const login = (a, body, headers = {}) => a.inject({ method: 'POST', url: '/backoffice/v1/auth/login', payload: body, headers });
 
 test('passwords hash with a fresh salt and verify only themselves', async () => {
   const a = await hashPassword('correct horse battery');
@@ -68,14 +68,14 @@ test('the throttle blocks an address+account after five failures, not the accoun
 });
 
 test('cookies are read by exact name', () => {
-  assert.equal(readCookie('a=1; mb_session=abc%3D; mb_session2=x', 'mb_session'), 'abc=');
-  assert.equal(readCookie('', 'mb_session'), null);
+  assert.equal(readCookie('a=1; mb_backoffice_session=abc%3D; mb_backoffice_session2=x', 'mb_backoffice_session'), 'abc=');
+  assert.equal(readCookie('', 'mb_backoffice_session'), null);
 });
 
 test('every API route needs a session; health does not', async () => {
   const a = await app();
   assert.equal((await a.inject('/health')).statusCode, 200);
-  for (const url of ['/api/v1/arbitrage', '/api/v1/auth/me', '/api/v1/admins', '/api/v1/exchange/ws']) {
+  for (const url of ['/backoffice/v1/arbitrage', '/backoffice/v1/auth/me', '/backoffice/v1/admins', '/backoffice/v1/exchange/ws']) {
     const res = await a.inject(url);
     assert.equal(res.statusCode, 401, url);
     assert.deepEqual(res.json(), { error: 'not signed in' });
@@ -88,9 +88,9 @@ test('signing in sets a locked-down session cookie that opens the API', async ()
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.json(), { admin: { id: 1, username: 'root' } });
   const cookie = res.headers['set-cookie'];
-  assert.match(cookie, /^mb_session=t1; Path=\/; HttpOnly; SameSite=Strict; Max-Age=3600$/);
+  assert.match(cookie, /^mb_backoffice_session=t1; Path=\/backoffice\/v1; HttpOnly; SameSite=Strict; Max-Age=3600$/);
 
-  const me = await a.inject({ url: '/api/v1/auth/me', headers: { cookie: 'mb_session=t1' } });
+  const me = await a.inject({ url: '/backoffice/v1/auth/me', headers: { cookie: 'mb_backoffice_session=t1' } });
   assert.equal(me.statusCode, 200);
   assert.equal(me.json().admin.username, 'root');
 });
@@ -122,10 +122,10 @@ test('signing out ends the session and clears the cookie', async () => {
   const auth = fakeAuth();
   const a = await app(auth);
   await login(a, { username: 'root', password: 'correct horse battery' });
-  const out = await a.inject({ method: 'POST', url: '/api/v1/auth/logout', headers: { cookie: 'mb_session=t1' } });
+  const out = await a.inject({ method: 'POST', url: '/backoffice/v1/auth/logout', headers: { cookie: 'mb_backoffice_session=t1' } });
   assert.equal(out.statusCode, 204);
   assert.match(out.headers['set-cookie'], /Max-Age=0/);
   assert.equal(auth.sessions.size, 0);
-  const me = await a.inject({ url: '/api/v1/auth/me', headers: { cookie: 'mb_session=t1' } });
+  const me = await a.inject({ url: '/backoffice/v1/auth/me', headers: { cookie: 'mb_backoffice_session=t1' } });
   assert.equal(me.statusCode, 401);
 });

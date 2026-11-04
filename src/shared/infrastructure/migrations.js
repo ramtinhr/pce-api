@@ -1,0 +1,22 @@
+import { readFileSync } from 'node:fs';
+import { withTransaction } from './db.js';
+
+const migrations = [
+  ['001_financial_requests_and_reservations', new URL('../../../migrations/001_financial_requests_and_reservations.sql', import.meta.url)],
+  ['002_hd_wallet_addresses', new URL('../../../migrations/002_hd_wallet_addresses.sql', import.meta.url)],
+  ['003_hd_wallet_hardening', new URL('../../../migrations/003_hd_wallet_hardening.sql', import.meta.url)],
+  ['004_customer_identity', new URL('../../../migrations/004_customer_identity.sql', import.meta.url)],
+];
+export async function migrateFinancialSchema(pool) {
+  return withTransaction(pool, async c => {
+    await c.query("SET LOCAL lock_timeout = '10s'");
+    await c.query("SET LOCAL statement_timeout = '120s'");
+    await c.query('SELECT pg_advisory_xact_lock(684921071)');
+    await c.query('CREATE TABLE IF NOT EXISTS public.marketbot_api_migrations (version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
+    for (const [version, path] of migrations) {
+      if ((await c.query('SELECT version FROM public.marketbot_api_migrations WHERE version=$1',[version])).rows.length) continue;
+      await c.query(readFileSync(path,'utf8'));
+      await c.query('INSERT INTO public.marketbot_api_migrations(version) VALUES($1)',[version]);
+    }
+  });
+}

@@ -1,9 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 
 import { buildApp } from '../src/app.js';
-import { isNationalId, normalizePhone, normalizeUserInput } from '../src/lib/users.js';
+import { isNationalId, normalizePhone, normalizeUserInput } from '../src/shared/services/users.js';
 import { ALLOW_ALL } from './allowAll.js';
 import { exchangeDb } from './pglite.js';
 
@@ -38,7 +39,13 @@ async function setup() {
   const exchange = new CancellingExchange();
   const app = await buildApp({ pg, redis: quietRedis, exchange, logger: false, auth: ALLOW_ALL });
   const call = async (method, url, payload, headers) => {
-    const res = await app.inject({ method, url: `/api/v1${url}`, payload, headers });
+    headers={ 'idempotency-key':randomUUID(),...headers };
+    if(payload && (url.endsWith('/unfreeze') || (url.endsWith('/debit') && payload.source==='frozen')) && !payload.reservation_id) {
+      const base=url.replace(/\/(unfreeze|debit)$/,'');
+      const holds=(await app.inject(`/backoffice/v1${base}/reservations`)).json().reservations;
+      payload={...payload,reservation_id:holds.find(h=>h.purpose==='admin_hold' && h.remaining_amount!=='0')?.id};
+    }
+    const res = await app.inject({ method, url: `/backoffice/v1${url}`, payload, headers });
     return { status: res.statusCode, body: res.json() };
   };
   return { app, pg, exchange, call, close: async () => { await app.close(); await pg.end(); } };
@@ -137,25 +144,25 @@ test('credit, debit, freeze and unfreeze move money once each, and the ledger ma
   res = await call('POST', url('credit'), { amount: '100', reason: 'bank deposit', reference_type: 'deposit', reference_id: 'tx-1' }, WALLET);
   assert.equal(res.status, 201);
   assert.equal(res.body.wallet.asset, 'USDT', 'a credit opens the wallet');
-  assert.equal(res.body.wallet.available, 100);
+  assert.equal(res.body.wallet.available, '100');
   assert.equal(res.body.entry.kind, 'credit');
   assert.equal(res.body.entry.actor, 'admin:test');
 
   res = await call('POST', url('freeze'), { amount: '30', reason: 'compliance hold' }, WALLET);
-  assert.deepEqual([res.body.wallet.available, res.body.wallet.frozen], [70, 30]);
+  assert.deepEqual([res.body.wallet.available, res.body.wallet.frozen], ['70', '30']);
 
   res = await call('POST', url('debit'), { amount: '80', reason: 'withdrawal' }, WALLET);
   assert.equal(res.status, 409);
   assert.match(res.body.error, /insufficient available USDT: the wallet has 70, this needs 80/);
 
   res = await call('POST', url('debit'), { amount: '10', reason: 'seized', source: 'frozen' }, WALLET);
-  assert.deepEqual([res.body.wallet.available, res.body.wallet.frozen], [70, 20]);
+  assert.deepEqual([res.body.wallet.available, res.body.wallet.frozen], ['70', '20']);
 
   res = await call('POST', url('unfreeze'), { amount: '20', reason: 'cleared' }, WALLET);
-  assert.deepEqual([res.body.wallet.available, res.body.wallet.frozen], [90, 0]);
+  assert.deepEqual([res.body.wallet.available, res.body.wallet.frozen], ['90', '0']);
 
   res = await call('POST', url('debit'), { amount: '0.5', reason: 'withdrawal' }, WALLET);
-  assert.equal(res.body.wallet.available, 89.5);
+  assert.equal(res.body.wallet.available, '89.5');
 
   res = await call('POST', url('debit'), { amount: '-5', reason: 'x' }, WALLET);
   assert.equal(res.status, 400);
@@ -184,7 +191,7 @@ test('a repeated Idempotency-Key moves money once, and refuses a different reque
   assert.equal(again.status, 200);
   assert.equal(again.body.replayed, true);
   assert.equal(again.body.entry.id, first.body.entry.id);
-  assert.equal(again.body.wallet.available, 1000);
+  assert.equal(again.body.wallet.available, '1000');
 
   const different = await call('POST', url, { amount: '999', reason: 'deposit' }, headers);
   assert.equal(different.status, 409);
@@ -265,7 +272,7 @@ test('test funds for a demo user are wallet credits from the faucet', async () =
   const res = await call('POST', `/exchange/users/${user.id}/faucet`, { symbol: 'USDT_IRT' }, { 'x-marketbot-intent': 'market-order' });
   assert.equal(res.status, 200);
   assert.deepEqual(res.body.credited, { IRT: 1_000_000_000, USDT: 10000 });
-  assert.deepEqual(res.body.balances.map((b) => [b.asset, b.available]), [['IRT', 1_000_000_000], ['USDT', 10000]]);
+  assert.deepEqual(res.body.balances.map((b) => [b.asset, b.available]), [['IRT', '1000000000'], ['USDT', '10000']]);
 
   const { body } = await call('GET', `/users/${user.id}/entries`);
   assert.deepEqual(body.entries.map((e) => [e.kind, e.reference_type, e.asset]), [['credit', 'faucet', 'USDT'], ['credit', 'faucet', 'IRT']]);

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { findArbitrageOpportunities } from '../src/lib/arbitrage.js';
-import { BotClient } from '../src/lib/bot.js';
-import { csvField, goFloat, goTimestampInOwnZone, parseGoBool, parseIntParam } from '../src/lib/format.js';
-import { isStale } from '../src/lib/prices.js';
-import { bestPrice } from '../src/lib/projection.js';
-import { statusFor } from '../src/lib/reconciliation.js';
-import { dailyProfitFromRows, trackedAssets, verifiedTradesFromRows } from '../src/lib/snapshots.js';
-import { bucketWidthSeconds } from '../src/lib/tickerHistory.js';
+import { findArbitrageOpportunities } from '../src/backoffice/services/arbitrage.js';
+import { BotClient } from '../src/shared/infrastructure/bot.js';
+import { csvField, goFloat, goTimestampInOwnZone, parseGoBool, parseIntParam } from '../src/shared/utils/format.js';
+import { isStale } from '../src/shared/infrastructure/prices.js';
+import { bestPrice } from '../src/backoffice/services/projection.js';
+import { statusFor } from '../src/backoffice/services/reconciliation.js';
+import { dailyProfitFromRows, trackedAssets, verifiedTradesFromRows } from '../src/backoffice/services/snapshots.js';
+import { bucketWidthSeconds } from '../src/backoffice/services/tickerHistory.js';
 
 const cfg = {
   fees: { nobitex: 0.25, wallex: 0.3 },
@@ -189,7 +189,7 @@ test('formatting matches Go', () => {
 });
 
 test('provider quotes: both sides, net of each venue fee, best route after fees', async () => {
-  const { buildProviderQuotes } = await import('../src/lib/providerQuotes.js');
+  const { buildProviderQuotes } = await import('../src/backoffice/services/providerQuotes.js');
   const now = Date.parse('2026-09-26T10:00:00Z');
   const at = (ageS) => new Date(now - ageS * 1000).toISOString();
   const quoteCfg = {
@@ -232,7 +232,7 @@ test('provider quotes: both sides, net of each venue fee, best route after fees'
 });
 
 test('provider quotes: a stale or tripped venue is shown but never routed through', async () => {
-  const { buildProviderQuotes } = await import('../src/lib/providerQuotes.js');
+  const { buildProviderQuotes } = await import('../src/backoffice/services/providerQuotes.js');
   const now = Date.parse('2026-09-26T10:00:00Z');
   const quoteCfg = { fees: {}, default_fee_pct: 0.3, providers: [{ code: 'a' }, { code: 'b', circuit_state: 'open' }] };
   const tickers = {
@@ -247,7 +247,7 @@ test('provider quotes: a stale or tripped venue is shown but never routed throug
 });
 
 test('a trade is sized in dollars: 2 USDT on USDT_IRT, $2 of the coin elsewhere', async () => {
-  const { tradeQuantity } = await import('../src/lib/arbitrage.js');
+  const { tradeQuantity } = await import('../src/backoffice/services/arbitrage.js');
   const live = { usdt_rate_toman: 233000, trade_amount_usdt: 2, trade_notional_toman: 466000 };
   assert.equal(tradeQuantity('USDT_IRT', 233150, 2, live), 2);
   assert.equal(tradeQuantity('BTC_IRT', 18_000_000_000, 2, live), (2 * 233000) / 18_000_000_000);
@@ -258,7 +258,7 @@ test('a trade is sized in dollars: 2 USDT on USDT_IRT, $2 of the coin elsewhere'
 });
 
 test('a refused manual order lists each venue the live plan left out, and why', async () => {
-  const { orderSummary } = await import('../src/lib/manualOrders.js');
+  const { orderSummary } = await import('../src/backoffice/services/manualOrders.js');
   const plan = JSON.stringify({ venues: [
     { provider: 'abanprime', excluded: 'could not read IRT balance: timed out after 3s' },
     { provider: 'wallex', excluded: '' },

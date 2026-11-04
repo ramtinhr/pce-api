@@ -74,7 +74,7 @@ test('every operation has an id, a tag, a summary and responses', () => {
       assert.ok(op.summary, `${where} has no summary`);
       assert.ok(op.tags?.length && op.tags.every((t) => tags.has(t)), `${where} has an undeclared tag`);
       assert.ok(Object.keys(op.responses ?? {}).length, `${where} has no responses`);
-      if (path.startsWith('/api/v1/') && !(op.security && op.security.length === 0)) {
+      if (path.startsWith('/backoffice/v1/') && !(op.security && op.security.length === 0)) {
         assert.ok(op.responses['401'], `${where} needs a session but documents no 401`);
       }
     }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { analyzeRow, creditLookup, matchesReason, summarize, topupPlan, walletNeeds } from '../src/lib/missed.js';
+import { analyzeRow, creditLookup, matchesReason, summarize, topupPlan, walletNeeds } from '../src/backoffice/services/missed.js';
 
 const near = (actual, expected, msg) => assert.ok(Math.abs(actual - expected) < 1e-6 * Math.max(1, Math.abs(expected)), `${msg}: ${actual} != ${expected}`);
 

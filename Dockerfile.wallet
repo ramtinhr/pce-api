@@ -1,0 +1,9 @@
+FROM node:24-alpine
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
+COPY src/shared/infrastructure/hd-wallet/hdWallet.js src/shared/infrastructure/hd-wallet/hdWalletSecrets.js src/shared/infrastructure/hd-wallet/hdNetworks.js src/shared/infrastructure/hd-wallet/hdWalletProcess.js ./src/shared/infrastructure/hd-wallet/
+COPY src/wallet-process.js ./src/
+USER node
+CMD ["node", "--disable-sigusr1", "--disable-proto=throw", "src/wallet-process.js"]

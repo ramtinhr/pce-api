@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { PGlite } from '@electric-sql/pglite';
 import { buildApp } from '../src/app.js';
 import { ALLOW_ALL } from './allowAll.js';
-import { BankAccounts } from '../src/lib/bankAccounts.js';
+import { BankAccounts } from '../src/shared/services/bankAccounts.js';
 
 const user = '00000000-0000-4000-8000-000000000001';
 const other = '00000000-0000-4000-8000-000000000002';
@@ -15,11 +15,11 @@ test('saved bank accounts persist, are scoped by exchange user, reject duplicate
   const app = await buildApp({ pg, redis: {}, auth: ALLOW_ALL, logger: false });
   t.after(() => app.close());
   app.users.get = async id => ({ id });
-  const create = await app.inject({ method: 'POST', url: `/api/v1/users/${other}/bank-accounts`, payload: account });
+  const create = await app.inject({ method: 'POST', url: `/backoffice/v1/users/${other}/bank-accounts`, payload: account });
   assert.equal(create.statusCode, 201, create.body);
   const coreId = create.json().account.id;
-  assert.equal((await app.inject(`/api/v1/users/${other}/bank-accounts`)).json().accounts[0].id, coreId);
-  assert.equal((await app.inject({ method: 'DELETE', url: `/api/v1/users/${other}/bank-accounts/${coreId}` })).statusCode, 204);
+  assert.equal((await app.inject(`/backoffice/v1/users/${other}/bank-accounts`)).json().accounts[0].id, coreId);
+  assert.equal((await app.inject({ method: 'DELETE', url: `/backoffice/v1/users/${other}/bank-accounts/${coreId}` })).statusCode, 204);
   const banks = new BankAccounts(pg);
   const saved = await banks.add(user, account);
   assert.deepEqual((await banks.list(user)).map(a => a.id), [saved.id]);

@@ -11,8 +11,12 @@
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",
+    "migrate": "node src/migrate.js",
+    "audit:ledger": "node src/audit-ledger.js",
     "docs:check": "node --test test/openapi.test.js",
-    "proto": "buf generate"
+    "proto": "buf generate",
+    "wallet:serve": "node --disable-sigusr1 src/wallet-process.js",
+    "wallet:create:local": "node src/create-local-wallet.js"
   },
   "license": "UNLICENSED",
   "private": true,
@@ -22,6 +26,7 @@
     "@fastify/websocket": "^11.3.1",
     "@platformatic/kafka": "^2.11.0",
     "@scalar/fastify-api-reference": "^1.72.4",
+    "@trustwallet/wallet-core": "4.8.7",
     "dotenv": "^17.4.2",
     "fastify": "^5.12.4",
     "ioredis": "^6.0.0",

@@ -113,6 +113,7 @@ jobs:
         run: |
           ssh target bash -eu <<'REMOTE'
             cd "${{ vars.API_DEPLOY_PATH }}"
+            docker compose run --rm --no-deps api node src/migrate.js
             docker compose up -d --remove-orphans
             # up -d doesn't notice edits to nginx's bind-mounted config files,
             # so restart it to pick up whatever was just shipped.

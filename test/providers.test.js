@@ -84,7 +84,7 @@ test('a credential the bot encrypted is readable here, and is never served in th
   const pg = fakePg([{ ...wallexRow, config: { api_key: GO_ENCRYPTED } }]);
   const app = await appWith(pg);
 
-  const res = await app.inject('/api/v1/providers/settings/wallex');
+  const res = await app.inject('/backoffice/v1/providers/settings/wallex');
   assert.equal(res.statusCode, 200);
 
   const [apiKey] = res.json().provider.credentials;
@@ -107,7 +107,7 @@ test('a stored credential round-trips and is written encrypted, not as given', a
 
   const res = await app.inject({
     method: 'PUT',
-    url: '/api/v1/providers/settings/wallex/credentials',
+    url: '/backoffice/v1/providers/settings/wallex/credentials',
     headers: INTENT,
     payload: { api_key: 'wlx_plaintext_key_123' },
   });
@@ -131,7 +131,7 @@ test('an unreadable credential is reported as such, not as absent', async (t) =>
   const pg = fakePg([{ ...wallexRow, config: { api_key: GO_ENCRYPTED } }]);
   const app = await appWith(pg);
 
-  const [apiKey] = (await app.inject('/api/v1/providers/settings/wallex')).json().provider.credentials;
+  const [apiKey] = (await app.inject('/backoffice/v1/providers/settings/wallex')).json().provider.credentials;
   assert.equal(apiKey.stored, true);
   assert.equal(apiKey.unreadable, true);
   assert.equal(apiKey.mask, null);
@@ -142,11 +142,11 @@ test('mutations need the intent header', async () => {
   const app = await appWith(pg);
 
   for (const [method, url, payload] of [
-    ['POST', '/api/v1/providers/settings', { code: 'bitpin' }],
-    ['PATCH', '/api/v1/providers/settings/wallex', { name: 'Renamed' }],
-    ['POST', '/api/v1/providers/settings/wallex/deactivate', undefined],
-    ['PUT', '/api/v1/providers/settings/wallex/credentials', { api_key: 'x' }],
-    ['DELETE', '/api/v1/providers/settings/wallex/credentials/api_key', undefined],
+    ['POST', '/backoffice/v1/providers/settings', { code: 'bitpin' }],
+    ['PATCH', '/backoffice/v1/providers/settings/wallex', { name: 'Renamed' }],
+    ['POST', '/backoffice/v1/providers/settings/wallex/deactivate', undefined],
+    ['PUT', '/backoffice/v1/providers/settings/wallex/credentials', { api_key: 'x' }],
+    ['DELETE', '/backoffice/v1/providers/settings/wallex/credentials/api_key', undefined],
   ]) {
     const res = await app.inject({ method, url, payload });
     assert.equal(res.statusCode, 403, `${method} ${url}`);
@@ -159,18 +159,18 @@ test('only codes the bot has a package for can be added', async () => {
   const pg = fakePg([]);
   const app = await appWith(pg);
 
-  const bad = await app.inject({ method: 'POST', url: '/api/v1/providers/settings', headers: INTENT, payload: { code: 'binance' } });
+  const bad = await app.inject({ method: 'POST', url: '/backoffice/v1/providers/settings', headers: INTENT, payload: { code: 'binance' } });
   assert.equal(bad.statusCode, 400);
   assert.match(bad.json().error, /unknown provider code/);
 
-  const good = await app.inject({ method: 'POST', url: '/api/v1/providers/settings', headers: INTENT, payload: { code: 'bitpin' } });
+  const good = await app.inject({ method: 'POST', url: '/backoffice/v1/providers/settings', headers: INTENT, payload: { code: 'bitpin' } });
   assert.equal(good.statusCode, 201);
   // Inactive until someone enters its credentials: registering a keyless venue
   // starts it being polled and health-checked for nothing.
   assert.equal(good.json().provider.is_active, false);
   assert.equal(pg.rows.get('bitpin').name, 'Bitpin');
 
-  const again = await app.inject({ method: 'POST', url: '/api/v1/providers/settings', headers: INTENT, payload: { code: 'bitpin' } });
+  const again = await app.inject({ method: 'POST', url: '/backoffice/v1/providers/settings', headers: INTENT, payload: { code: 'bitpin' } });
   assert.equal(again.statusCode, 409);
 });
 
@@ -188,14 +188,14 @@ test('a host override must be an https origin and nothing more', async (t) => {
     'nonsense',
   ]) {
     const res = await app.inject({
-      method: 'PUT', url: '/api/v1/providers/settings/wallex/credentials', headers: INTENT, payload: { base_url },
+      method: 'PUT', url: '/backoffice/v1/providers/settings/wallex/credentials', headers: INTENT, payload: { base_url },
     });
     assert.equal(res.statusCode, 400, base_url);
   }
   assert.deepEqual(pg.rows.get('wallex').config, {});
 
   const ok = await app.inject({
-    method: 'PUT', url: '/api/v1/providers/settings/wallex/credentials', headers: INTENT,
+    method: 'PUT', url: '/backoffice/v1/providers/settings/wallex/credentials', headers: INTENT,
     payload: { base_url: 'https://sandbox.wallex.ir/v1/' },
   });
   assert.equal(ok.statusCode, 200);
@@ -211,7 +211,7 @@ test('a field the venue does not have is refused rather than stored', async (t) 
   // Wallex authenticates with a key alone; a secret would sit in the row
   // unread, looking configured.
   const res = await app.inject({
-    method: 'PUT', url: '/api/v1/providers/settings/wallex/credentials', headers: INTENT, payload: { api_secret: 'x' },
+    method: 'PUT', url: '/backoffice/v1/providers/settings/wallex/credentials', headers: INTENT, payload: { api_secret: 'x' },
   });
   assert.equal(res.statusCode, 400);
   assert.match(res.json().error, /has no field "api_secret"/);
@@ -221,7 +221,7 @@ test('activation is saved even when the bot cannot be told about it', async () =
   const pg = fakePg([{ ...wallexRow, is_active: false }]);
   const app = await appWith(pg);
 
-  const res = await app.inject({ method: 'POST', url: '/api/v1/providers/settings/wallex/activate', headers: INTENT });
+  const res = await app.inject({ method: 'POST', url: '/backoffice/v1/providers/settings/wallex/activate', headers: INTENT });
   assert.equal(res.statusCode, 200);
   assert.equal(pg.rows.get('wallex').is_active, true);
 
@@ -235,7 +235,7 @@ test('abanprime cannot be activated without the host the bot needs', async () =>
   const pg = fakePg([{ id: 'id-abanprime', code: 'abanprime', name: 'Aban Tether Prime', base_url: '', is_active: false, config: {} }]);
   const app = await appWith(pg);
 
-  const res = await app.inject({ method: 'POST', url: '/api/v1/providers/settings/abanprime/activate', headers: INTENT });
+  const res = await app.inject({ method: 'POST', url: '/backoffice/v1/providers/settings/abanprime/activate', headers: INTENT });
   assert.equal(res.statusCode, 400);
   assert.match(res.json().error, /API host/);
   assert.equal(pg.rows.get('abanprime').is_active, false);
@@ -252,7 +252,7 @@ test('the page is told where the running bot is getting each credential', async 
     },
   });
 
-  const [apiKey] = (await app.inject('/api/v1/providers/settings/wallex')).json().provider.credentials;
+  const [apiKey] = (await app.inject('/backoffice/v1/providers/settings/wallex')).json().provider.credentials;
   // Nothing is stored here, but the bot has a key from its own .env - saying
   // "not set" would send someone pasting a key that was never missing.
   assert.equal(apiKey.stored, false);
@@ -282,12 +282,12 @@ test('the venues and their fields come from the catalogue the running bot publis
     },
   });
 
-  const list = (await app.inject('/api/v1/providers/settings')).json();
+  const list = (await app.inject('/backoffice/v1/providers/settings')).json();
   assert.equal(list.catalog_source, 'bot');
   assert.deepEqual(list.available_codes.map((c) => c.code), ['newex', 'evil']);
 
   // A venue the builtin list has never heard of can be added...
-  const added = await app.inject({ method: 'POST', url: '/api/v1/providers/settings', headers: INTENT, payload: { code: 'newex' } });
+  const added = await app.inject({ method: 'POST', url: '/backoffice/v1/providers/settings', headers: INTENT, payload: { code: 'newex' } });
   assert.equal(added.statusCode, 201);
   const { credentials, urls } = added.json().provider;
   assert.deepEqual(credentials.map((c) => [c.field, c.kind, c.label, c.required]), [
@@ -298,12 +298,12 @@ test('the venues and their fields come from the catalogue the running bot publis
   assert.equal(pg.rows.get('newex').base_url, 'https://api.newex.io');
 
   // ...and one the bot no longer publishes cannot.
-  const gone = await app.inject({ method: 'POST', url: '/api/v1/providers/settings', headers: INTENT, payload: { code: 'wallex' } });
+  const gone = await app.inject({ method: 'POST', url: '/backoffice/v1/providers/settings', headers: INTENT, payload: { code: 'wallex' } });
   assert.equal(gone.statusCode, 400);
 });
 
 test('with no bot publishing, the builtin catalogue lists all nine venues', async () => {
-  const list = (await (await appWith(fakePg([]))).inject('/api/v1/providers/settings')).json();
+  const list = (await (await appWith(fakePg([]))).inject('/backoffice/v1/providers/settings')).json();
   assert.equal(list.catalog_source, 'builtin');
   assert.deepEqual(
     list.available_codes.map((c) => c.code).sort(),
@@ -316,12 +316,12 @@ test('without CREDENTIALS_KEY the page still lists and activates, and says why i
   const pg = fakePg([wallexRow]);
   const app = await appWith(pg);
 
-  const list = await app.inject('/api/v1/providers/settings');
+  const list = await app.inject('/backoffice/v1/providers/settings');
   assert.equal(list.statusCode, 200);
   assert.equal(list.json().credentials_available, false);
 
   const res = await app.inject({
-    method: 'PUT', url: '/api/v1/providers/settings/wallex/credentials', headers: INTENT, payload: { api_key: 'x' },
+    method: 'PUT', url: '/backoffice/v1/providers/settings/wallex/credentials', headers: INTENT, payload: { api_key: 'x' },
   });
   assert.equal(res.statusCode, 503);
   assert.match(res.json().error, /CREDENTIALS_KEY/);
@@ -339,7 +339,7 @@ test('a credit line is stored in the shape the bot reads, without CREDENTIALS_KE
 
   const res = await app.inject({
     method: 'PUT',
-    url: '/api/v1/providers/settings/abanprime/credentials',
+    url: '/backoffice/v1/providers/settings/abanprime/credentials',
     headers: INTENT,
     payload: { credit: { irt: '5,000,000,000', USDT: 'Unlimited', BTC: 0 } },
   });
@@ -358,7 +358,7 @@ test('a malformed credit line is refused, and clearing removes the field', async
   const pg = fakePg([{ ...abanRow, config: { ...abanRow.config, credit: { IRT: 100 } } }]);
   const app = await appWith(pg);
   const put = (credit) => app.inject({
-    method: 'PUT', url: '/api/v1/providers/settings/abanprime/credentials', headers: INTENT, payload: { credit },
+    method: 'PUT', url: '/backoffice/v1/providers/settings/abanprime/credentials', headers: INTENT, payload: { credit },
   });
 
   for (const bad of [{ IRT: -1 }, { IRT: 'lots' }, { 'I R T': 5 }, [5], 'IRT=5']) {
@@ -369,7 +369,7 @@ test('a malformed credit line is refused, and clearing removes the field', async
   assert.deepEqual(pg.rows.get('abanprime').config.credit, { IRT: 100 }, 'a refused patch changes nothing');
 
   const cleared = await app.inject({
-    method: 'DELETE', url: '/api/v1/providers/settings/abanprime/credentials/credit', headers: INTENT,
+    method: 'DELETE', url: '/backoffice/v1/providers/settings/abanprime/credentials/credit', headers: INTENT,
   });
   assert.equal(cleared.statusCode, 200);
   assert.ok(!('credit' in pg.rows.get('abanprime').config));
@@ -380,7 +380,7 @@ test('the page sees the credit the running bot is counting, env-configured lines
   const app = await appWith(pg, {
     config: { providers: [{ code: 'abanprime', credit: { IRT: 'unlimited' } }] },
   });
-  const body = (await app.inject('/api/v1/providers/settings/abanprime')).json();
+  const body = (await app.inject('/backoffice/v1/providers/settings/abanprime')).json();
   assert.deepEqual(body.provider.credit, []);
   assert.deepEqual(body.provider.active_credit, [{ asset: 'IRT', amount: 'unlimited' }]);
 });

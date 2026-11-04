@@ -1,14 +1,15 @@
+import { financialFake } from './financialFake.js';
 import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import { test } from 'node:test';
 
 import { buildApp } from '../src/app.js';
 import { ALLOW_ALL } from './allowAll.js';
-import { normalizeOrderRequest } from '../src/lib/exchange.js';
+import { normalizeOrderRequest } from '../src/shared/infrastructure/exchange.js';
 
 const DEMO = '11111111-1111-4111-8111-111111111111';
 const REAL = '22222222-2222-4222-8222-222222222222';
-const INTENT = { 'x-marketbot-intent': 'market-order' };
+const INTENT = { 'x-marketbot-intent': 'market-order','idempotency-key':'exchange-test-key' };
 
 /** The bridge's surface, with the engine's answers decided by `answer`. */
 class FakeExchange extends EventEmitter {
@@ -78,12 +79,12 @@ const order = (over = {}) => ({
 async function app(opts = {}) {
   const exchange = opts.exchange ?? new FakeExchange(() => ({ command_id: 'c', rejected_reason: '', orders: [order()], trades: [] }));
   const pg = opts.pg ?? fakePg();
-  const a = await buildApp({ pg, redis: quietRedis, exchange, logger: false, auth: ALLOW_ALL });
+  const a = await buildApp({ financialRequests:financialFake, pg, redis: quietRedis, exchange, logger: false, auth: ALLOW_ALL });
   return { app: a, exchange, pg };
 }
 
 test('order requests are checked before anything is sent', () => {
-  const ok = normalizeOrderRequest({ symbol: 'usdt_irt', side: 'buy', user_id: DEMO, price: 100000.5, quantity: '0.12345678' });
+  const ok = normalizeOrderRequest({ symbol: 'usdt_irt', side: 'buy', user_id: DEMO, price: '100000.5', quantity: '0.12345678' });
   assert.deepEqual(ok.value, { symbol: 'USDT_IRT', side: 'buy', user_id: DEMO, price: '100000.5', quantity: '0.12345678' });
 
   const bad = [
@@ -101,27 +102,28 @@ test('placing needs the page intent header, a valid order and a demo user', asyn
   const { app: a, exchange } = await app();
   const body = { user_id: DEMO, symbol: 'USDT_IRT', side: 'buy', price: '100000', quantity: '2' };
 
-  let res = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', payload: body });
+  let res = await a.inject({ method: 'POST', url: '/backoffice/v1/exchange/orders', payload: body });
   assert.equal(res.statusCode, 403);
 
-  res = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT, payload: { ...body, price: 'x' } });
+  res = await a.inject({ method: 'POST', url: '/backoffice/v1/exchange/orders', headers: INTENT, payload: { ...body, price: 'x' } });
   assert.equal(res.statusCode, 400);
 
-  res = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT, payload: { ...body, user_id: REAL } });
+  res = await a.inject({ method: 'POST', url: '/backoffice/v1/exchange/orders', headers: INTENT, payload: { ...body, user_id: REAL } });
   assert.equal(res.statusCode, 403);
   assert.match(res.json().error, /demo/);
 
   res = await a.inject({
-    method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
+    method: 'POST', url: '/backoffice/v1/exchange/orders', headers: INTENT,
     payload: { ...body, user_id: '33333333-3333-4333-8333-333333333333' },
   });
   assert.equal(res.statusCode, 404);
   assert.equal(exchange.sent.length, 0, 'nothing reached the engine');
 
-  res = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT, payload: body });
+  res = await a.inject({ method: 'POST', url: '/backoffice/v1/exchange/orders', headers: INTENT, payload: body });
   assert.equal(res.statusCode, 201);
   assert.equal(res.json().order.status, 'open');
-  assert.deepEqual(exchange.sent, [{ kind: 'place', ...body }]);
+  assert.deepEqual(exchange.sent.map(({command_id,order_id,...rest})=>rest), [{ kind: 'place', ...body }]);
+  assert.match(exchange.sent[0].order_id,/^[0-9a-f-]{36}$/);
   await a.close();
 });
 
@@ -129,7 +131,7 @@ test("the engine's refusal comes back as 409 with its reason", async () => {
   const exchange = new FakeExchange(() => ({ command_id: 'c', rejected_reason: 'insufficient_balance', orders: [], trades: [] }));
   const { app: a } = await app({ exchange });
   const res = await a.inject({
-    method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
+    method: 'POST', url: '/backoffice/v1/exchange/orders', headers: INTENT,
     payload: { user_id: DEMO, symbol: 'USDT_IRT', side: 'buy', price: '100000', quantity: '2000' },
   });
   assert.equal(res.statusCode, 409);
@@ -140,20 +142,20 @@ test("the engine's refusal comes back as 409 with its reason", async () => {
 
 test('without the exchange tables the API says to start the engine', async () => {
   const { app: a } = await app({ pg: fakePg({ missingTables: true }) });
-  const res = await a.inject('/api/v1/exchange/users');
+  const res = await a.inject('/backoffice/v1/exchange/users');
   assert.equal(res.statusCode, 503);
   assert.match(res.json().error, /EXCHANGE_ENABLED=true/);
   await a.close();
 });
 
-test('without Kafka orders answer 503', async () => {
-  const a = await buildApp({ pg: fakePg(), redis: quietRedis, logger: false, auth: ALLOW_ALL });
+test('without Kafka, demonstrably unsent orders answer 503', async () => {
+  const a = await buildApp({ financialRequests:financialFake, pg: fakePg(), redis: quietRedis, logger: false, auth: ALLOW_ALL });
   const res = await a.inject({
-    method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
+    method: 'POST', url: '/backoffice/v1/exchange/orders', headers: INTENT,
     payload: { user_id: DEMO, symbol: 'USDT_IRT', side: 'sell', price: '1', quantity: '1' },
   });
   assert.equal(res.statusCode, 503);
-  assert.match(res.json().error, /KAFKA_BROKERS/);
+  assert.match(res.json().error,/KAFKA_BROKERS/);
   await a.close();
 });
 
@@ -161,7 +163,7 @@ test('without Kafka orders answer 503', async () => {
 test('test funds are only for demo users', async () => {
   const { app: a, exchange } = await app();
   exchange.books.set('USDT_IRT', { symbol: 'USDT_IRT', last_price: '100000', bids: [], asks: [] });
-  const res = await a.inject({ method: 'POST', url: `/api/v1/exchange/users/${REAL}/faucet`, headers: INTENT, payload: { symbol: 'USDT_IRT' } });
+  const res = await a.inject({ method: 'POST', url: `/backoffice/v1/exchange/users/${REAL}/faucet`, headers: INTENT, payload: { symbol: 'USDT_IRT' } });
   assert.equal(res.statusCode, 403);
   await a.close();
 });
@@ -173,7 +175,7 @@ test('the websocket streams the book, trades, and the subscribed user\'s orders 
 
   // The server speaks first (its status), so the listener goes on before the socket opens.
   const inbox = [];
-  const ws = await a.injectWS('/api/v1/exchange/ws', {}, {
+  const ws = await a.injectWS('/backoffice/v1/exchange/ws', {}, {
     onInit: (socket) => socket.on('message', (raw) => inbox.push(JSON.parse(String(raw)))),
   });
   const waitFor = async (type) => {
@@ -217,20 +219,20 @@ test('status says which mode the exchange trades in and whether the bot would he
   exchange.books.set('USDT_IRT', { symbol: 'USDT_IRT', trading_mode: 'live', bids: [], asks: [] });
   const cfg = { published_at: 'x', exchange_hedging: { available: true, enabled: true, simulated: true, max_notional_toman: 5_000_000 } };
   const redis = { ...quietRedis, async get(key) { return key === 'marketbot:bot:config' ? JSON.stringify(cfg) : null; } };
-  const a = await buildApp({ pg: fakePg(), redis, exchange, logger: false, auth: ALLOW_ALL });
-  const body = (await a.inject('/api/v1/exchange/status')).json();
+  const a = await buildApp({ financialRequests:financialFake, pg: fakePg(), redis, exchange, logger: false, auth: ALLOW_ALL });
+  const body = (await a.inject('/backoffice/v1/exchange/status')).json();
   assert.equal(body.trading_mode, 'live');
   assert.deepEqual(body.hedging, { bot_running: true, available: true, enabled: true, simulated: true, max_notional_toman: 5_000_000 });
   await a.close();
 
-  const offline = await buildApp({ pg: fakePg(), redis: quietRedis, exchange, logger: false, auth: ALLOW_ALL });
-  assert.deepEqual((await offline.inject('/api/v1/exchange/status')).json().hedging, { bot_running: false });
+  const offline = await buildApp({ financialRequests:financialFake, pg: fakePg(), redis: quietRedis, exchange, logger: false, auth: ALLOW_ALL });
+  assert.deepEqual((await offline.inject('/backoffice/v1/exchange/status')).json().hedging, { bot_running: false });
   await offline.close();
 });
 
 test('trades carry the venue order id, so a fill can be traced to the venue', async () => {
   const { app: a, pg } = await app();
-  await a.inject('/api/v1/exchange/trades?symbol=USDT_IRT');
+  await a.inject('/backoffice/v1/exchange/trades?symbol=USDT_IRT');
   const q = pg.queries.find((x) => x.sql.includes('FROM exchange.trades'));
   assert.match(q.sql, /venue_order_id/);
   await a.close();
@@ -256,7 +258,7 @@ test('candles are the venues\' midpoint, with volume from trades and a 24h summa
   };
   const { app: a } = await app({ pg });
 
-  const res = await a.inject('/api/v1/exchange/candles?symbol=USDT_IRT&interval=15m&limit=2');
+  const res = await a.inject('/backoffice/v1/exchange/candles?symbol=USDT_IRT&interval=15m&limit=2');
   assert.equal(res.statusCode, 200);
   const body = res.json();
   assert.equal(body.bucket_seconds, 900);
@@ -267,8 +269,8 @@ test('candles are the venues\' midpoint, with volume from trades and a 24h summa
   const candleQuery = candleParams.find((p) => p[2] === 900);
   assert.equal(candleQuery[3] % 900, 0, 'candles start on an interval boundary');
 
-  assert.equal((await a.inject('/api/v1/exchange/candles?symbol=USDT_IRT&interval=2m')).statusCode, 400);
-  assert.equal((await a.inject('/api/v1/exchange/candles?symbol=nope')).statusCode, 400);
+  assert.equal((await a.inject('/backoffice/v1/exchange/candles?symbol=USDT_IRT&interval=2m')).statusCode, 400);
+  assert.equal((await a.inject('/backoffice/v1/exchange/candles?symbol=nope')).statusCode, 400);
   await a.close();
 });
 
@@ -280,7 +282,7 @@ test('cancel-all says which orders did not cancel, and why', async () => {
     ? { rows: [{ id: 'o1', symbol: 'USDT_IRT' }, { id: 'o2', symbol: 'USDT_IRT' }] }
     : query(sql, params));
   const { app: a } = await app({ exchange, pg });
-  const res = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders/cancel-all', headers: INTENT, payload: { user_id: DEMO } });
+  const res = await a.inject({ method: 'POST', url: '/backoffice/v1/exchange/orders/cancel-all', headers: INTENT, payload: { user_id: DEMO } });
   const body = res.json();
   assert.equal(body.cancelled, 1);
   assert.equal(body.failed, 1);
@@ -301,7 +303,7 @@ function balancesRedis(entries) {
 async function liveApp(entries) {
   const exchange = new FakeExchange(() => ({ command_id: 'c', rejected_reason: '', orders: [order()], trades: [] }));
   exchange.books.set('USDT_IRT', { symbol: 'USDT_IRT', trading_mode: 'live', asks: [], bids: [] });
-  const a = await buildApp({ pg: fakePg(), redis: balancesRedis(entries), exchange, logger: false, auth: ALLOW_ALL });
+  const a = await buildApp({ financialRequests:financialFake, pg: fakePg(), redis: balancesRedis(entries), exchange, logger: false, auth: ALLOW_ALL });
   return { app: a, exchange };
 }
 
@@ -313,7 +315,7 @@ const realEntries = [
 
 test('real balances are summed per asset across exchanges, Rial read as Toman', async () => {
   const { app: a } = await liveApp(realEntries);
-  const body = (await a.inject('/api/v1/exchange/real-balances')).json();
+  const body = (await a.inject('/backoffice/v1/exchange/real-balances')).json();
   assert.equal(body.trading_mode, 'live');
   const irt = body.balances.find((b) => b.asset === 'IRT');
   assert.equal(irt.available, 300000 + 200000, '2,000,000 Rial is 200,000 Toman');
@@ -325,21 +327,21 @@ test('real balances are summed per asset across exchanges, Rial read as Toman', 
 test('live mode: no test funds, and no order bigger than the real balance', async () => {
   const { app: a, exchange } = await liveApp(realEntries);
 
-  const faucet = await a.inject({ method: 'POST', url: `/api/v1/exchange/users/${DEMO}/faucet`, headers: INTENT, payload: { symbol: 'USDT_IRT' } });
+  const faucet = await a.inject({ method: 'POST', url: `/backoffice/v1/exchange/users/${DEMO}/faucet`, headers: INTENT, payload: { symbol: 'USDT_IRT' } });
   assert.equal(faucet.statusCode, 403);
   assert.match(faucet.json().error, /live mode/);
 
   // 3 USDT at 233,000 is 699,000 Toman against 500,000 real.
-  const tooBig = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
+  const tooBig = await a.inject({ method: 'POST', url: '/backoffice/v1/exchange/orders', headers: INTENT,
     payload: { symbol: 'USDT_IRT', side: 'buy', user_id: DEMO, price: '233000', quantity: '3' } });
   assert.equal(tooBig.statusCode, 409);
   assert.equal(tooBig.json().reason, 'insufficient_real_balance');
-  const sellTooMuch = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
+  const sellTooMuch = await a.inject({ method: 'POST', url: '/backoffice/v1/exchange/orders', headers: INTENT,
     payload: { symbol: 'USDT_IRT', side: 'sell', user_id: DEMO, price: '233000', quantity: '2' } });
   assert.equal(sellTooMuch.statusCode, 409, 'only 1.5 USDT is free for real');
   assert.equal(exchange.sent.length, 0, 'nothing reached the engine');
 
-  const fits = await a.inject({ method: 'POST', url: '/api/v1/exchange/orders', headers: INTENT,
+  const fits = await a.inject({ method: 'POST', url: '/backoffice/v1/exchange/orders', headers: INTENT,
     payload: { symbol: 'USDT_IRT', side: 'buy', user_id: DEMO, price: '233000', quantity: '2' } });
   assert.equal(fits.statusCode, 201);
   assert.equal(exchange.sent.length, 1);

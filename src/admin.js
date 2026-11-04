@@ -9,8 +9,8 @@
 import readline from 'node:readline';
 
 import { config } from './config.js';
-import { AuthStore, normalizeUsername, passwordProblem, usernameProblem } from './lib/auth.js';
-import { createPool } from './lib/db.js';
+import { AuthStore, normalizeUsername, passwordProblem, usernameProblem } from './backoffice/services/auth.js';
+import { createPool } from './shared/infrastructure/db.js';
 
 async function readPassword(prompt) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });

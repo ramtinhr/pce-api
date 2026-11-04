@@ -8,6 +8,7 @@ RUN npm ci --omit=dev
 
 COPY src ./src
 COPY docs ./docs
+COPY migrations ./migrations
 
 USER node
 EXPOSE 8080

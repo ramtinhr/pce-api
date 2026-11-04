@@ -74,7 +74,7 @@ test('health answers without touching dependencies', async () => {
 
 test('endpoints needing the bot say so when it is not running', async () => {
   const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false, auth: ALLOW_ALL });
-  for (const url of ['/api/v1/order-limits', '/api/v1/arbitrage', '/api/v1/providers']) {
+  for (const url of ['/backoffice/v1/order-limits', '/backoffice/v1/arbitrage', '/backoffice/v1/providers']) {
     const res = await app.inject(url);
     assert.equal(res.statusCode, 503, url);
     assert.match(res.json().error, /marketbot serve/);
@@ -83,7 +83,7 @@ test('endpoints needing the bot say so when it is not running', async () => {
 
 test('order limits: the strictest venue that lists the pair sets the floor', async () => {
   const app = await buildApp({ pg: fakePg, redis: fakeRedis({ config: botConfig }), logger: false, auth: ALLOW_ALL });
-  const body = (await app.inject('/api/v1/order-limits')).json();
+  const body = (await app.inject('/backoffice/v1/order-limits')).json();
   assert.equal(body.strictest_min_order_qty, 1);
   assert.equal(body.strictest_provider, 'nobitex');
 });
@@ -91,8 +91,8 @@ test('order limits: the strictest venue that lists the pair sets the floor', asy
 test('order audit validates before spending a job', async () => {
   const redis = fakeRedis({ config: botConfig });
   const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
-  assert.equal((await app.inject('/api/v1/order-audit?limit=0')).statusCode, 400);
-  assert.equal((await app.inject('/api/v1/order-audit?execution_id=x')).statusCode, 400);
+  assert.equal((await app.inject('/backoffice/v1/order-audit?limit=0')).statusCode, 400);
+  assert.equal((await app.inject('/backoffice/v1/order-audit?execution_id=x')).statusCode, 400);
   assert.equal(redis.pushed.length, 0);
 });
 
@@ -100,7 +100,7 @@ test('order audit passes options to the bot in its own field names', async () =>
   const redis = fakeRedis({ config: botConfig, answer: () => ({ ok: true, status: 200, data: { trades: [] } }) });
   const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
   const id = '3207138b-dc40-497d-b406-82714fd7ca49';
-  const res = await app.inject(`/api/v1/order-audit?limit=5&include_simulated=true&execution_id=${id}&qty_tolerance_pct=bad`);
+  const res = await app.inject(`/backoffice/v1/order-audit?limit=5&include_simulated=true&execution_id=${id}&qty_tolerance_pct=bad`);
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.json(), { trades: [] });
   assert.equal(redis.pushed[0].method, 'order_audit');
@@ -110,7 +110,7 @@ test('order audit passes options to the bot in its own field names', async () =>
 test('a bot-side failure keeps its status', async () => {
   const redis = fakeRedis({ config: botConfig, answer: () => ({ ok: false, status: 500, error: 'no startup baseline' }) });
   const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
-  const res = await app.inject('/api/v1/arbitrage-executions/trade-report');
+  const res = await app.inject('/backoffice/v1/arbitrage-executions/trade-report');
   assert.equal(res.statusCode, 500);
   assert.deepEqual(res.json(), { error: 'no startup baseline' });
 });
@@ -123,7 +123,7 @@ test('a silent bot times out as 504 rather than hanging', async () => {
 
 test('only the API is served: the dashboard lives in marketbot-web', async () => {
   const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false, auth: ALLOW_ALL });
-  for (const url of ['/', '/dashboard', '/static/app.js', '/api/v1/nope']) {
+  for (const url of ['/', '/dashboard', '/static/app.js', '/backoffice/v1/nope']) {
     const res = await app.inject(url);
     assert.equal(res.statusCode, 404, url);
     assert.ok(res.json().error, `${url} should answer the JSON error shape`);
@@ -134,7 +134,7 @@ test('CORS preflight admits every method and header the dashboard sends', async 
   const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false, auth: ALLOW_ALL });
   const res = await app.inject({
     method: 'OPTIONS',
-    url: '/api/v1/providers/settings/wallex',
+    url: '/backoffice/v1/providers/settings/wallex',
     headers: {
       origin: 'https://dashboard.example',
       'access-control-request-method': 'PATCH',
@@ -149,7 +149,7 @@ test('CORS preflight admits every method and header the dashboard sends', async 
 test('projection filters reject bad input before querying', async () => {
   const app = await buildApp({ pg: fakePg, redis: fakeRedis(), logger: false, auth: ALLOW_ALL });
   for (const q of ['sort=evil', 'simulated=maybe', 'from=garbage', 'min_net_profit=abc']) {
-    const res = await app.inject(`/api/v1/opportunity-projections?${q}`);
+    const res = await app.inject(`/backoffice/v1/opportunity-projections?${q}`);
     assert.equal(res.statusCode, 400, q);
   }
 });
@@ -176,12 +176,12 @@ test('manual quote validates before spending a job and forwards in bot field nam
   const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
 
   for (const body of [{ symbol: 'USDT_IRT', side: 'buy' }, { symbol: 'FOO_IRT', side: 'buy', quantity: 1 }, { symbol: 'USDT_IRT', side: 'buy', price: -1 }, { symbol: 'USDT_IRT', side: 'buy', quantity: 1, providers: ['kraken'] }]) {
-    const res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders/quote', payload: body });
+    const res = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders/quote', payload: body });
     assert.equal(res.statusCode, 400, JSON.stringify(body));
   }
   assert.equal(redis.pushed.length, 0);
 
-  const res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders/quote', payload: { symbol: 'usdt_irt', side: 'sell', price: '231000', rest_remainder: true } });
+  const res = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders/quote', payload: { symbol: 'usdt_irt', side: 'sell', price: '231000', rest_remainder: true } });
   assert.equal(res.statusCode, 200);
   assert.equal(redis.pushed[0].method, 'manual_order.quote');
   assert.deepEqual(redis.pushed[0].params, {
@@ -193,14 +193,14 @@ test('placing a manual order needs the intent header, an enabled desk and a prev
   const redis = fakeRedis({ config: manualConfig, answer: () => ({ ok: true, status: 200, data: { order: {}, legs: [] } }) });
   const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
 
-  let res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders', payload: placeBody });
+  let res = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders', payload: placeBody });
   assert.equal(res.statusCode, 403, 'no intent header');
 
-  res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders', headers: INTENT, payload: { ...placeBody, expected_avg_price: 0 } });
+  res = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders', headers: INTENT, payload: { ...placeBody, expected_avg_price: 0 } });
   assert.equal(res.statusCode, 400, 'no preview figures');
   assert.equal(redis.pushed.length, 0);
 
-  res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders', headers: INTENT, payload: placeBody });
+  res = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders', headers: INTENT, payload: placeBody });
   assert.equal(res.statusCode, 201);
   assert.equal(redis.pushed[0].method, 'manual_order.place');
   assert.equal(redis.pushed[0].params.client_request_id, placeBody.client_request_id);
@@ -208,7 +208,7 @@ test('placing a manual order needs the intent header, an enabled desk and a prev
 
   const disabled = fakeRedis({ config: { ...manualConfig, manual_orders: { available: true, enabled: false } } });
   const app2 = await buildApp({ pg: fakePg, redis: disabled, logger: false, auth: ALLOW_ALL });
-  res = await app2.inject({ method: 'POST', url: '/api/v1/manual-orders', headers: INTENT, payload: placeBody });
+  res = await app2.inject({ method: 'POST', url: '/backoffice/v1/manual-orders', headers: INTENT, payload: placeBody });
   assert.equal(res.statusCode, 403);
   assert.equal(disabled.pushed.length, 0);
 });
@@ -216,7 +216,7 @@ test('placing a manual order needs the intent header, an enabled desk and a prev
 test('a bot without the manual desk is reported, not sent unknown jobs', async () => {
   const redis = fakeRedis({ config: botConfig });
   const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
-  const res = await app.inject({ method: 'POST', url: '/api/v1/manual-orders/quote', payload: { symbol: 'USDT_IRT', side: 'buy', quantity: 1 } });
+  const res = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders/quote', payload: { symbol: 'USDT_IRT', side: 'buy', quantity: 1 } });
   assert.equal(res.statusCode, 503);
   assert.equal(redis.pushed.length, 0);
 });
@@ -228,13 +228,13 @@ test('manual cancel checks ids and intent, and a refused placement keeps its sta
   const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
   const id = '3207138b-dc40-497d-b406-82714fd7ca49';
 
-  assert.equal((await app.inject({ method: 'POST', url: `/api/v1/manual-orders/${id}/cancel` })).statusCode, 403);
-  assert.equal((await app.inject({ method: 'POST', url: '/api/v1/manual-orders/nope/cancel', headers: INTENT })).statusCode, 400);
-  const res = await app.inject({ method: 'POST', url: `/api/v1/manual-orders/${id}/cancel`, headers: INTENT, payload: {} });
+  assert.equal((await app.inject({ method: 'POST', url: `/backoffice/v1/manual-orders/${id}/cancel` })).statusCode, 403);
+  assert.equal((await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders/nope/cancel', headers: INTENT })).statusCode, 400);
+  const res = await app.inject({ method: 'POST', url: `/backoffice/v1/manual-orders/${id}/cancel`, headers: INTENT, payload: {} });
   assert.equal(res.statusCode, 200);
   assert.deepEqual(redis.pushed[0].params, { order_id: id, leg_id: '' });
 
-  const placed = await app.inject({ method: 'POST', url: '/api/v1/manual-orders', headers: INTENT, payload: placeBody });
+  const placed = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders', headers: INTENT, payload: placeBody });
   assert.equal(placed.statusCode, 409);
   assert.deepEqual(placed.json(), { error: 'the books moved' });
 });
@@ -249,12 +249,12 @@ test('manual order list groups legs under their order and hides the stored plan'
     },
   };
   const app = await buildApp({ pg, redis: fakeRedis(), logger: false, auth: ALLOW_ALL });
-  const body = (await app.inject('/api/v1/manual-orders')).json();
+  const body = (await app.inject('/backoffice/v1/manual-orders')).json();
   assert.equal(body.count, 1);
   assert.equal(body.orders[0].plan, undefined);
   assert.equal(body.orders[0].error_message, undefined);
   assert.equal(body.orders[0].legs[0].provider, 'wallex');
-  assert.equal((await app.inject('/api/v1/manual-orders?status=evil')).statusCode, 400);
+  assert.equal((await app.inject('/backoffice/v1/manual-orders?status=evil')).statusCode, 400);
 });
 
 test('provider quotes are served from Redis and config alone, with no bot job', async () => {
@@ -265,7 +265,7 @@ test('provider quotes are served from Redis and config alone, with no bot job', 
   redis.get = async (key) => (key === 'marketbot:prices:USDT_IRT' ? JSON.stringify(snapshot) : get(key));
 
   const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
-  const res = await app.inject('/api/v1/provider-quotes?symbol=USDT_IRT');
+  const res = await app.inject('/backoffice/v1/provider-quotes?symbol=USDT_IRT');
   assert.equal(res.statusCode, 200);
   const body = res.json();
   assert.equal(body.symbol, 'USDT_IRT');
@@ -275,6 +275,6 @@ test('provider quotes are served from Redis and config alone, with no bot job', 
   assert.equal(redis.pushed.length, 0, 'must not queue a live exchange call');
 
   // A pair with nothing cached is still a list of venues, not a 404.
-  const empty = (await app.inject('/api/v1/provider-quotes?symbol=BTC_IRT')).json();
+  const empty = (await app.inject('/backoffice/v1/provider-quotes?symbol=BTC_IRT')).json();
   assert.ok(empty.providers.every((p) => p.status === 'no_quote'));
 });

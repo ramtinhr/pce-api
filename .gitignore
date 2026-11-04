@@ -1,3 +1,7 @@
 node_modules/
 .env
 *.log
+
+# Local wallet secrets
+local-wallet/
+**/recovery.encrypted.json

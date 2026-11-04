@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { exchangeDb } from './pglite.js';
-import { Withdrawals } from '../src/lib/withdrawals.js';
+import { Withdrawals } from '../src/backoffice/services/withdrawals.js';
 import { buildApp } from '../src/app.js';
 import { ALLOW_ALL } from './allowAll.js';
 
@@ -17,12 +17,18 @@ test('withdrawal review keeps requests, reservations and audit history atomic', 
     note TEXT, bank_account_id UUID, recipient_type TEXT, beneficiary_name TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
   const service = new Withdrawals(pg);
+  const review=service.review.bind(service);
+  service.review=(...args)=>review(...args,randomUUID());
   async function seed(asset = 'IRT', amount = '100') {
     const user = randomUUID(), id = randomUUID();
     await pg.query('INSERT INTO exchange.users(id, username, display_name) VALUES ($1,$2,$2)', [user, user]);
     await pg.query('INSERT INTO exchange.wallets(user_id, asset, available, frozen) VALUES ($1,$2,1000,$3)', [user, asset, amount]);
     await pg.query(`INSERT INTO miniapp_withdrawals(id,user_id,exchange_user_id,asset,amount,destination,network,beneficiary_name)
       VALUES ($1,1,$2,$3,$4,$5,$6,'Recipient')`, [id,user,asset,amount,asset === 'IRT' ? iban : 'T'.repeat(34),asset === 'IRT' ? null : 'TRC20']);
+    await pg.query(`INSERT INTO exchange.wallet_entries(wallet_id,user_id,asset,kind,amount,available_delta,frozen_delta,available_after,frozen_after,locked_after,actor,reference_type,reference_id)
+      SELECT id,user_id,asset,'opening',1000+$3::numeric,1000+$3::numeric,0,1000+$3::numeric,0,0,'test',NULL,NULL FROM exchange.wallets WHERE user_id=$1 AND asset=$2`,[user,asset,amount]);
+    await pg.query(`INSERT INTO exchange.wallet_entries(wallet_id,user_id,asset,kind,amount,available_delta,frozen_delta,available_after,frozen_after,locked_after,actor,reference_type,reference_id)
+      SELECT id,user_id,asset,'freeze',$3::numeric,-$3::numeric,$3::numeric,1000,$3::numeric,0,'test','withdrawal',$4 FROM exchange.wallets WHERE user_id=$1 AND asset=$2`,[user,asset,amount,id]);
     return (await service.list()).withdrawals.find(w => w.id === id);
   }
   const wallet = async w => (await pg.query('SELECT available::text, frozen::text FROM exchange.wallets WHERE user_id=$1', [w.exchange_user_id])).rows[0];
@@ -40,7 +46,7 @@ test('withdrawal review keeps requests, reservations and audit history atomic', 
     assert.equal(Number((await wallet(w)).available), 1000);
     await assert.rejects(service.review(w.id, 'paid', body(approved), actor), { statusCode: 409 });
     await assert.rejects(service.review(w.id, 'reject', body(paid), actor), { statusCode: 409 });
-    assert.equal((await pg.query('SELECT count(*)::int AS n FROM exchange.wallet_entries WHERE reference_id=$1', [w.id])).rows[0].n, 1);
+    assert.equal((await pg.query('SELECT count(*)::int AS n FROM exchange.wallet_entries WHERE reference_id=$1', [w.id])).rows[0].n, 2);
   });
   await t.test('rejection releases pending and processing reservations', async () => {
     for (const approve of [false, true]) {
@@ -101,17 +107,17 @@ test('withdrawal review keeps requests, reservations and audit history atomic', 
     const app = await buildApp({ pg, redis: {}, auth: ALLOW_ALL, logger: false });
     try {
       const w = await seed();
-      const res = await app.inject(`/api/v1/withdrawals?status=pending&q=${w.id}&page_size=10`);
+      const res = await app.inject(`/backoffice/v1/withdrawals?status=pending&q=${w.id}&page_size=10`);
       assert.equal(res.statusCode, 200, res.body);
       assert.equal(res.json().total, 1);
       assert.equal(res.json().withdrawals[0].amount, '100');
-      const blocked = await app.inject({ method: 'POST', url: `/api/v1/withdrawals/${w.id}/approve`, payload: body(w) });
+      const blocked = await app.inject({ method: 'POST', url: `/backoffice/v1/withdrawals/${w.id}/approve`, payload: body(w) });
       assert.equal(blocked.statusCode, 403);
-      const approved = await app.inject({ method: 'POST', url: `/api/v1/withdrawals/${w.id}/approve`, payload: body(w), headers: { 'x-marketbot-intent': 'withdrawal-review' } });
+      const approved = await app.inject({ method: 'POST', url: `/backoffice/v1/withdrawals/${w.id}/approve`, payload: body(w), headers: { 'x-marketbot-intent': 'withdrawal-review','idempotency-key':randomUUID() } });
       assert.equal(approved.statusCode, 200, approved.body);
-      assert.equal((await app.inject('/api/v1/withdrawals?status=invalid')).statusCode, 400);
+      assert.equal((await app.inject('/backoffice/v1/withdrawals?status=invalid')).statusCode, 400);
     } finally { await app.close(); }
     const locked = await buildApp({ pg, redis: {}, auth: { ...ALLOW_ALL, authenticate: async () => null }, logger: false });
-    try { assert.equal((await locked.inject('/api/v1/withdrawals')).statusCode, 401); } finally { await locked.close(); }
+    try { assert.equal((await locked.inject('/backoffice/v1/withdrawals')).statusCode, 401); } finally { await locked.close(); }
   });
 });
