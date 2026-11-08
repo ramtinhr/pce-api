@@ -550,6 +550,41 @@ paths:
           description: Gateway temporarily unavailable
         "503":
           description: Verification or wallet credit pending; retry with backoff
+  /v1/p2p/market:
+    get:
+      operationId: listCustomerP2PMarket
+      tags: [Customer]
+      summary: List available P2P receive requests from other customers
+      description: Returns up to 100 available requests, newest first. Excludes own, reserved and underfunded requests. Bank details are disclosed only after reservation. Availability is rechecked when reserving.
+      security:
+        - customerBearer: []
+      responses:
+        '200':
+          description: Available requests with exact whole Toman amounts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders]
+                properties:
+                  orders:
+                    type: array
+                    maxItems: 100
+                    items:
+                      type: object
+                      required: [id, remaining, created_at]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        remaining:
+                          type: string
+                          pattern: '^[0-9]+$'
+                        created_at:
+                          type: string
+                          format: date-time
+        '401':
+          description: Customer bearer session required
   /v1/p2p/orders:
     get:
       operationId: listCustomerP2POrders
