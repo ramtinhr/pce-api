@@ -5727,6 +5727,479 @@ paths:
           schema:
             type: string
             format: uuid
+  /v1/orders:
+    get:
+      operationId: customerListOrders
+      tags:
+        - Customer
+      summary: List the signed-in customer’s exchange orders
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ExchangeOrderRow"
+        "400":
+          description: Invalid request
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Order, balance, or offer conflict
+        "503":
+          description: Exchange unavailable
+      parameters:
+        - name: symbol
+          in: query
+          schema: &a11
+            type: string
+            pattern: ^[A-Z0-9]{2,15}_IRT$
+            example: USDT_IRT
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum:
+              - open
+              - history
+              - all
+            default: open
+    post:
+      operationId: customerPlaceOrder
+      tags:
+        - Customer
+      summary: Submit an exchange order through Kafka to the matching engine
+      security:
+        - customerBearer: []
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order:
+                    $ref: "#/components/schemas/ExchangeOrderRow"
+                  trades:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EngineTrade"
+        "400":
+          description: Invalid request
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Order, balance, or offer conflict
+        "503":
+          description: Exchange unavailable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                symbol: *a11
+                side:
+                  type: string
+                  enum:
+                    - buy
+                    - sell
+                price: &a12
+                  type: string
+                  pattern: ^\d{1,15}(\.\d{1,8})?$
+                  description: Positive decimal amount with at most eight fractional digits.
+                quantity: *a12
+                type:
+                  type: string
+                  enum:
+                    - limit
+                    - market
+                  default: limit
+              required:
+                - symbol
+                - side
+                - quantity
+              description: Identity comes from the customer session. Limit orders require
+                price. Market orders sweep available depth through the Kafka
+                matching engine and cancel any unfilled remainder.
+  /v1/orders/{id}/cancel:
+    post:
+      operationId: customerCancelOrder
+      tags:
+        - Customer
+      summary: Cancel the customer’s exchange order through the matching engine
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order:
+                    $ref: "#/components/schemas/ExchangeOrderRow"
+                  trades:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EngineTrade"
+        "400":
+          description: Invalid request
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Order, balance, or offer conflict
+        "503":
+          description: Exchange unavailable
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+  /v1/trades:
+    get:
+      operationId: customerListTrades
+      tags:
+        - Customer
+      summary: List the signed-in customer’s exchange fills
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  trades:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EngineTrade"
+        "400":
+          description: Invalid request
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Order, balance, or offer conflict
+        "503":
+          description: Exchange unavailable
+      parameters:
+        - name: symbol
+          in: query
+          schema:
+            type: string
+            pattern: ^[A-Z0-9]{2,15}_IRT$
+            example: USDT_IRT
+  /v1/auction/orders:
+    get:
+      operationId: customerListAuctionOrders
+      tags:
+        - Customer
+      summary: List the signed-in customer’s auction orders
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ExchangeOrderRow"
+        "400":
+          description: Invalid request
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Order, balance, or offer conflict
+        "503":
+          description: Exchange unavailable
+      parameters:
+        - name: symbol
+          in: query
+          schema: &a13
+            type: string
+            pattern: ^[A-Z0-9]{2,15}_IRT$
+            example: USDT_IRT
+        - name: scope
+          in: query
+          schema:
+            type: string
+            enum:
+              - open
+              - history
+              - all
+            default: open
+    post:
+      operationId: customerPlaceAuctionOrder
+      tags:
+        - Customer
+      summary: Place an order on the shared Mini App auction book
+      security:
+        - customerBearer: []
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order:
+                    $ref: "#/components/schemas/ExchangeOrderRow"
+                  trades:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EngineTrade"
+        "400":
+          description: Invalid request
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Order, balance, or offer conflict
+        "503":
+          description: Exchange unavailable
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                symbol: *a13
+                side:
+                  type: string
+                  enum:
+                    - buy
+                    - sell
+                price: &a14
+                  type: string
+                  pattern: ^\d{1,15}(\.\d{1,8})?$
+                  description: Positive decimal amount with at most eight fractional digits.
+                quantity: *a14
+                description:
+                  type: string
+                  maxLength: 120
+              required:
+                - symbol
+                - side
+                - price
+                - quantity
+  /v1/auction/orders/{id}/cancel:
+    post:
+      operationId: customerCancelAuctionOrder
+      tags:
+        - Customer
+      summary: Cancel an owned auction order and release its remaining hold
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order:
+                    $ref: "#/components/schemas/ExchangeOrderRow"
+        "400":
+          description: Invalid request
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Order, balance, or offer conflict
+        "503":
+          description: Exchange unavailable
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+  /v1/auction/orders/cancel-all:
+    post:
+      operationId: customerCancelAllAuctionOrders
+      tags:
+        - Customer
+      summary: Cancel all owned open auction orders, optionally on one pair
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ExchangeOrderRow"
+        "400":
+          description: Invalid request
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Order, balance, or offer conflict
+        "503":
+          description: Exchange unavailable
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                symbol:
+                  type: string
+                  pattern: ^[A-Z0-9]{2,15}_IRT$
+                  example: USDT_IRT
+  /v1/auction/offers/{id}/take:
+    post:
+      operationId: customerTakeAuctionOffer
+      tags:
+        - Customer
+      summary: Take a specific auction offer at its posted price
+      security:
+        - customerBearer: []
+      responses:
+        "201":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  order:
+                    $ref: "#/components/schemas/ExchangeOrderRow"
+                  trades:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EngineTrade"
+        "400":
+          description: Invalid request
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Order, balance, or offer conflict
+        "503":
+          description: Exchange unavailable
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                quantity:
+                  type: string
+                  pattern: ^\d{1,15}(\.\d{1,8})?$
+                  description: Positive decimal amount with at most eight fractional digits.
+              required:
+                - quantity
+      description: Matches only this offer, never rests a remainder, and rejects own,
+        closed, or insufficient offers.
+  /v1/auction/{symbol}:
+    get:
+      operationId: customerAuctionBook
+      tags:
+        - Customer
+      summary: Read the shared auction book, open offers and recent fills
+      security: []
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  symbol: &a16
+                    type: string
+                    pattern: ^[A-Z0-9]{2,15}_IRT$
+                    example: USDT_IRT
+                  book:
+                    $ref: "#/components/schemas/MarketDepth"
+                  offers:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        side:
+                          type: string
+                          enum:
+                            - buy
+                            - sell
+                        price: &a15
+                          type: string
+                          pattern: ^\d{1,15}(\.\d{1,8})?$
+                          description: Positive decimal amount with at most eight fractional digits.
+                        remaining: *a15
+                        description:
+                          type: string
+                  trades:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EngineTrade"
+        "400":
+          description: Invalid request
+        "409":
+          description: Order, balance, or offer conflict
+        "503":
+          description: Exchange unavailable
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema: *a16
+  /v1/market/ws:
+    get:
+      operationId: customerMarketWebSocket
+      tags:
+        - Customer
+      summary: Subscribe to customer trading updates over WebSocket
+      security:
+        - customerTradingCookie: []
+      description: WebSocket upgrade endpoint used through the same-origin frontend
+        proxy. The HttpOnly customer session cookie authenticates subscriptions.
+        Send {"type":"subscribe","symbol":"USDT_IRT"}. Receives depth, trades,
+        user, balances, auction_book, auction_offers, auction_trades and
+        auction_user events. Private events are scoped to the authenticated
+        customer. Cross-origin browser connections are rejected.
+      responses:
+        "101":
+          description: WebSocket upgrade accepted; a valid customer session is required to
+            subscribe.
 components:
   securitySchemes:
     sessionCookie:
@@ -5742,6 +6215,11 @@ components:
     customerBearer:
       type: http
       scheme: bearer
+    customerTradingCookie:
+      type: apiKey
+      in: cookie
+      name: marketbot_customer_session
+      description: HttpOnly cookie forwarded by the frontend WebSocket proxy.
   parameters:
     AdminId:
       name: id
