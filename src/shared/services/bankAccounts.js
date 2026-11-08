@@ -1,6 +1,7 @@
 // Shared data contract with marketbot-api/src/lib/bankAccounts.js.
 // Both apps deploy independently and use the same PostgreSQL table.
 import { randomUUID } from 'node:crypto';
+import { withTransaction } from '../infrastructure/db.js';
 
 const error = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -22,6 +23,12 @@ export function normalizeBankAccount(body) {
   }
   return { iban, label, holder_name };
 }
+async function editableCustomer(c, userId) {
+  const {rows} = await c.query('SELECT status FROM exchange.users WHERE id=$1 FOR SHARE',[userId]);
+  if(!rows.length) throw error(404,'user_not_found','no such user');
+  if(rows[0].status==='closed') throw error(409,'user_closed','the user is closed and can no longer be changed');
+}
+
 export class BankAccounts {
   constructor(pg) { this.pg = pg; }
   async ready() {
@@ -54,7 +61,14 @@ export class BankAccounts {
     if (!rows.length) throw error(404, 'bank_account_not_found', 'bank account not found');
     return rows[0];
   }
-  async add(userId, body) {
+  async add(userId, body, actor) {
+    if (actor) return withTransaction(this.pg, async c => {
+      this.validateUser(userId);
+      await editableCustomer(c,userId);
+      const account = await new BankAccounts(c).add(userId, body);
+      await c.query("INSERT INTO public.marketbot_customer_audit(user_id,actor,action,after_record) VALUES($1,$2,'bank.added',$3)",[userId,actor,JSON.stringify(account)]);
+      return account;
+    });
     this.validateUser(userId); const account = normalizeBankAccount(body); await this.ready();
     try {
       const { rows } = await this.pg.query(`INSERT INTO public.marketbot_bank_accounts (id, exchange_user_id, label, holder_name, iban) VALUES ($1, $2, $3, $4, $5) RETURNING ${COLUMNS}`,
@@ -65,7 +79,40 @@ export class BankAccounts {
       throw err;
     }
   }
-  async remove(userId, id) {
+  async update(userId, id, body, actor) {
+    const account = normalizeBankAccount(body);
+    return withTransaction(this.pg, async c => {
+      this.validateUser(userId);
+      await editableCustomer(c,userId);
+      if (!UUID.test(String(id))) throw error(404,'bank_account_not_found','bank account not found');
+      await new BankAccounts(c).ready();
+      await c.query('SELECT id FROM public.marketbot_bank_accounts WHERE id=$1 AND exchange_user_id=$2 FOR UPDATE',[id,userId]);
+      const service = new BankAccounts(c);
+      const before = await service.get(userId,id);
+      let rows;
+      try {
+        ({rows} = await c.query(`UPDATE public.marketbot_bank_accounts SET label=$3,holder_name=$4,iban=$5 WHERE exchange_user_id=$1 AND id=$2 AND archived_at IS NULL RETURNING ${COLUMNS}`, [userId,id,account.label,account.holder_name,account.iban]));
+      } catch(err) {
+        if(err.code==='23505') throw error(409,'bank_account_exists','this IBAN is already saved');
+        throw err;
+      }
+      if(!rows.length) throw error(404,'bank_account_not_found','bank account not found');
+      await c.query("INSERT INTO public.marketbot_customer_audit(user_id,actor,action,before_record,after_record) VALUES($1,$2,'bank.updated',$3,$4)",[userId,actor,JSON.stringify(before),JSON.stringify(rows[0])]);
+      return rows[0];
+    });
+  }
+  async remove(userId, id, actor) {
+    if (actor) return withTransaction(this.pg, async c => {
+      this.validateUser(userId);
+      await editableCustomer(c,userId);
+      if (!UUID.test(String(id))) throw error(404,'bank_account_not_found','bank account not found');
+      await new BankAccounts(c).ready();
+      await c.query('SELECT id FROM public.marketbot_bank_accounts WHERE id=$1 AND exchange_user_id=$2 FOR UPDATE',[id,userId]);
+      const service = new BankAccounts(c);
+      const account = await service.get(userId,id);
+      await service.remove(userId,id);
+      await c.query("INSERT INTO public.marketbot_customer_audit(user_id,actor,action,before_record) VALUES($1,$2,'bank.archived',$3)",[userId,actor,JSON.stringify(account)]);
+    });
     this.validateUser(userId);
     if (!UUID.test(String(id))) throw error(404, 'bank_account_not_found', 'bank account not found');
     await this.ready();

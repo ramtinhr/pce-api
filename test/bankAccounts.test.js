@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { PGlite } from '@electric-sql/pglite';
+import { exchangeDb } from './pglite.js';
 import { buildApp } from '../src/app.js';
 import { ALLOW_ALL } from './allowAll.js';
 import { BankAccounts } from '../src/shared/services/bankAccounts.js';
@@ -10,11 +10,13 @@ const other = '00000000-0000-4000-8000-000000000002';
 const account = { label: 'اصلی', holder_name: 'کاربر آزمایشی', iban: 'IR820540102680020817909002' };
 
 test('saved bank accounts persist, are scoped by exchange user, reject duplicates and archive safely', async t => {
-  const db = new PGlite(); t.after(() => db.close());
-  const pg = { query: (sql, params) => params ? db.query(sql, params).then(r => ({ ...r, rowCount: r.affectedRows })) : db.exec(sql).then(results => results.at(-1)) };
+  // Admin bank changes now commit with a customer audit record. Use the full
+  // migrated schema and transaction-capable pool, just as production does.
+  const pg = await exchangeDb(); t.after(() => pg.end());
+  const db = pg.db;
+  for (const id of [user,other]) await pg.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)',[id,id]);
   const app = await buildApp({ pg, redis: {}, auth: ALLOW_ALL, logger: false });
   t.after(() => app.close());
-  app.users.get = async id => ({ id });
   const create = await app.inject({ method: 'POST', url: `/backoffice/v1/users/${other}/bank-accounts`, payload: account });
   assert.equal(create.statusCode, 201, create.body);
   const coreId = create.json().account.id;

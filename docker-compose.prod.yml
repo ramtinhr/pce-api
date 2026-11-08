@@ -26,6 +26,9 @@ services:
       # The bot's Redis requires a password; fail the deploy loudly rather
       # than start an api that crash-loops on NOAUTH.
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env - same value as the bot's}
+    # Operator-managed configuration persists across image deployments.
+    volumes:
+      - ./config:/etc/marketbot:ro
     network_mode: host
     restart: unless-stopped
     healthcheck:

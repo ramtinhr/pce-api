@@ -3449,6 +3449,41 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/MovementConflict"
+  /backoffice/v1/users/{id}/history:
+    get:
+      operationId: getCustomerHistory
+      tags: [Users]
+      summary: Paginated customer activity or admin change history
+      description: Scoped to one customer. Decimal amounts are returned as strings. Provider secrets and authentication sessions are excluded.
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - name: type
+          in: query
+          schema:
+            type: string
+            default: audit
+            enum: [audit, orders, trades, payments, deposits, withdrawals, p2p, offers, bank_withdrawals, rial_trades]
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 50}
+        - name: offset
+          in: query
+          schema: {type: integer, minimum: 0, default: 0}
+      responses:
+        '200':
+          description: Records ordered newest first; next_offset is null on the last page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  records:
+                    type: array
+                    items: {type: object, additionalProperties: true}
+                  next_offset: {type: [integer, 'null']}
+        '400': {description: Invalid user ID or history type}
+        '401': {description: Not signed in}
+        '404': {description: User not found}
   /backoffice/v1/users/{id}/entries:
     get:
       operationId: listWalletEntries
@@ -4333,6 +4368,27 @@ paths:
         schema:
           type: string
           format: uuid
+    patch:
+      operationId: updateUserBankAccount
+      tags: [Wallets]
+      summary: Edit a saved bank account with an atomic audit record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label, holder_name, iban]
+              properties:
+                label: {type: string, maxLength: 80}
+                holder_name: {type: string, maxLength: 120}
+                iban: {type: string}
+      responses:
+        '200': {description: Updated bank account}
+        '400': {description: Invalid bank account}
+        '401': {description: Not signed in}
+        '404': {description: User or account not found}
+        '409': {description: IBAN already saved}
     delete:
       operationId: deleteUserBankAccount
       tags:

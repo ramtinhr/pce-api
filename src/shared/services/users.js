@@ -214,20 +214,21 @@ export class UserService {
     return rows[0];
   }
 
-  async update(id, body) {
+  async update(id, body, actor = 'system') {
     parseUserId(id);
     const v = normalizeUserInput(body);
     const params = [id];
     const sets = Object.entries(v).map(([column, value]) => `${column} = $${params.push(value)}`);
     return this.#run(() =>
       withTransaction(this.pg, async (c) => {
-        const current = await c.query('SELECT status FROM exchange.users WHERE id = $1 FOR UPDATE', [id]);
+        const current = await c.query(`SELECT ${USER_COLUMNS} FROM exchange.users u WHERE u.id = $1 FOR UPDATE`, [id]);
         if (!current.rows.length) throw httpError(404, 'no such user');
         if (current.rows[0].status === 'closed') throw httpError(409, 'the user is closed and can no longer be changed');
         const { rows } = await c.query(
           `UPDATE exchange.users u SET ${sets.join(', ')}, updated_at = now() WHERE u.id = $1 RETURNING ${USER_COLUMNS}`,
           params,
         );
+        await c.query(`INSERT INTO public.marketbot_customer_audit(user_id,actor,action,before_record,after_record) VALUES($1,$2,'profile.updated',$3,$4)`, [id,actor,JSON.stringify(current.rows[0]),JSON.stringify(rows[0])]);
         return rows[0];
       }),
     );
@@ -237,7 +238,7 @@ export class UserService {
    * Moves a user to another status. Suspending and closing need a reason.
    * Closing needs every wallet empty and no open orders, and closes the wallets.
    */
-  async setStatus(id, body) {
+  async setStatus(id, body, actor = 'system') {
     parseUserId(id);
     const status = body?.status;
     if (!USER_STATUSES.includes(status)) throw httpError(400, `status must be one of ${USER_STATUSES.join(', ')}`);
@@ -247,7 +248,7 @@ export class UserService {
       withTransaction(this.pg, async (c) => {
         // FOR UPDATE: an order placed meanwhile (the engine reads the status
         // FOR SHARE) commits before this, or sees the new status.
-        const current = await c.query('SELECT status FROM exchange.users WHERE id = $1 FOR UPDATE', [id]);
+        const current = await c.query(`SELECT ${USER_COLUMNS} FROM exchange.users u WHERE u.id = $1 FOR UPDATE`, [id]);
         if (!current.rows.length) throw httpError(404, 'no such user');
         const previous = current.rows[0].status;
         if (previous === status) throw httpError(409, `the user is already ${status}`);
@@ -275,6 +276,7 @@ export class UserService {
             WHERE u.id = $1 RETURNING ${USER_COLUMNS}`,
           [id, status, reason],
         );
+        await c.query(`INSERT INTO public.marketbot_customer_audit(user_id,actor,action,before_record,after_record) VALUES($1,$2,'status.changed',$3,$4)`, [id,actor,JSON.stringify(current.rows[0]),JSON.stringify(rows[0])]);
         return { user: rows[0], previous_status: previous };
       }),
     );

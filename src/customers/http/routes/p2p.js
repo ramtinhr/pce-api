@@ -2,6 +2,7 @@ import { P2P } from '../../../shared/services/p2p.js';
 export default async function p2pRoutes(app,{ requireCustomer }) {
   const p2p=new P2P(app.pg);
   const guard={preHandler:requireCustomer};
+  app.get('/p2p/market',guard,req=>p2p.market(req.customer.id));
   app.get('/p2p/orders',guard,req=>p2p.orders(req.customer.id));
   app.post('/p2p/orders',guard,req=>p2p.place(req.customer.id,req.body,req.headers['idempotency-key']));
   app.post('/p2p/orders/:id/cancel',guard,req=>p2p.cancel(req.customer.id,req.params.id));

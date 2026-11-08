@@ -400,3 +400,34 @@ same as before this source reorganization.
 verified wallet crediting, webhook handling and background recovery are described
 in [Customer payments](docs/customer-payments.md). Gateway adapters are independent
 of the payment use cases and wallet service; configure `PAYMENT_PROVIDER` to enable.
+
+### Customer management in the backoffice
+
+The dashboard's **Customers** workspace uses the existing authenticated admin
+session. It provides searchable real/demo accounts, profile and status edits,
+exact wallet balances and ledger adjustments, saved bank accounts, and paginated
+orders, trades, payment, crypto and P2P history. `GET /backoffice/v1/users/:id/history`
+accepts a documented `type`, `limit` and `offset`; all queries are customer-scoped.
+It exposes operational records, not customer page views or click tracking.
+
+Apply `npm run migrate` before deploying this version. Migration
+`009_customer_audit` adds persistent before/after history for backoffice profile,
+status and bank changes. Those audit records commit in the same transaction as
+the change. Older changes cannot be reconstructed. Wallet changes already have
+an actor, reason and exact decimal amounts in the immutable wallet ledger.
+`PATCH /backoffice/v1/users/:id/bank-accounts/:accountId` validates the full bank
+record and audits the edit; archived destinations remain in the audit history.
+Financial history is corrected through new movements or existing review flows,
+not by rewriting past transactions. No new role or permission model is introduced.
+
+### Production crypto configuration
+
+Production Compose mounts `./config` read-only at `/etc/marketbot`. Provision
+`config/crypto.json` inside `API_DEPLOY_PATH` on the server and set
+`CRYPTO_CONFIG_FILE=/etc/marketbot/crypto.json` in the GitHub `API_ENV` secret.
+The deploy preserves this operator-managed directory. The file must be readable
+by the container's `node` user (UID/GID 1000); for credential-bearing config use
+owner root, group 1000, mode 0640 and a traversable parent directory. Do not copy
+wallet seeds or private keys into this file. Wallet IDs, node credentials and
+socket paths must match the production setup; a local wallet socket is not
+made available by this configuration mount.

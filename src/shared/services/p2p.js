@@ -38,6 +38,16 @@ export class P2P {
     await c.query("SELECT pg_advisory_xact_lock(hashtext('miniapp_rial'))");
     await this.sweep(c);
   }
+  market(userId) {
+    return this.run(async c => ({ orders: (await c.query(`SELECT o.id,
+      trim_scale(o.amount-o.filled_amount)::text AS remaining, o.created_at
+      FROM miniapp_rial_offers o
+      WHERE o.method='p2p' AND o.side='want' AND o.status IN ('open','partial')
+        AND o.amount>o.filled_amount AND o.held>=o.amount-o.filled_amount AND o.exchange_user_id<>$1
+        AND NOT EXISTS (SELECT 1 FROM miniapp_p2p_payments p WHERE p.offer_id=o.id
+          AND p.status='reserved')
+      ORDER BY o.seq DESC LIMIT 100`, [userId])).rows }));
+  }
   orders(userId) {
     return this.run(async c => ({ orders: (await c.query(`SELECT id,trim_scale(amount)::text AS amount,
       trim_scale(amount-filled_amount)::text AS remaining,trim_scale(held)::text AS held,description,status,created_at

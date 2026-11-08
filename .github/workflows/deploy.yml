@@ -43,7 +43,10 @@ jobs:
           tag="${IMAGE_TAG:-sha-$GITHUB_SHA}"
           # CI's metadata action prefixes full commit tags with sha-.
           if [[ "$tag" =~ ^[0-9a-f]{40}$ ]]; then tag="sha-$tag"; fi
-          [[ "$tag" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]
+          if ! [[ "$tag" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
+            printf '::error::Invalid image_tag: %q. Enter only a Docker tag (no tag= prefix or spaces), or leave blank.\n' "$tag"
+            exit 1
+          fi
           echo "ref=${IMAGE,,}:$tag" >> "$GITHUB_OUTPUT"
 
       # The server cannot reach ghcr.io, so the runner does all registry work
@@ -91,7 +94,7 @@ jobs:
       - name: Ship compose file, nginx config and .env
         run: |
           DEPLOY_PATH="${{ vars.API_DEPLOY_PATH }}"
-          ssh target "mkdir -p '$DEPLOY_PATH/nginx'"
+          ssh target "mkdir -p '$DEPLOY_PATH/nginx' '$DEPLOY_PATH/config'"
           scp docker-compose.prod.yml target:"$DEPLOY_PATH/docker-compose.yml"
           scp env.out target:"$DEPLOY_PATH/.env"
           ssh target "chmod 600 '$DEPLOY_PATH/.env'"

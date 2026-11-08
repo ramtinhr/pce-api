@@ -13,6 +13,7 @@ API before the frontend. No live migration or deployment was run during developm
 Customer routes live under `/v1/p2p`, require the existing customer Bearer session,
 and derive ownership exclusively from that session:
 
+- `GET /market`: latest 100 available requests from other users, newest first; excludes reserved or underfunded requests. Returns only ID, remaining amount and creation time; bank details are disclosed after reservation.
 - `GET /orders`: own P2P receive requests.
 - `POST /orders`: `{amount, description}`, with a durable `Idempotency-Key`.
 - `POST /orders/:id/cancel`: cancel when no payment remains pending.

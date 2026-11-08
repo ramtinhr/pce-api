@@ -40,9 +40,18 @@ test('portal P2P shares escrow, deadlines and admin review with the Mini App tab
     await assert.rejects(service.place(other,{amount:'1',description:'مقصد'},randomUUID()),{code:'insufficient_balance'});
     assert.equal((await service.orders(other)).orders.length,0);
   });
+  await t.test('market exposes available orders without banking details or own requests',async()=>{
+    assert.deepEqual((await service.market(receiver)).orders,[]);
+    const offers=(await service.market(payer)).orders;
+    assert.equal(offers.length,1);
+    assert.equal(offers[0].id,order.id);
+    assert.equal(offers[0].remaining,'5000000');
+    assert.deepEqual(Object.keys(offers[0]).sort(),['created_at','id','remaining']);
+  });
   await t.test('reserve is exclusive and cannot be cancelled by another identity',async()=>{
-    payment=(await service.reserve(payer,{amount:'1000000'})).payments[0];
+    payment=(await service.reserve(payer,{amount:'1000000',offer_id:order.id})).payments[0];
     assert.equal(payment.offer_id,order.id);
+    assert.deepEqual((await service.market(other)).orders,[]);
     await assert.rejects(service.reserve(other,{amount:'1'}),{code:'market_short'});
     await assert.rejects(service.cancel(other,order.id),{code:'not_found'});
     await assert.rejects(service.cancel(receiver,order.id),{code:'payment_pending'});
@@ -66,6 +75,8 @@ test('portal P2P shares escrow, deadlines and admin review with the Mini App tab
   const request=(method,path,token,payload,headers={})=>app.inject({method,url:'/v1'+path,headers:{authorization:'Bearer '+token,...headers},payload});
   await t.test('gateway-sized receipts and ownership are enforced by customer routes',async()=>{
     assert.equal((await app.inject('/v1/p2p/payments')).statusCode,401);
+    assert.equal((await app.inject('/v1/p2p/market')).statusCode,401);
+    assert.equal((await request('GET','/p2p/market','p')).statusCode,200);
     const res=await request('POST','/p2p/orders','r',{amount:'2000000',description:'مقصد',userId:other},{'idempotency-key':randomUUID()});
     assert.equal(res.statusCode,200,res.body);
     const id=res.json().order.id;

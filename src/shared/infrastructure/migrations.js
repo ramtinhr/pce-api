@@ -10,6 +10,7 @@ const migrations = [
   ['006_customer_p2p', new URL('../../../migrations/006_customer_p2p.sql', import.meta.url)],
   ['007_customer_payments', new URL('../../../migrations/007_customer_payments.sql', import.meta.url)],
   ['008_p2p_engine_commands', new URL('../../../migrations/008_p2p_engine_commands.sql', import.meta.url)],
+  ['009_customer_audit', new URL('../../../migrations/009_customer_audit.sql', import.meta.url)],
 ];
 export async function migrateFinancialSchema(pool) {
   return withTransaction(pool, async c => {

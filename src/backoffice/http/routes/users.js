@@ -72,7 +72,7 @@ export default async function userRoutes(app) {
   });
 
   app.patch('/users/:id', async (req) => {
-    const user = await users.update(req.params.id, req.body);
+    const user = await users.update(req.params.id, req.body, actorOf(req));
     req.log.info({ by: req.admin.username, id: user.id, fields: Object.keys(req.body || {}) }, 'exchange user updated');
     return { user };
   });
@@ -80,7 +80,7 @@ export default async function userRoutes(app) {
   // Suspending also cancels the user's open orders: a suspended user cannot
   // place orders, and should not keep trading through ones already resting.
   app.post('/users/:id/status', async (req) => {
-    const result = await users.setStatus(req.params.id, req.body);
+    const result = await users.setStatus(req.params.id, req.body, actorOf(req));
     req.log.warn(
       { by: req.admin.username, id: result.user.id, from: result.previous_status, to: result.user.status, reason: result.user.status_reason },
       'exchange user status changed',
@@ -100,12 +100,45 @@ export default async function userRoutes(app) {
   });
   app.post('/users/:id/bank-accounts', async (req, reply) => {
     await users.get(req.params.id);
-    return reply.code(201).send({ account: await app.bankAccounts.add(req.params.id, req.body) });
+    return reply.code(201).send({ account: await app.bankAccounts.add(req.params.id, req.body, actorOf(req)) });
+  });
+  app.patch('/users/:id/bank-accounts/:accountId', async req => {
+    await users.get(req.params.id);
+    return {account:await app.bankAccounts.update(req.params.id,req.params.accountId,req.body,actorOf(req))};
   });
   app.delete('/users/:id/bank-accounts/:accountId', async (req, reply) => {
     await users.get(req.params.id);
-    await app.bankAccounts.remove(req.params.id, req.params.accountId);
+    await app.bankAccounts.remove(req.params.id, req.params.accountId, actorOf(req));
     return reply.code(204).send();
+  });
+
+  // Explicit projections keep money as decimal strings and omit session/provider secrets.
+  app.get('/users/:id/history', async req => {
+    await users.get(req.params.id);
+    const sources = {
+      audit: ["public.marketbot_customer_audit", "user_id=$1", "id,actor,action,before_record,after_record,created_at", "id"],
+      orders: ["exchange.orders", "user_id=$1", "id,symbol,side,price::text,quantity::text,filled_quantity::text,locked::text,status,created_at,updated_at", "created_at,id"],
+      trades: ["exchange.trades", "(buy_user_id=$1 OR sell_user_id=$1)", "id,symbol,price::text,quantity::text,taker_side,buy_order_id,sell_order_id,executed_at", "executed_at,id"],
+      payments: ["public.marketbot_payments", "user_id=$1", "id,provider,amount::text,status,provider_ref,created_at,updated_at", "created_at,id"],
+      deposits: ["public.marketbot_crypto_deposits", "user_id=$1", "id,asset,network,amount::text,status,tx_id,address,created_at", "created_at,id"],
+      withdrawals: ["public.marketbot_crypto_withdrawals", "user_id=$1", "id,asset,network,amount::text,status,destination,destination_tag,payout_tx_id,created_at,updated_at", "created_at,id"],
+      p2p: ["public.miniapp_p2p_payments", "(payer_id=$1 OR receiver_id=$1)", "id,payer_id,receiver_id,amount::text,status,receipt_reference,reviewed_by,review_reason,created_at,updated_at", "created_at,id"],
+      bank_withdrawals: ["public.miniapp_withdrawals", "exchange_user_id=$1", "id,asset,amount::text,network,destination,beneficiary_name,status,note,created_at,updated_at", "created_at,id"],
+      rial_trades: ["public.miniapp_rial_trades", "(have_user_id=$1 OR want_user_id=$1)", "id,amount::text,method,status,taker_side,destination,executed_at", "executed_at,id"],
+      offers: ["public.miniapp_rial_offers", "exchange_user_id=$1", "id,side,amount::text,filled_amount::text,method,status,destination,description,created_at", "created_at,id"],
+    };
+    const type = req.query.type || 'audit';
+    const source = Object.hasOwn(sources,type) ? sources[type] : null;
+    if (!source) throw Object.assign(new Error('invalid history type'), {statusCode:400});
+    const limit = parseIntParam(req.query.limit, {min:1,max:100,fallback:50});
+    const offset = parseIntParam(req.query.offset, {min:0,fallback:0});
+    const [table,where,columns,order] = source;
+    if(type==='bank_withdrawals' && !(await app.pg.query("SELECT to_regclass('public.miniapp_withdrawals') AS present")).rows[0]?.present) {
+      throw Object.assign(new Error('Bank withdrawal module is not initialized'),{statusCode:503});
+    }
+    const ordering = order.split(',').map(c => `${c} DESC`).join(',');
+    const {rows} = await app.pg.query(`SELECT ${columns} FROM ${table} WHERE ${where} ORDER BY ${ordering} LIMIT $2 OFFSET $3`, [req.params.id,limit+1,offset]);
+    return {records:rows.slice(0,limit),next_offset:rows.length>limit?offset+limit:null};
   });
 
   app.get('/users/:id/wallets', async (req) => ({ wallets: await wallets.list(req.params.id) }));
