@@ -6,6 +6,10 @@ const migrations = [
   ['002_hd_wallet_addresses', new URL('../../../migrations/002_hd_wallet_addresses.sql', import.meta.url)],
   ['003_hd_wallet_hardening', new URL('../../../migrations/003_hd_wallet_hardening.sql', import.meta.url)],
   ['004_customer_identity', new URL('../../../migrations/004_customer_identity.sql', import.meta.url)],
+  ['005_customer_crypto', new URL('../../../migrations/005_customer_crypto.sql', import.meta.url)],
+  ['006_customer_p2p', new URL('../../../migrations/006_customer_p2p.sql', import.meta.url)],
+  ['007_customer_payments', new URL('../../../migrations/007_customer_payments.sql', import.meta.url)],
+  ['008_p2p_engine_commands', new URL('../../../migrations/008_p2p_engine_commands.sql', import.meta.url)],
 ];
 export async function migrateFinancialSchema(pool) {
   return withTransaction(pool, async c => {

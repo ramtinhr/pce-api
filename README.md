@@ -31,7 +31,23 @@ npm test
 
 The bot must be running (`marketbot serve`) for live prices, balances, and the endpoints that depend on its config. Without it, database-backed pages still work and the rest answer `503` with a message saying the bot is not publishing. `GET /health/ready` reports which dependency is missing.
 
-Docker: `docker compose up -d --build` (with a `.env`) runs the image locally against the bot's Postgres and Redis on localhost — start those from the marketbot repo first.
+For local development, `docker compose up -d postgres redis` starts persistent
+PostgreSQL and Redis on localhost using the credentials in `.env`. Then use
+`npm run dev`, or run `docker compose up -d --build` to run the API in Docker too.
+The containerized API connects to the Compose service hostnames automatically.
+Set `KAFKA_BROKERS=` in `.env` when developing authentication without Kafka.
+`SMS_PROVIDER=console` logs OTP codes locally; it requires `CUSTOMER_AUTH_SECRET`
+and a non-production environment (the development Compose file sets this).
+
+Fresh development PostgreSQL volumes load the engine schema snapshot from
+`test/fixtures/exchange-schema.sql`. Run `npm run migrate` (or
+`docker compose run --rm api npm run migrate`) before testing customer login.
+For an existing empty development volume, run `npm run db:setup:dev`: it creates
+the exchange schema only when absent, then applies the API migrations. It refuses
+to run with `NODE_ENV=production`. The snapshot supports customer development;
+bot-owned tables and live exchange features still require their respective services.
+Production must use the engine's own schema setup. Database and Redis ports bind
+only to localhost.
 
 ## Deployment
 
@@ -358,10 +374,14 @@ ledger reads, saved bank destinations, and market symbols/depth/recent trades.
 The market response currently returns `summary: null`; historical/24-hour
 aggregates are not inferred from a short trade sample.
 
-Customer order submission/cancellation, auctions, deposit gateway integration,
-and withdrawal workflows still require customer-specific core API handlers.
-Their backoffice equivalents must not be exposed or reused as customer routes.
-The namespace migration does not claim those financial workflows are complete.
+Customer order submission/cancellation, auctions and fiat deposit gateway
+integration still require customer-specific core API handlers. Crypto deposit
+claims and manual withdrawal requests are implemented separately under
+`/v1/crypto`; see [customer crypto funding](docs/customer-crypto.md) for supported
+networks, node configuration, API examples and activation requirements. Set
+`CRYPTO_CONFIG_FILE` to an operator-controlled configuration file; funding stays
+disabled without it. The API verifies deposits and records manual payouts; it
+does not sign, broadcast or sweep transactions.
 
 ## Source modules
 
@@ -371,3 +391,8 @@ directories have been removed. See [project structure](docs/project-structure.md
 for the module tree, dependency rules, and the patterns used at each boundary.
 API paths, database tables, financial calculations, and CLI commands remain the
 same as before this source reorganization.
+
+**Customer bank deposits:** Payment Hub checkout, authenticated status/history,
+verified wallet crediting, webhook handling and background recovery are described
+in [Customer payments](docs/customer-payments.md). Gateway adapters are independent
+of the payment use cases and wallet service; configure `PAYMENT_PROVIDER` to enable.

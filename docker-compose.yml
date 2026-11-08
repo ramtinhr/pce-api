@@ -1,15 +1,66 @@
-# Local development. Postgres and Redis are not defined here: they belong to
-# the bot, so start them from the marketbot repo (`docker compose up -d`) and
-# this service reaches them on localhost.
-#
-# Usually `npm run dev` is simpler; this is for checking the image itself.
+# Local development. Run only postgres and redis when using npm run dev.
 
 services:
-  api:
-    build: .
-    container_name: marketbot-api
-    # Host network, like the bot's Redis: that Redis is only reachable at
-    # localhost:6379 on this host (see the marketbot repo's docker-compose.yml).
-    network_mode: host
-    env_file: .env
+  # api:
+  #   build: .
+  #   container_name: marketbot-api
+  #   env_file: .env
+  #   environment:
+  #     NODE_ENV: development
+  #     HOST: 0.0.0.0
+  #     DB_HOST: postgres
+  #     DB_PORT: 5432
+  #     REDIS_HOST: redis
+  #     REDIS_PORT: 6379
+  #     # Kafka is optional for local authentication development.
+  #     KAFKA_BROKERS: ${KAFKA_BROKERS:-}
+  #   ports:
+  #     - "127.0.0.1:${PORT:-8080}:${PORT:-8080}"
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #   restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${DB_USER:-marketbot}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-marketbot123}
+      POSTGRES_DB: ${DB_NAME:-marketbot}
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # PostgreSQL runs this only when initializing a fresh development volume.
+      - ./test/fixtures/exchange-schema.sql:/docker-entrypoint-initdb.d/001-exchange.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command:
+      - /bin/sh
+      - -ec
+      - 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"'
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:

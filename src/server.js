@@ -1,3 +1,5 @@
+import { loadPaymentSettings } from './shared/infrastructure/payments/providers.js';
+import { loadCryptoSettings } from './shared/infrastructure/blockchain/verifier.js';
 import { CustomerAuth } from './customers/services/auth.js';
 import { createSms } from './customers/infrastructure/sms.js';
 import { buildApp } from './app.js';
@@ -33,6 +35,8 @@ const customerAuth = new CustomerAuth(pg, {
 });
 const app = await buildApp({
   customerAuth,
+  paymentSettings: loadPaymentSettings(),
+  cryptoSettings: loadCryptoSettings(),
   pg,
   redis,
   exchange,

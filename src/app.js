@@ -1,3 +1,6 @@
+import { Payments } from './shared/services/payments.js';
+import { paymentWebhook } from './shared/infrastructure/payments/webhook.js';
+import { CryptoFunding } from './shared/services/cryptoFunding.js';
 import { healthRoutes } from './shared/http/health.js';
 import { registerSharedServices } from './shared/register-services.js';
 import backofficeModule from './backoffice/index.js';
@@ -35,6 +38,10 @@ export async function buildApp({
   docs = false,
   financialRequests = new FinancialRequests(pg),
   customerAuth = new CustomerAuth(pg),
+  paymentSettings = {},
+  payments,
+  cryptoSettings = {},
+  cryptoFunding = new CryptoFunding(pg, cryptoSettings),
 }) {
   const app = Fastify({
     logger,
@@ -47,12 +54,25 @@ export async function buildApp({
     logController: new LogController({ disableRequestLogging: true }),
   });
 
+  app.decorate('cryptoFunding', cryptoFunding);
   const { bot } = registerSharedServices(app, {
     pg,
     redis,
     exchange,
     financialRequests,
   });
+
+  app.decorate('payments', payments ?? new Payments({ pg, wallets: app.wallets, ...paymentSettings }));
+  let reconciliation;
+  const paymentTimer = setInterval(() => {
+    if (reconciliation || !paymentSettings.providers?.available().length) return;
+    reconciliation = app.payments.reconcile(app.log)
+      .catch(() => app.log.error('payment reconciliation failed'))
+      .finally(() => { reconciliation = null; });
+  }, 60000);
+  paymentTimer.unref();
+  app.addHook('onClose', async () => { clearInterval(paymentTimer); await reconciliation; });
+  await app.register(paymentWebhook, { prefix: '/v1', secret: paymentSettings.webhookSecret });
 
   await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
   // The dashboard is a separate app (marketbot-web) and may be served from

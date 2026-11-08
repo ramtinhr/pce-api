@@ -1,0 +1,80 @@
+# Customer bank payments
+
+The API owns payment records and wallet settlement. The frontend never receives
+provider credentials. Existing Mini App payment records remain independent;
+these routes fund the main project's authenticated exchange customer.
+
+Run `npm run migrate` before deploying the API (migration 007), then deploy the
+frontend. Set these server-side variables on the API:
+
+```
+PAYMENT_PROVIDER=payment_intents
+PAYMENT_API_URL=<Payment Hub base URL>
+PAYMENT_API_KEY=<application API key>
+PAYMENT_WEBHOOK_SECRET=<at least 32 random characters>
+PAYMENT_RETURN_URL=https://<main-frontend-domain>/wallet
+```
+
+In local development, an empty PAYMENT_RETURN_URL defaults to
+`http://localhost:3001/wallet`. Set it explicitly if your frontend uses another
+host or port. Production requires an explicit HTTPS URL.
+
+Leaving PAYMENT_PROVIDER empty disables new checkouts. Configure the Hub to send
+`POST https://<api-domain>/v1/payments/webhook/payment_intents` with JSON
+`{"paymentIntentId":"<hub intent id>"}` and the header
+`x-payment-webhook-secret: <same secret>`. The browser returns directly to the
+configured wallet URL with a local `payment` UUID. Return/query/webhook status
+fields never prove success. The API confirms and reads the stored Hub intent,
+matching ID, method, IRR currency and exact amount before crediting IRT.
+
+## Customer contract
+
+All customer routes require a customer Bearer session and derive ownership from it:
+
+- `GET /v1/payments/config`: limits, available provider IDs and default provider.
+- `POST /v1/payments`: `{amount: "10000", provider?: "payment_intents"}` plus
+  `Idempotency-Key`. Amount is a whole Toman string, 10,000–100,000,000.
+  At most 20 new payments per account per hour; retries do not consume another slot.
+  Returns `{payment: {id, amount, provider, status, url, created_at}}`.
+- `GET /v1/payments`: `{payments: [...]}` (latest 100 owned payments).
+- `GET /v1/payments/:id`: owned payment status.
+- `POST /v1/payments/:id/confirm`: verify remotely and retry any outstanding credit.
+
+States: creating → pending → verified → paid, or pending → failed/cancelled.
+Unknown provider responses remain pending. A durable local UUID is saved before
+checkout creation and used as the provider idempotency key. Retrying an uncertain
+creation uses that identity. Reusing a key with a different amount/provider is a
+409. The frontend persists user-scoped retry keys across timeouts and reloads.
+
+Verified payments survive wallet errors. WalletService uses a permanent financial
+receipt and ledger key `payment:<uuid>`; a crash after wallet commit but before
+marking the payment paid recovers without another credit. An API background sweep
+rechecks five unsettled payments per minute, oldest attempt first; customer checks
+and webhooks also reconcile. Webhooks return 503 while verification is pending so
+the Hub can retry with backoff. Multiple API processes may recheck a payment;
+provider creation and wallet posting must remain idempotent.
+
+## Adding a provider
+
+Implement the port documented in `src/shared/infrastructure/payments/providers.js`:
+`name`, `configured`, `request({authority, amountToman, callbackUrl})` returning
+`{ref,url}`, and `verify({ref,amountToman})` returning `{paid:true}` only after
+strict authoritative verification, `{paid:false,cancelled}` for terminal failure,
+or `{unclear:true}` for uncertainty. Register the adapter in loadPaymentSettings.
+Each adapter owns unit conversion, credentials and upstream protocol. Retain old
+adapters/configuration while their payments remain unsettled. PaymentRepository
+owns persistence, Payments coordinates use cases, WalletService owns ledger writes.
+Provider-specific webhook receivers authenticate their notification then call
+Payments.notify with the persisted provider and reference. Never pass user IDs or
+provider success claims through as trusted payment evidence.
+
+The Payment Hub contract follows the Mini App adapter: POST
+`/api/v1/payment-intents`, POST `/{id}/confirm`, GET `/{id}`, `x-api-key` auth,
+`kaino_deposit`, Toman × 10 as exact Rial strings. Expected paid statuses are
+`succeeded` and `paid`. Verify those response shapes against a paid sandbox intent
+before enabling live deposits. No live gateway transaction or deployment was run.
+
+Verification: `node --test test/payment-intents.test.js test/payments.test.js`,
+`npm run docs:check`; frontend `npm test`, `npm run test:gateway`,
+`npm run typecheck`, `npm run build`. PGlite verifies SQL/recovery paths but does
+not replace concurrent multi-process PostgreSQL deployment tests.

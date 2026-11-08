@@ -1,0 +1,14 @@
+{
+  "walletId": "replace-with-verified-wallet-id",
+  "socketPath": "/run/marketbot-wallet/wallet.sock",
+  "networks": {
+    "BEP20": { "minConfirmations": 30, "nodes": [{ "url": "https://bsc-node-a.example" }, { "url": "https://bsc-node-b.example" }] },
+    "TRC20": { "minConfirmations": 20, "nodes": [{ "url": "https://tron-node-a.example" }, { "url": "https://tron-node-b.example" }] },
+    "BTC": { "minConfirmations": 6, "nodes": [{ "url": "https://bitcoin-node-a.example" }, { "url": "https://bitcoin-node-b.example" }] },
+    "ERC20": { "minConfirmations": 64, "nodes": [{ "url": "https://ethereum-node-a.example" }, { "url": "https://ethereum-node-b.example" }] },
+    "DOGE": { "minConfirmations": 60, "nodes": [{ "url": "https://dogecoin-node-a.example" }, { "url": "https://dogecoin-node-b.example" }] },
+    "SOL": { "nodes": [{ "url": "https://solana-node-a.example" }, { "url": "https://solana-node-b.example" }] },
+    "XRP": { "nodes": [{ "url": "https://xrpl-node-a.example" }, { "url": "https://xrpl-node-b.example" }] },
+    "ADA": { "minConfirmations": 2160, "nodes": [{ "url": "https://cardano-indexer-a.example/api/v0", "headers": { "project_id": "replace-outside-git" } }, { "url": "https://cardano-indexer-b.example/api/v0", "headers": { "project_id": "replace-outside-git" } }] }
+  }
+}

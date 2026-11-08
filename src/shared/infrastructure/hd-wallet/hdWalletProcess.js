@@ -1,4 +1,5 @@
 import http from 'node:http';
+import net from 'node:net';
 import { dirname } from 'node:path';
 import { chmod, lstat } from 'node:fs/promises';
 import { walletIdentity, hdNetwork, HD_SCHEME } from './hdNetworks.js';
@@ -57,5 +58,18 @@ export function walletProcessClient(socketPath) {
     req.setTimeout(4000,() => req.destroy());
     req.on('error',() => reject(new Error('Wallet process unavailable')));
     req.end(JSON.stringify(input));
+  });
+}
+
+// Readiness only: opens/closes a local connection without deriving any address.
+export function walletProcessReachable(socketPath) {
+  return new Promise(resolve => {
+    const socket=net.createConnection({path:socketPath});
+    let settled=false;
+    const finish=value=>{if(settled)return;settled=true;socket.destroy();resolve(value);};
+    socket.setTimeout(500);
+    socket.once('connect',()=>finish(true));
+    socket.once('error',()=>finish(false));
+    socket.once('timeout',()=>finish(false));
   });
 }

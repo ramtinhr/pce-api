@@ -1,3 +1,6 @@
+import paymentRoutes from './http/routes/payments.js';
+import p2pRoutes from './http/routes/p2p.js';
+import cryptoRoutes from './http/routes/crypto.js';
 import { requireCustomer as customerGuard } from './http/authentication.js';
 import authRoutes from './http/routes/auth.js';
 import walletRoutes from './http/routes/wallet.js';
@@ -28,6 +31,9 @@ export default async function customersModule(app, { auth }) {
     }),
     requireCustomer,
   });
+  await app.register(paymentRoutes, { requireCustomer });
+  await app.register(cryptoRoutes, { requireCustomer });
+  await app.register(p2pRoutes, { requireCustomer });
   await app.register(bankAccountRoutes, { requireCustomer });
   await app.register(marketRoutes, {
     market: new CustomerMarketRepository(app.pg),

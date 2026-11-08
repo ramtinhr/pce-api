@@ -34,14 +34,20 @@ jobs:
 
       - name: Resolve image reference
         id: img
-        run: echo "ref=${IMAGE,,}:${{ inputs.image_tag }}" >> "$GITHUB_OUTPUT"
+        env:
+          LOCAL_REGISTRY: ${{ vars.LOCAL_REGISTRY }}
+        run: |
+          if [ -n "$LOCAL_REGISTRY" ]; then IMAGE="$LOCAL_REGISTRY/$GITHUB_REPOSITORY"; fi
+          echo "ref=${IMAGE,,}:${{ inputs.image_tag }}" >> "$GITHUB_OUTPUT"
 
       # The server cannot reach ghcr.io, so the runner does all registry work
       # and the images travel to the server over SSH.
       - name: Pull images on the runner
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-          docker pull "${{ steps.img.outputs.ref }}"
+          if [ -z "${{ vars.LOCAL_REGISTRY }}" ]; then
+            docker pull "${{ steps.img.outputs.ref }}"
+          fi
           docker pull nginx:1.28-alpine
           docker pull certbot/certbot:v4.1.1
 
@@ -88,6 +94,7 @@ jobs:
       # Shipped every time: the tag is reused across builds, so "already
       # present" says nothing about whether it is current.
       - name: Ship api image to the server
+        if: vars.LOCAL_REGISTRY == ''
         run: |
           docker save "${{ steps.img.outputs.ref }}" \
             | gzip -1 \
@@ -108,6 +115,21 @@ jobs:
           if [ -n "$missing" ]; then
             docker save $missing | gzip -1 | ssh target "gunzip | docker load"
           fi
+
+      - name: Prepare deployment registry images
+        if: vars.LOCAL_REGISTRY != ''
+        env:
+          LOCAL_REGISTRY: ${{ vars.LOCAL_REGISTRY }}
+          LOCAL_REG_USER: ${{ secrets.LOCAL_REG_USER }}
+          LOCAL_REG_PASS: ${{ secrets.LOCAL_REG_PASS }}
+          IMAGE_REF: ${{ steps.img.outputs.ref }}
+        run: |
+          set -euo pipefail
+          [[ "$LOCAL_REGISTRY" =~ ^[a-zA-Z0-9.-]+(:[0-9]+)?$ ]]
+          [[ "$LOCAL_REG_USER" =~ ^[a-zA-Z0-9_.-]+$ ]]
+          [[ "$IMAGE_REF" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/:@-]+$ ]]
+          printf '%s' "$LOCAL_REG_PASS" | ssh target "docker login '$LOCAL_REGISTRY' -u '$LOCAL_REG_USER' --password-stdin"
+          ssh target "docker pull '$IMAGE_REF'"
 
       - name: Start the api
         run: |

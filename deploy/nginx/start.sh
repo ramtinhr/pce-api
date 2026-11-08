@@ -51,6 +51,10 @@ render() {
             printf '\nupstream marketbot_miniapp {\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n\n' "${MINIAPP_PORT:-8082}"
             envsubst '${MINIAPP_DOMAIN}' < "$templates/$template.conf.template"
         fi
+        # Keep the deployment registry's HTTP certificate challenge reachable.
+        if [ -f "$templates/registry-acme.conf" ]; then
+            cat "$templates/registry-acme.conf"
+        fi
     } > "$site.tmp"
     mv "$site.tmp" "$site"
 }

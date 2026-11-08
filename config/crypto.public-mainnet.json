@@ -1,0 +1,98 @@
+{
+  "networks": {
+    "BEP20": {
+      "minConfirmations": 30,
+      "nodes": [
+        {
+          "url": "https://bsc-rpc.publicnode.com"
+        },
+        {
+          "url": "https://bsc-dataseed.bnbchain.org"
+        }
+      ]
+    },
+    "TRC20": {
+      "minConfirmations": 20,
+      "nodes": [
+        {
+          "url": "https://api.trongrid.io",
+          "minRequestIntervalMs": 500
+        },
+        {
+          "url": "https://tron-rpc.publicnode.com"
+        }
+      ]
+    },
+    "ERC20": {
+      "minConfirmations": 64,
+      "nodes": [
+        {
+          "url": "https://ethereum-rpc.publicnode.com"
+        },
+        {
+          "url": "https://eth.drpc.org"
+        }
+      ]
+    },
+    "BTC": {
+      "minConfirmations": 6,
+      "nodes": [
+        {
+          "url": "https://bitcoin-rpc.publicnode.com"
+        },
+        {
+          "url": "https://mempool.space/api",
+          "api": "esplora"
+        }
+      ]
+    },
+    "DOGE": {
+      "minConfirmations": 60,
+      "nodes": [
+        {
+          "url": "https://dogecoin.drpc.org"
+        },
+        {
+          "url": "https://api.blockcypher.com/v1/doge/main",
+          "api": "blockcypher",
+          "minRequestIntervalMs": 1200
+        }
+      ]
+    },
+    "SOL": {
+      "minConfirmations": 1,
+      "nodes": [
+        {
+          "url": "https://api.mainnet-beta.solana.com"
+        },
+        {
+          "url": "https://solana-rpc.publicnode.com"
+        }
+      ]
+    },
+    "XRP": {
+      "minConfirmations": 1,
+      "nodes": [
+        {
+          "url": "https://xrplcluster.com"
+        },
+        {
+          "url": "https://s1.ripple.com:51234"
+        }
+      ]
+    },
+    "ADA": {
+      "minConfirmations": 2160,
+      "nodes": [
+        {
+          "url": "https://api.koios.rest/api/v1",
+          "api": "koios"
+        },
+        {
+          "url": "https://graph.xray.app/output/services/koios/mainnet/api/v1",
+          "api": "koios"
+        }
+      ]
+    }
+  }
+}

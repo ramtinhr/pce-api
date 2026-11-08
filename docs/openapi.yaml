@@ -305,6 +305,542 @@ x-tagGroups:
     tags:
       - Compatibility
 paths:
+  /v1/payments/config:
+    get:
+      operationId: customerPaymentConfig
+      tags:
+        - Customer
+      summary: Get bank deposit limits and available providers
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  min_toman:
+                    type: integer
+                  max_toman:
+                    type: integer
+                  providers:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                  default_provider:
+                    type:
+                      - string
+                      - "null"
+        "400": &a1
+          description: Invalid input or missing idempotency key
+        "401": &a2
+          description: Customer session required
+        "404": &a3
+          description: Payment not owned by this customer
+        "409": &a4
+          description: Idempotency conflict or wallet unavailable
+        "429": &a5
+          description: Too many new payments
+        "502": &a6
+          description: Gateway unavailable; retry the same instruction
+        "503": &a7
+          description: Payments disabled or temporarily unavailable
+  /v1/payments:
+    get:
+      operationId: customerPaymentHistory
+      tags:
+        - Customer
+      summary: List own bank deposits
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payments:
+                    type: array
+                    items: &a8
+                      type: object
+                      required:
+                        - id
+                        - provider
+                        - amount
+                        - status
+                        - url
+                        - created_at
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        provider:
+                          type: string
+                        amount:
+                          type: string
+                          description: Exact whole Toman
+                        status:
+                          type: string
+                          enum:
+                            - creating
+                            - pending
+                            - verified
+                            - paid
+                            - failed
+                            - cancelled
+                        url:
+                          type:
+                            - string
+                            - "null"
+                          format: uri
+                        created_at:
+                          type: string
+                          format: date-time
+        "400": *a1
+        "401": *a2
+        "404": *a3
+        "409": *a4
+        "429": *a5
+        "502": *a6
+        "503": *a7
+    post:
+      operationId: createCustomerPayment
+      tags:
+        - Customer
+      summary: Create a bank deposit checkout with a durable retry identity
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: &a9
+                type: object
+                properties:
+                  payment: *a8
+        "400": *a1
+        "401": *a2
+        "404": *a3
+        "409": *a4
+        "429": *a5
+        "502": *a6
+        "503": *a7
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - amount
+              properties:
+                amount:
+                  type: string
+                  pattern: ^[1-9][0-9]{0,14}$
+                  description: Whole Toman, 10000 to 100000000
+                provider:
+                  type: string
+                  description: Defaults to configured gateway
+  /v1/payments/{id}:
+    get:
+      operationId: getCustomerPayment
+      tags:
+        - Customer
+      summary: Read an owned bank deposit
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: *a9
+        "400": *a1
+        "401": *a2
+        "404": *a3
+        "409": *a4
+        "429": *a5
+        "502": *a6
+        "503": *a7
+      parameters:
+        - &a10
+          in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+  /v1/payments/{id}/confirm:
+    post:
+      operationId: confirmCustomerPayment
+      tags:
+        - Customer
+      summary: Verify with the recorded gateway and finish wallet credit
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema: *a9
+        "400": *a1
+        "401": *a2
+        "404": *a3
+        "409": *a4
+        "429": *a5
+        "502": *a6
+        "503": *a7
+      parameters:
+        - *a10
+      description: Browser return status is never trusted. Unknown gateway outcomes
+        remain pending; verified wallet credit is idempotent.
+  /v1/payments/webhook/payment_intents:
+    post:
+      operationId: paymentHubWebhook
+      tags:
+        - Customer
+      summary: Receive an authenticated Payment Hub notification
+      security: []
+      parameters:
+        - in: header
+          name: x-payment-webhook-secret
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - paymentIntentId
+              properties:
+                paymentIntentId:
+                  type: string
+                  maxLength: 256
+      responses:
+        "200":
+          description: Terminal outcome recorded
+        "400":
+          description: Invalid reference
+        "401":
+          description: Invalid webhook secret
+        "404":
+          description: Unknown intent
+        "502":
+          description: Gateway temporarily unavailable
+        "503":
+          description: Verification or wallet credit pending; retry with backoff
+  /v1/p2p/orders:
+    get:
+      operationId: listCustomerP2POrders
+      tags: [Customer]
+      summary: List own P2P receive requests
+      security:
+        - customerBearer: []
+      responses:
+        '200':
+          description: Successful customer P2P operation. Monetary amounts are exact decimal strings.
+        '400':
+          description: Invalid amount, payment instructions, receipt or request key
+        '401':
+          description: Customer bearer session required
+        '404':
+          description: No such request or payment for this customer
+        '409':
+          description: Insufficient funds, exclusive reservation, expired deadline or incompatible payment state
+    post:
+      operationId: placeCustomerP2POrder
+      tags: [Customer]
+      summary: Create a funded P2P receive request
+      security:
+        - customerBearer: []
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, description]
+              properties:
+                amount:
+                  type: string
+                  description: Positive whole Toman amount
+                description:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+      responses:
+        '200':
+          description: Successful customer P2P operation. Monetary amounts are exact decimal strings.
+        '400':
+          description: Invalid amount, payment instructions, receipt or request key
+        '401':
+          description: Customer bearer session required
+        '404':
+          description: No such request or payment for this customer
+        '409':
+          description: Insufficient funds, exclusive reservation, expired deadline or incompatible payment state
+  /v1/p2p/orders/{id}/cancel:
+    post:
+      operationId: cancelCustomerP2POrder
+      tags: [Customer]
+      summary: Cancel an unencumbered P2P request
+      security:
+        - customerBearer: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful customer P2P operation. Monetary amounts are exact decimal strings.
+        '400':
+          description: Invalid amount, payment instructions, receipt or request key
+        '401':
+          description: Customer bearer session required
+        '404':
+          description: No such request or payment for this customer
+        '409':
+          description: Insufficient funds, exclusive reservation, expired deadline or incompatible payment state
+  /v1/p2p/payments:
+    get:
+      operationId: listCustomerP2PPayments
+      tags: [Customer]
+      summary: List own P2P payments and receipts
+      security:
+        - customerBearer: []
+      responses:
+        '200':
+          description: Successful customer P2P operation. Monetary amounts are exact decimal strings.
+        '400':
+          description: Invalid amount, payment instructions, receipt or request key
+        '401':
+          description: Customer bearer session required
+        '404':
+          description: No such request or payment for this customer
+        '409':
+          description: Insufficient funds, exclusive reservation, expired deadline or incompatible payment state
+  /v1/p2p/reserve:
+    post:
+      operationId: reserveCustomerP2P
+      tags: [Customer]
+      summary: Reserve matching requests exclusively for two minutes
+      description: Allocation is processed by the dedicated P2P engine worker. Pending commands are cancelled on a ten-second timeout; a committed allocation wins the timeout race.
+      security:
+        - customerBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount:
+                  type: string
+                  description: Positive whole Toman amount
+      responses:
+        '200':
+          description: Successful customer P2P operation. Monetary amounts are exact decimal strings.
+        '400':
+          description: Invalid amount, payment instructions, receipt or request key
+        '401':
+          description: Customer bearer session required
+        '404':
+          description: No such request or payment for this customer
+        '409':
+          description: Insufficient funds, exclusive reservation, expired deadline or incompatible payment state
+        '503':
+          description: P2P matching engine unavailable or command deadline expired (p2p_engine_unavailable)
+  /v1/p2p/payments/{id}/receipt:
+    post:
+      operationId: submitCustomerP2PReceipt
+      tags: [Customer]
+      summary: Submit bank receipt before reservation expires
+      security:
+        - customerBearer: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [receipt, reference]
+              properties:
+                receipt:
+                  type: string
+                  maxLength: 720000
+                  description: Base64 data URL with PNG, JPEG or WebP image
+                reference:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+      responses:
+        '200':
+          description: Successful customer P2P operation. Monetary amounts are exact decimal strings.
+        '400':
+          description: Invalid amount, payment instructions, receipt or request key
+        '401':
+          description: Customer bearer session required
+        '404':
+          description: No such request or payment for this customer
+        '409':
+          description: Insufficient funds, exclusive reservation, expired deadline or incompatible payment state
+  /v1/p2p/payments/{id}/confirm:
+    post:
+      operationId: confirmCustomerP2P
+      tags: [Customer]
+      summary: Confirm bank payment and settle to payer wallet
+      security:
+        - customerBearer: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful customer P2P operation. Monetary amounts are exact decimal strings.
+        '400':
+          description: Invalid amount, payment instructions, receipt or request key
+        '401':
+          description: Customer bearer session required
+        '404':
+          description: No such request or payment for this customer
+        '409':
+          description: Insufficient funds, exclusive reservation, expired deadline or incompatible payment state
+  /v1/p2p/payments/{id}/dispute:
+    post:
+      operationId: disputeCustomerP2P
+      tags: [Customer]
+      summary: Escalate a receipt dispute to admin review
+      security:
+        - customerBearer: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful customer P2P operation. Monetary amounts are exact decimal strings.
+        '400':
+          description: Invalid amount, payment instructions, receipt or request key
+        '401':
+          description: Customer bearer session required
+        '404':
+          description: No such request or payment for this customer
+        '409':
+          description: Insufficient funds, exclusive reservation, expired deadline or incompatible payment state
+  /backoffice/v1/p2p/payments:
+    get:
+      operationId: listP2PPayments
+      tags: [Users]
+      summary: List P2P receipt review queue
+      description: Includes overdue confirmations after 30 minutes even when the Mini App worker is offline. Returns up to 100 records.
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [admin_review, awaiting_confirmation, settled, rejected]
+            default: admin_review
+      responses:
+        '200':
+          description: Payments including receipt image, bank reference and revision
+        '401':
+          description: Not signed in
+  /backoffice/v1/p2p/payments/{id}/review:
+    post:
+      operationId: reviewP2PPayment
+      tags: [Users]
+      summary: Resolve a disputed or overdue P2P payment
+      description: Atomically settles escrow to the payer or releases it to the receiver, with an audit reason. Requires x-marketbot-intent p2p-review.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: header
+          name: x-marketbot-intent
+          required: true
+          schema:
+            type: string
+            const: p2p-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason, revision]
+              properties:
+                decision:
+                  type: string
+                  enum: [settled, rejected]
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                revision:
+                  type: string
+      responses:
+        '200':
+          description: Payment resolved
+        '400':
+          description: Invalid decision or missing review fields
+        '401':
+          description: Not signed in
+        '403':
+          description: Missing intent header
+        '404':
+          description: Payment not found
+        '409':
+          description: Stale revision or payment not eligible
   /health:
     get:
       operationId: getHealth
@@ -4463,6 +4999,531 @@ paths:
           required: true
           schema:
             type: string
+  /v1/crypto/assets:
+    get:
+      operationId: customer_get__v1_crypto_assets
+      tags:
+        - Customer
+      summary: List supported crypto assets, contracts, precision and enabled flags
+      description: See docs/customer-crypto.md for beta configuration and verification policy.
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+  /v1/crypto/deposit-address:
+    post:
+      operationId: customer_post__v1_crypto_deposit_address
+      tags:
+        - Customer
+      summary: Allocate or retrieve the authenticated customer deposit address
+      description: See docs/customer-crypto.md for beta configuration and verification policy.
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - asset
+                - network
+              properties:
+                asset: &a1
+                  type: string
+                  enum:
+                    - USDT
+                    - BTC
+                    - TRX
+                    - ETH
+                    - BNB
+                    - DOGE
+                    - SOL
+                    - XRP
+                    - ADA
+                    - USDC
+                    - SHIB
+                network: &a2
+                  type: string
+                  enum:
+                    - BEP20
+                    - TRC20
+                    - BTC
+                    - ERC20
+                    - DOGE
+                    - SOL
+                    - XRP
+                    - ADA
+  /v1/crypto/deposits:
+    get:
+      operationId: customer_get__v1_crypto_deposits
+      tags:
+        - Customer
+      summary: List the customer’s latest 100 credited deposits
+      description: See docs/customer-crypto.md for beta configuration and verification policy.
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+    post:
+      operationId: customer_post__v1_crypto_deposits
+      tags:
+        - Customer
+      summary: Verify a submitted transaction and atomically credit the customer
+      description: Two independently configured nodes must agree on confirmed
+        transfers to the authenticated customer’s assigned HD address. The API
+        derives the amount from blockchain evidence and prevents duplicate
+        transfer credits. Unconfirmed claims require retry; there is no background
+        scanner.
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      parameters:
+        - &a3
+          name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - asset
+                - network
+                - tx_id
+              properties:
+                asset: *a1
+                network: *a2
+                tx_id: &a6
+                  type: string
+                  description: Blockchain transaction hash; Solana uses a base58 transaction
+                    signature.
+  /v1/crypto/withdrawals:
+    get:
+      operationId: customer_get__v1_crypto_withdrawals
+      tags:
+        - Customer
+      summary: List the customer’s latest 100 crypto withdrawals
+      description: See docs/customer-crypto.md for beta configuration and verification policy.
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      parameters:
+        - &a4
+          name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+              - processing
+              - paid
+              - rejected
+              - cancelled
+    post:
+      operationId: customer_post__v1_crypto_withdrawals
+      tags:
+        - Customer
+      summary: Request a manually processed crypto withdrawal and reserve funds
+      description: "Freezes the exact amount atomically with an identified
+        reservation. Beta fee policy: operator pays network fees; recipient
+        receives the full requested amount. No transaction is signed or
+        broadcast."
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      parameters:
+        - *a3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - asset
+                - network
+                - amount
+                - destination
+              properties:
+                asset: *a1
+                network: *a2
+                amount:
+                  type: string
+                  pattern: ^[0-9]{1,18}(\.[0-9]{1,18})?$
+                destination:
+                  type: string
+                  maxLength: 256
+                destination_tag:
+                  type: string
+                  description: Optional XRP uint32 destination tag
+  /v1/crypto/withdrawals/{id}/cancel:
+    post:
+      operationId: customer_post__v1_crypto_withdrawals__id__cancel
+      tags:
+        - Customer
+      summary: Cancel the customer’s pending withdrawal and release its reservation
+      description: See docs/customer-crypto.md for beta configuration and verification policy.
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      parameters:
+        - &a5
+          name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - *a3
+  /backoffice/v1/crypto/withdrawals:
+    get:
+      operationId: admin_get__backoffice_v1_crypto_withdrawals
+      tags:
+        - Users
+      summary: List the latest 100 customer crypto withdrawal requests
+      description: See docs/customer-crypto.md for beta configuration and verification policy.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      parameters:
+        - *a4
+  /backoffice/v1/crypto/withdrawals/{id}/approve:
+    post:
+      operationId: admin_post__backoffice_v1_crypto_withdrawals__id__approve
+      tags:
+        - Users
+      summary: Approve a pending customer crypto withdrawal for manual sending
+      description: Requires a pending withdrawal and current revision. Processing
+        withdrawals cannot be rejected or cancelled, because a manual payout may
+        have been broadcast.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      parameters:
+        - *a5
+        - *a3
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+              properties:
+                revision:
+                  type: string
+                  maxLength: 100
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+  /backoffice/v1/crypto/withdrawals/{id}/reject:
+    post:
+      operationId: admin_post__backoffice_v1_crypto_withdrawals__id__reject
+      tags:
+        - Users
+      summary: Reject a pending customer crypto withdrawal and release funds
+      description: Requires a pending withdrawal and current revision. Processing
+        withdrawals cannot be rejected or cancelled, because a manual payout may
+        have been broadcast.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      parameters:
+        - *a5
+        - *a3
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+              properties:
+                revision:
+                  type: string
+                  maxLength: 100
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+  /backoffice/v1/crypto/withdrawals/{id}/paid:
+    post:
+      operationId: admin_post__backoffice_v1_crypto_withdrawals__id__paid
+      tags:
+        - Users
+      summary: Verify the manual payout transaction and consume reserved funds
+      description: Requires a processing withdrawal and a confirmed transaction paying
+        exactly the requested asset/amount to its destination and XRP tag. Used
+        transfer outputs/events cannot be reused. Records an audit snapshot.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      parameters:
+        - *a5
+        - *a3
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+                - tx_id
+              properties:
+                revision:
+                  type: string
+                  maxLength: 100
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                tx_id: *a6
 components:
   securitySchemes:
     sessionCookie:
@@ -6649,6 +7710,7 @@ components:
           enum:
             - admin_hold
             - withdrawal
+            - crypto_withdrawal
         reference_id:
           type: string
         amount:

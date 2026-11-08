@@ -1,3 +1,5 @@
+import p2pRoutes from './http/routes/p2p.js';
+import cryptoRoutes from './http/routes/crypto.js';
 import { requireBackoffice } from './http/authentication.js';
 import { authRoutes, publicAuthRoutes } from './http/routes/auth.js';
 import botRoutes from './http/routes/bot.js';
@@ -34,5 +36,7 @@ export default async function backofficeModule(app, { auth }) {
     await api.register(exchangeRoutes);
     await api.register(userRoutes);
     await api.register(withdrawalRoutes);
+    await api.register(p2pRoutes);
+    await api.register(cryptoRoutes);
   }, {});
 }

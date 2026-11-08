@@ -19,7 +19,7 @@ const UNIQUE_VIOLATION = '23505';
  * to what a clash on it means to the caller.
  */
 export function exchangeDbError(err, uniques = {}) {
-  if(err.code==='23514' && ['marketbot_reservation_remaining','marketbot_reservation_coverage','marketbot_withdrawal_reservation_state'].includes(err.constraint)) return httpError(409,err.message);
+  if(err.code==='23514' && ['marketbot_reservation_remaining','marketbot_reservation_coverage','marketbot_withdrawal_reservation_state','marketbot_crypto_reservation_state'].includes(err.constraint)) return httpError(409,err.message);
   if (MISSING_TABLES.has(err.code)) {
     if(String(err.message).includes('marketbot_')) return httpError(503,'financial schema is not initialized - run npm run migrate');
     return httpError(503, 'the exchange tables do not exist yet - start marketbot-engine with EXCHANGE_ENABLED=true');

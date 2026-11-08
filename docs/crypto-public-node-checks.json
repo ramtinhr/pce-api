@@ -1,0 +1,283 @@
+{
+  "checked_at": "2026-11-07T09:36:21.307Z",
+  "purpose": "Read-only public mainnet test; no funds sent or balances credited",
+  "preflight": {
+    "checked_at": "2026-11-07T09:36:39.862Z",
+    "network": "mainnet",
+    "networks": {
+      "TRC20": {
+        "min_confirmations": 20,
+        "ok": true,
+        "nodes": [
+          {
+            "provider": "https://api.trongrid.io",
+            "api": "native",
+            "ok": true,
+            "solidified_height": 87790145
+          },
+          {
+            "provider": "https://tron-rpc.publicnode.com",
+            "api": "native",
+            "ok": true,
+            "solidified_height": 87790146
+          }
+        ]
+      },
+      "BEP20": {
+        "min_confirmations": 30,
+        "ok": true,
+        "nodes": [
+          {
+            "provider": "https://bsc-rpc.publicnode.com",
+            "api": "native",
+            "ok": true,
+            "finalized_height": 132177783,
+            "token_contracts_checked": 1
+          },
+          {
+            "provider": "https://bsc-dataseed.bnbchain.org",
+            "api": "native",
+            "ok": true,
+            "finalized_height": 132177785,
+            "token_contracts_checked": 1
+          }
+        ]
+      },
+      "BTC": {
+        "min_confirmations": 6,
+        "ok": true,
+        "nodes": [
+          {
+            "provider": "https://bitcoin-rpc.publicnode.com",
+            "api": "native",
+            "ok": true,
+            "height": 974913
+          },
+          {
+            "provider": "https://mempool.space",
+            "api": "esplora",
+            "ok": true,
+            "height": 974913
+          }
+        ]
+      },
+      "ERC20": {
+        "min_confirmations": 64,
+        "ok": true,
+        "nodes": [
+          {
+            "provider": "https://ethereum-rpc.publicnode.com",
+            "api": "native",
+            "ok": true,
+            "finalized_height": 26362042,
+            "token_contracts_checked": 2
+          },
+          {
+            "provider": "https://eth.drpc.org",
+            "api": "native",
+            "ok": true,
+            "finalized_height": 26362042,
+            "token_contracts_checked": 2
+          }
+        ]
+      },
+      "SOL": {
+        "min_confirmations": 1,
+        "ok": true,
+        "nodes": [
+          {
+            "provider": "https://api.mainnet-beta.solana.com",
+            "api": "native",
+            "ok": true,
+            "finalized_slot": 466464304
+          },
+          {
+            "provider": "https://solana-rpc.publicnode.com",
+            "api": "native",
+            "ok": true,
+            "finalized_slot": 466464300
+          }
+        ]
+      },
+      "DOGE": {
+        "min_confirmations": 60,
+        "ok": true,
+        "nodes": [
+          {
+            "provider": "https://dogecoin.drpc.org",
+            "api": "native",
+            "ok": true,
+            "height": 6447528
+          },
+          {
+            "provider": "https://api.blockcypher.com",
+            "api": "blockcypher",
+            "ok": true,
+            "height": 6447528
+          }
+        ]
+      },
+      "ADA": {
+        "min_confirmations": 2160,
+        "ok": true,
+        "nodes": [
+          {
+            "provider": "https://api.koios.rest",
+            "api": "koios",
+            "ok": true,
+            "height": 14169278
+          },
+          {
+            "provider": "https://graph.xray.app",
+            "api": "koios",
+            "ok": true,
+            "height": 14169278
+          }
+        ]
+      },
+      "XRP": {
+        "min_confirmations": 1,
+        "ok": true,
+        "nodes": [
+          {
+            "provider": "https://xrplcluster.com",
+            "api": "native",
+            "ok": true,
+            "validated_ledger": 108171854
+          },
+          {
+            "provider": "https://s1.ripple.com:51234",
+            "api": "native",
+            "ok": true,
+            "validated_ledger": 108171854
+          }
+        ]
+      }
+    },
+    "wallet": {
+      "configured": true,
+      "socket_configured": false,
+      "socket_ready": false,
+      "registered": false,
+      "enabled": false
+    }
+  },
+  "successful_historical_transfer_checks": [
+    {
+      "asset": "TRX",
+      "network": "TRC20",
+      "tx_id": "aa864b2955f14c07ec3d060a31f0b2ac56b0d47f9459d9989a4a0bb81361c3d3",
+      "block_id": "00000000053b91f46230f9a166f4758aaa4c8b28b6fdee0b4e17b68b664552b1",
+      "confirmations": 52,
+      "amount": "0.000001",
+      "transfers": 1,
+      "ok": true
+    },
+    {
+      "asset": "BNB",
+      "network": "BEP20",
+      "tx_id": "0xd7ac3f9b721b4864c304136b74675c3ac711acd7199ee09e13de8c3189a03477",
+      "block_id": "0x714c01acce28cefdb19b34562c15a38ee9997ae1005a607b03a163bd81272beb",
+      "confirmations": 154,
+      "amount": "0.000103885267596759",
+      "transfers": 1,
+      "ok": true
+    },
+    {
+      "asset": "USDT",
+      "network": "TRC20",
+      "tx_id": "9a3fbeba414e4646daaf924f5debef150bed583740d3d0d9ddeb4b2a7110684f",
+      "block_id": "00000000053b91f46230f9a166f4758aaa4c8b28b6fdee0b4e17b68b664552b1",
+      "confirmations": 54,
+      "amount": "100000",
+      "transfers": 1,
+      "ok": true
+    },
+    {
+      "asset": "ETH",
+      "network": "ERC20",
+      "tx_id": "0xf137a3d16af56b690dce30dbff59e7bdf18b0ceaee543ccb9763b6194ecb4edc",
+      "block_id": "0xe489ca045b2c272b8debaa727dfcc88358252b4e9ec5759fc2cdc0f7e97481f5",
+      "confirmations": 151,
+      "amount": "0.000000001794042311",
+      "transfers": 1,
+      "ok": true
+    },
+    {
+      "asset": "BTC",
+      "network": "BTC",
+      "tx_id": "40052f17312b0e5226b5169415c06ec8b61d8e7d63b724a00e828a8395bed5ff",
+      "block_id": "000000000000000000003e16ccff9d4b69b482fe761c68eec7c706a8897cf4a6",
+      "confirmations": 11,
+      "amount": "0.03371434",
+      "transfers": 1,
+      "ok": true
+    },
+    {
+      "asset": "DOGE",
+      "network": "DOGE",
+      "tx_id": "fab6783d78ba92b15af3ac65cd51f72fde6b6a2066de371d43d64c0ca058a355",
+      "block_id": "b4c90a791a25b92775fa4c09666414b012a476c3d9a676f489be3f2eda4042ef",
+      "confirmations": 66,
+      "amount": "17481.84636574",
+      "transfers": 1,
+      "ok": true
+    },
+    {
+      "asset": "ADA",
+      "network": "ADA",
+      "tx_id": "36a6dd93a5e2d84a29219f08863fddf1e60c4f1d1f55675e933074c05bd73637",
+      "block_id": "c1e41bf189fb305879b4174f84c351b2dac1df5bee4ef7491632eadf4e7339e4",
+      "confirmations": 2200,
+      "amount": "1.17663",
+      "transfers": 1,
+      "ok": true
+    },
+    {
+      "asset": "SOL",
+      "network": "SOL",
+      "tx_id": "n2gajuQR7AYh4QnHtQFfxi9nUBJz386bB5hzDGXoTMhvMk3JuyvifWhsZMB6nwb8k7MYtfrg99tMat3J7imaxSN",
+      "block_id": "slot:466462019",
+      "confirmations": 1,
+      "amount": "0.005",
+      "transfers": 1,
+      "ok": true
+    },
+    {
+      "asset": "XRP",
+      "network": "XRP",
+      "tx_id": "01B6F82727FF7A373FD2B03D455FF68B8C2E223CB1E7A0B7D3AD1AEA66B0F13C",
+      "block_id": "764332E6810A2C6C0DDB60330CE0AA5D572AA1C4515E35D4B0C7AF48E61E96CA",
+      "confirmations": 1,
+      "amount": "0.00001",
+      "transfers": 1,
+      "ok": true
+    },
+    {
+      "checked_at": "2026-11-07T09:34:02.918Z",
+      "asset": "USDT",
+      "network": "BEP20",
+      "tx_id": "0x9c59f9ca76d18c49dc3aafa4c39a5ca037d5fe9d0421754afaf0ccb71c1c383a",
+      "ok": true,
+      "amount": "75",
+      "block_id": "0x19a702ca2a20dad02f543b887810d7776a7528cbe8a759f36b53e1beb4f54ec5",
+      "confirmations": 154,
+      "transfers": 1
+    }
+  ],
+  "observed_transient_or_sample_discovery_failures": [
+    {
+      "checked_at": "2026-11-07T09:35:41.038Z",
+      "network": "SOL",
+      "ok": false,
+      "error": "blockchain node unavailable or invalid response",
+      "statusCode": 503
+    },
+    {
+      "checked_at": "2026-11-07T09:35:41.038Z",
+      "network": "XRP",
+      "ok": false,
+      "error": "No XRP payment sample"
+    }
+  ]
+}
