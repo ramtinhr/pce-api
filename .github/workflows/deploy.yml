@@ -144,7 +144,11 @@ jobs:
         run: |
           ssh target bash -eu <<'REMOTE'
             cd "${{ vars.API_DEPLOY_PATH }}"
-            image_ref=$(docker compose config --images api)
+            # Explicit paths prevent COMPOSE_FILE / COMPOSE_ENV_FILES on the
+            # host (or in API_ENV) from selecting a different stack.
+            compose() { docker compose --env-file .env -f docker-compose.yml "$@"; }
+            previous_id=$(compose ps -a -q api)
+            image_ref=$(compose config --images api)
             expected_id=$(docker image inspect --format '{{.Id}}' "$image_ref")
             revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_ref")
             echo "Deploying $image_ref ($expected_id), source revision: $revision"
@@ -153,20 +157,30 @@ jobs:
               echo "Image revision does not match this commit; wait for its CI build."
               exit 1
             fi
-            docker compose run --rm --no-deps api node src/migrate.js
-            docker compose up -d --no-deps --force-recreate api
-            docker compose up -d --remove-orphans
-            container_id=$(docker compose ps -q api)
+            compose run --rm --no-deps api node src/migrate.js
+            compose up -d --no-deps --force-recreate api
+            compose up -d --remove-orphans
+            container_id=$(compose ps -q api)
+            if [ -z "$container_id" ] || [ "$container_id" = "$previous_id" ]; then
+              echo "API container was not recreated (before: $previous_id, after: $container_id)"
+              exit 1
+            fi
+            running=$(docker inspect --format '{{.State.Running}}' "$container_id")
+            if [ "$running" != true ]; then
+              echo "Recreated API container $container_id is not running"
+              exit 1
+            fi
+            echo "API container replaced: ${previous_id:-none} -> $container_id"
             running_id=$(docker inspect --format '{{.Image}}' "$container_id")
             if [ "$running_id" != "$expected_id" ]; then
               echo "Running image $running_id differs from expected $expected_id"
               exit 1
             fi
-            printf '%s\n' "image=$image_ref" "image_id=$running_id" "revision=$revision" > deployed-version.txt
+            printf '%s\n' "image=$image_ref" "image_id=$running_id" "revision=$revision" "container_id=$container_id" > deployed-version.txt
             # up -d doesn't notice edits to nginx's bind-mounted config files,
             # so restart it to pick up whatever was just shipped.
-            docker compose restart nginx
-            docker compose ps
+            compose restart nginx
+            compose ps
           REMOTE
 
       # /health/ready fails when Postgres or Redis is unreachable, which is the

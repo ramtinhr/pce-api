@@ -59,7 +59,7 @@ This repo builds and deploys itself; the bot repo no longer knows about it.
 
 Wait for **CI → Build & Push Image** to succeed for the merged commit, then run **Deploy** from `main` with `image_tag` blank. This selects `sha-<full commit SHA>`; a missing build fails instead of silently deploying an older `latest`. Explicit tags (including `latest`) remain available for intentional overrides or rollbacks. A raw full SHA is also accepted and converted to CI's `sha-` tag.
 
-The deploy checks the image revision for the selected commit, recreates the API container, and verifies its image ID. It records the deployed revision in `deployed-version.txt` under `API_DEPLOY_PATH`. Source files run inside the image at `/app`; this workflow does not update a Git checkout on the server. To inspect the running source, use `docker exec marketbot-api cat /app/src/server.js`.
+The deploy checks the image revision for the selected commit, recreates the API container, and verifies that its container ID changed, it is running, and its image ID matches. Compose explicitly uses the shipped production file and `.env`. It records the deployed revision in `deployed-version.txt` under `API_DEPLOY_PATH`. Source files run inside the image at `/app`; this workflow does not update a Git checkout on the server. To inspect the running source, use `docker exec marketbot-api cat /app/src/server.js`.
 
 Repository settings the deploy needs, in the `production` environment:
 
