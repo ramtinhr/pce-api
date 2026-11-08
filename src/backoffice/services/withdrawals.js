@@ -1,3 +1,4 @@
+import { withdrawalMovement } from '../../shared/services/withdrawalMovement.js';
 import { FinancialRequests, requestKey } from '../../shared/services/financialRequests.js';
 // Admin review of the Mini App's shared withdrawal records. All reservation
 // changes and review history commit with the locked request, including edits.
@@ -41,26 +42,6 @@ export class Withdrawals {
     const { rows } = await this.pg.query(`SELECT ${columns} FROM public.miniapp_withdrawals w ${where.sql} ORDER BY w.created_at DESC, w.id LIMIT ${where.bind(pageSize)} OFFSET ${where.bind((page - 1) * pageSize)}`, where.params);
     return { withdrawals: rows, networks: NETWORKS, page, page_size: pageSize, total, total_pages: Math.ceil(total / pageSize) };
   }
-  async movement(c, w, amount, kind, actor, reason) {
-    // Amounts stay decimal strings. Conditional SQL prevents overspending.
-    const freeze = kind === 'freeze';
-    const debit = kind === 'debit';
-    const { rows } = await c.query(`UPDATE exchange.wallets SET
-      available = available ${freeze ? '-' : '+'} $3::numeric * ${debit ? '0' : '1'},
-      frozen = frozen ${freeze ? '+' : '-'} $3::numeric, updated_at = now()
-      WHERE user_id = $1 AND asset = $2 AND status <> 'closed'
-      AND ${freeze ? 'available' : 'frozen'} >= $3::numeric
-      RETURNING id, available::text, frozen::text, locked::text`, [w.exchange_user_id, w.asset, amount]);
-    if (!rows.length) throw httpError(409, 'wallet unavailable or insufficient funds');
-    const wallet = rows[0];
-    await c.query(`INSERT INTO exchange.wallet_entries
-      (wallet_id, user_id, asset, kind, amount, available_delta, frozen_delta, locked_delta,
-       available_after, frozen_after, locked_after, reference_type, reference_id, reason, actor, details)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9,$10,'withdrawal',$11,$12,$13,$14)`,
-    [wallet.id, w.exchange_user_id, w.asset, kind, amount, debit ? '0' : freeze ? `-${amount}` : amount,
-      freeze ? amount : `-${amount}`, wallet.available, wallet.frozen, wallet.locked, w.id, reason, actor,
-      JSON.stringify(debit ? { source: 'frozen' } : {})]);
-  }
   async review(id, action, body, actor, key) {
     requestKey(key);
     if (!isUUID(id)) throw httpError(400, 'invalid withdrawal id');
@@ -93,14 +74,14 @@ export class Withdrawals {
         const beneficiary = text(body.beneficiary_name ?? w.beneficiary_name ?? '', 120);
         if (w.asset === 'IRT' && !beneficiary) throw httpError(400, 'beneficiary name is required');
         const delta = (await c.query('SELECT ($1::numeric - $2::numeric)::text AS delta, $1::numeric > $2::numeric AS increase', [amount, w.amount])).rows[0];
-        if (/[1-9]/.test(delta.delta)) await this.movement(c, w, delta.delta.replace(/^-/, ''), delta.increase ? 'freeze' : 'unfreeze', actor, reason);
+        if (/[1-9]/.test(delta.delta)) await withdrawalMovement(c, w, delta.delta.replace(/^-/, ''), delta.increase ? 'freeze' : 'unfreeze', actor, reason);
         // Edited bank details are a snapshot, no longer a saved account selection.
         await c.query(`UPDATE public.miniapp_withdrawals SET amount=$2, destination=$3, network=$4,
           beneficiary_name=$5, note=$6, bank_account_id=CASE WHEN $7 THEN NULL ELSE bank_account_id END,
           recipient_type=CASE WHEN $7 AND asset='IRT' THEN 'other' ELSE recipient_type END,
           updated_at=clock_timestamp() WHERE id=$1`, [id, amount, destination, network, beneficiary || null, text(body.note ?? w.note ?? '', 1000), destination !== w.destination || beneficiary !== (w.beneficiary_name ?? '')]);
       } else {
-        if (action !== 'approve') await this.movement(c, w, w.amount, action === 'paid' ? 'debit' : 'unfreeze', actor, reason);
+        if (action !== 'approve') await withdrawalMovement(c, w, w.amount, action === 'paid' ? 'debit' : 'unfreeze', actor, reason);
         await c.query('UPDATE public.miniapp_withdrawals SET status=$2, note=$3, updated_at=clock_timestamp() WHERE id=$1', [id, { approve: 'processing', reject: 'rejected', paid: 'paid' }[action], reason]);
       }
       const updated = (await c.query(`SELECT ${columns} FROM public.miniapp_withdrawals w WHERE id=$1`, [id])).rows[0];

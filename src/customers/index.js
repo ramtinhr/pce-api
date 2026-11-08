@@ -1,3 +1,6 @@
+import withdrawalRoutes from './http/routes/withdrawals.js';
+import { CustomerWithdrawals } from './services/withdrawals.js';
+import { WithdrawalOtp } from './services/withdrawal-otp.js';
 import paymentRoutes from './http/routes/payments.js';
 import p2pRoutes from './http/routes/p2p.js';
 import cryptoRoutes from './http/routes/crypto.js';
@@ -30,6 +33,10 @@ export default async function customersModule(app, { auth }) {
       exchange: app.exchange,
     }),
     requireCustomer,
+  });
+  await app.register(withdrawalRoutes, {
+    requireCustomer,
+    withdrawals: new CustomerWithdrawals({ pg: app.pg, bankAccounts: app.bankAccounts, otp: new WithdrawalOtp(app.pg, auth) }),
   });
   await app.register(paymentRoutes, { requireCustomer });
   await app.register(cryptoRoutes, { requireCustomer });

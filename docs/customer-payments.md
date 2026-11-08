@@ -54,6 +54,23 @@ and webhooks also reconcile. Webhooks return 503 while verification is pending s
 the Hub can retry with backoff. Multiple API processes may recheck a payment;
 provider creation and wallet posting must remain idempotent.
 
+## Diagnosing gateway failures
+
+Customer API error logs include `err.paymentGateway` for failed Hub calls:
+`operation` (`create`, `confirm`, `read`), `reason` (`http_error`, `timeout`,
+`network_error`, `invalid_response`), the upstream HTTP status when available,
+and an allowlisted transport error code when available. These fields are for
+server logs only; the customer response remains `gateway_unavailable`.
+Credentials, upstream bodies, URLs and raw exception messages are not logged.
+
+For HTTP 401/403 check the Hub application API key; for 404 check
+`PAYMENT_API_URL` (the adapter appends `/api/v1/payment-intents`). For connection
+or DNS failures check connectivity from the API container to the Hub; localhost
+inside the container refers to that container. For HTTP 5xx inspect Hub logs at
+the same time. For invalid responses verify the Hub endpoint returns a JSON
+object. Retry creation with the original Idempotency-Key after resolving the
+failure so the stored payment identity is reused.
+
 ## Adding a provider
 
 Implement the port documented in `src/shared/infrastructure/payments/providers.js`:

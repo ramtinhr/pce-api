@@ -42,6 +42,10 @@ export class PaymentIntentsGateway {
         'gateway_unavailable',
         'PAYMENT_API_KEY is not configured',
       );
+    const diagnostic = {
+      operation: body === undefined ? 'read' : path ? 'confirm' : 'create',
+      reason: 'network_error',
+    };
     try {
       const response = await this.fetch(
         `${this.baseUrl}/api/v1/payment-intents${path}`,
@@ -59,18 +63,36 @@ export class PaymentIntentsGateway {
           redirect: 'error',
         },
       );
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      diagnostic.upstreamStatus = response.status;
+      if (!response.ok) {
+        diagnostic.reason = 'http_error';
+        throw new Error('upstream HTTP error');
+      }
+      diagnostic.reason = 'invalid_response';
       const data = await response.json();
       if (!data || typeof data !== 'object' || Array.isArray(data))
         throw new Error('invalid response');
       return data;
-    } catch {
+    } catch (cause) {
+      if (diagnostic.reason === 'network_error') {
+        if (cause?.name === 'TimeoutError' || cause?.name === 'AbortError')
+          diagnostic.reason = 'timeout';
+        // Only record known transport codes; exception text may contain secrets.
+        const code = cause?.cause?.code ?? cause?.code;
+        if (['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET',
+          'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'CERT_HAS_EXPIRED',
+          'DEPTH_ZERO_SELF_SIGNED_CERT', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+          'ERR_TLS_CERT_ALTNAME_INVALID'].includes(code))
+          diagnostic.transportCode = code;
+      }
       // Never expose the API key, customer data, or upstream response body.
-      throw httpError(
+      const error = httpError(
         502,
         'gateway_unavailable',
         'payment service request failed',
       );
+      error.paymentGateway = diagnostic;
+      throw error;
     }
   }
 

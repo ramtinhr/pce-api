@@ -20,13 +20,13 @@ async function setup(t,options) {
   await db.query('INSERT INTO exchange.users(id,username,display_name,is_demo) VALUES($1,$2,$2,true)',[id,id]);
   return {db,id,wallets:new WalletService(db)};
 }
-const withdrawalSchema=`CREATE TABLE public.miniapp_withdrawals(id uuid PRIMARY KEY,exchange_user_id uuid,asset text,amount numeric(36,18),
+const withdrawalSchema=`CREATE TABLE IF NOT EXISTS public.miniapp_withdrawals(id uuid PRIMARY KEY,exchange_user_id uuid,asset text,amount numeric(36,18),
   status text DEFAULT 'pending',destination text DEFAULT 'IR820540102680020817909002',beneficiary_name text DEFAULT 'Receiver',
   network text,note text,bank_account_id uuid,recipient_type text,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now())`;
 async function reserveWithdrawal(db,user,amount='100') {
   const id=key();
   await withTransaction(db,async c=>{
-    await c.query("INSERT INTO miniapp_withdrawals(id,exchange_user_id,asset,amount) VALUES($1,$2,'IRT',$3)",[id,user,amount]);
+    await c.query("INSERT INTO miniapp_withdrawals(id,exchange_user_id,asset,amount,destination,beneficiary_name) VALUES($1,$2,'IRT',$3,'IR820540102680020817909002','Receiver')",[id,user,amount]);
     await c.query('UPDATE exchange.wallets SET available=available-$2::numeric,frozen=frozen+$2::numeric WHERE user_id=$1',[user,amount]);
     await c.query(`INSERT INTO exchange.wallet_entries(wallet_id,user_id,asset,kind,amount,available_delta,frozen_delta,
       available_after,frozen_after,locked_after,actor,reference_type,reference_id)
@@ -194,7 +194,7 @@ test('migration adopts only reconciled active withdrawals and is repeatable',asy
 test('migration refuses to invent reservation ownership when legacy history is missing',async t=>{
   const {db,id}=await setup(t,{migrate:false});await db.query(withdrawalSchema);
   await db.query("INSERT INTO exchange.wallets(user_id,asset,frozen) VALUES($1,'IRT',100)",[id]);
-  await db.query("INSERT INTO miniapp_withdrawals(id,exchange_user_id,asset,amount) VALUES($1,$2,'IRT',100)",[key(),id]);
+  await db.query("INSERT INTO miniapp_withdrawals(id,exchange_user_id,asset,amount,destination) VALUES($1,$2,'IRT',100,'IR820540102680020817909002')",[key(),id]);
   await assert.rejects(migrateFinancialSchema(db),/do not reconcile/);
   assert.equal((await db.query("SELECT to_regclass('public.marketbot_wallet_reservations') AS table_name")).rows[0].table_name,null);
 });

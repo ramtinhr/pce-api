@@ -143,6 +143,37 @@ test('HTTP 200 and browser success parameters never prove an unpaid intent was p
   assert.notEqual(result.paid, true);
 });
 
+test('gateway failures retain only safe, structured upstream diagnostics', async () => {
+  const cases = [
+    [() => json({ message: config.apiKey }, 401),
+      { reason: 'http_error', upstreamStatus: 401 }],
+    [() => new Response(config.apiKey),
+      { reason: 'invalid_response', upstreamStatus: 200 }],
+    [() => json([]),
+      { reason: 'invalid_response', upstreamStatus: 200 }],
+    [() => { throw new DOMException(config.apiKey, 'TimeoutError'); },
+      { reason: 'timeout' }],
+    [() => { throw new TypeError(config.apiKey, {
+      cause: Object.assign(new Error(config.apiKey), { code: 'ECONNREFUSED' }),
+    }); }, { reason: 'network_error', transportCode: 'ECONNREFUSED' }],
+    [() => { throw Object.assign(new Error(config.apiKey), { code: config.apiKey }); },
+      { reason: 'network_error' }],
+  ];
+  for (const [respond, expected] of cases) {
+    const gateway = new PaymentIntentsGateway({
+      ...config, fetchImpl: async () => respond(),
+    });
+    await assert.rejects(gateway.request(charge), (err) => {
+      assert.equal(err.statusCode, 502);
+      assert.equal(err.code, 'gateway_unavailable');
+      assert.deepEqual(err.paymentGateway, { operation: 'create', ...expected });
+      assert.equal(JSON.stringify(err).includes(config.apiKey), false);
+      assert.equal(err.cause, undefined);
+      return true;
+    });
+  }
+});
+
 test('mismatched identity, method, currency or amount stays pending; no unrelated upstream data retained', async () => {
   for (const changed of [
     { id: 'other' },

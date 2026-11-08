@@ -10,7 +10,7 @@ const actor = 'admin:reviewer';
 const iban = 'IR820540102680020817909002';
 test('withdrawal review keeps requests, reservations and audit history atomic', async t => {
   const pg = await exchangeDb(); t.after(() => pg.end());
-  await pg.query(`CREATE TABLE public.miniapp_withdrawals (
+  await pg.query(`CREATE TABLE IF NOT EXISTS public.miniapp_withdrawals (
     id UUID PRIMARY KEY, user_id BIGINT NOT NULL, exchange_user_id UUID NOT NULL,
     asset TEXT NOT NULL, amount NUMERIC(36,18) NOT NULL CHECK(amount > 0), network TEXT, destination TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','processing','paid','rejected','cancelled')),

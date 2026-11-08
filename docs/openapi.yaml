@@ -5615,6 +5615,118 @@ paths:
                   minLength: 1
                   maxLength: 1000
                 tx_id: *a6
+  /v1/wallet/withdrawals:
+    get:
+      tags:
+        - Customer
+      operationId: customerWithdrawals
+      summary: List customer fiat withdrawals
+      security: &a1
+        - customerBearer: []
+      responses:
+        "200":
+          description: Successful response
+        "400":
+          description: Invalid request or verification code
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Insufficient funds or withdrawal state conflict
+    post:
+      tags:
+        - Customer
+      operationId: createCustomerWithdrawal
+      summary: Create an OTP-authorized IRT withdrawal
+      security: *a1
+      responses:
+        "201":
+          description: Withdrawal created and funds reserved
+        "400":
+          description: Invalid request or verification code
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Insufficient funds or withdrawal state conflict
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - asset
+                - amount
+                - code
+                - recipient_type
+              properties:
+                asset:
+                  type: string
+                  const: IRT
+                amount:
+                  type: string
+                  pattern: ^[0-9]{1,15}$
+                code:
+                  type: string
+                  pattern: ^[0-9]{6}$
+                network:
+                  type: "null"
+                recipient_type:
+                  type: string
+                  enum:
+                    - saved
+                    - other
+                bank_account_id:
+                  type: string
+                  format: uuid
+                destination:
+                  type: string
+                beneficiary_name:
+                  type: string
+                  maxLength: 120
+  /v1/wallet/withdrawals/otp:
+    post:
+      tags:
+        - Customer
+      operationId: sendWithdrawalOtp
+      summary: Send a withdrawal verification code
+      security: *a1
+      responses:
+        "200":
+          description: Successful response
+        "400":
+          description: Invalid request or verification code
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Insufficient funds or withdrawal state conflict
+        "429":
+          description: Resend cooldown or hourly SMS limit
+        "503":
+          description: SMS not configured
+  /v1/wallet/withdrawals/{id}/cancel:
+    post:
+      tags:
+        - Customer
+      operationId: cancelCustomerWithdrawal
+      summary: Cancel a pending fiat withdrawal
+      security: *a1
+      responses:
+        "200":
+          description: Successful response
+        "400":
+          description: Invalid request or verification code
+        "401":
+          description: Customer authentication required
+        "409":
+          description: Insufficient funds or withdrawal state conflict
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
 components:
   securitySchemes:
     sessionCookie:
