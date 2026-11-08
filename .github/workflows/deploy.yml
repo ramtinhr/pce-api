@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "Image tag to deploy (e.g. latest, main, or a full commit sha)"
-        required: true
-        default: "latest"
+        description: "Optional image tag; blank deploys this workflow commit (CI must finish first)"
+        required: false
+        default: ""
 
 concurrency:
   group: deploy-production-api
@@ -36,9 +36,15 @@ jobs:
         id: img
         env:
           LOCAL_REGISTRY: ${{ vars.LOCAL_REGISTRY }}
+          IMAGE_TAG: ${{ inputs.image_tag }}
         run: |
+          set -euo pipefail
           if [ -n "$LOCAL_REGISTRY" ]; then IMAGE="$LOCAL_REGISTRY/$GITHUB_REPOSITORY"; fi
-          echo "ref=${IMAGE,,}:${{ inputs.image_tag }}" >> "$GITHUB_OUTPUT"
+          tag="${IMAGE_TAG:-sha-$GITHUB_SHA}"
+          # CI's metadata action prefixes full commit tags with sha-.
+          if [[ "$tag" =~ ^[0-9a-f]{40}$ ]]; then tag="sha-$tag"; fi
+          [[ "$tag" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]
+          echo "ref=${IMAGE,,}:$tag" >> "$GITHUB_OUTPUT"
 
       # The server cannot reach ghcr.io, so the runner does all registry work
       # and the images travel to the server over SSH.
@@ -135,8 +141,25 @@ jobs:
         run: |
           ssh target bash -eu <<'REMOTE'
             cd "${{ vars.API_DEPLOY_PATH }}"
+            image_ref=$(docker compose config --images api)
+            expected_id=$(docker image inspect --format '{{.Id}}' "$image_ref")
+            revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_ref")
+            echo "Deploying $image_ref ($expected_id), source revision: $revision"
+            # The default deploy must match the checked-out workflow commit.
+            if [ '${{ steps.img.outputs.ref }}' = "${image_ref%:*}:sha-${{ github.sha }}" ] && [ "$revision" != '${{ github.sha }}' ]; then
+              echo "Image revision does not match this commit; wait for its CI build."
+              exit 1
+            fi
             docker compose run --rm --no-deps api node src/migrate.js
+            docker compose up -d --no-deps --force-recreate api
             docker compose up -d --remove-orphans
+            container_id=$(docker compose ps -q api)
+            running_id=$(docker inspect --format '{{.Image}}' "$container_id")
+            if [ "$running_id" != "$expected_id" ]; then
+              echo "Running image $running_id differs from expected $expected_id"
+              exit 1
+            fi
+            printf '%s\n' "image=$image_ref" "image_id=$running_id" "revision=$revision" > deployed-version.txt
             # up -d doesn't notice edits to nginx's bind-mounted config files,
             # so restart it to pick up whatever was just shipped.
             docker compose restart nginx
@@ -170,7 +193,7 @@ jobs:
             echo "### API deploy ${{ job.status }}"
             echo ""
             echo "- Image: \`${{ steps.img.outputs.ref }}\`"
-            echo "- Commit: \`${{ github.sha }}\`"
+            echo "- Workflow commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
       # Requires the repository secrets TELEGRAM_BOT_TOKEN and
