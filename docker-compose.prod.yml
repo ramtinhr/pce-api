@@ -1,4 +1,4 @@
-# Production compose file. Never builds - it runs the exact image CI built,
+# Production compose file. Runs source-built or CI-built release images,
 # side-loaded by the deploy workflow. Config comes from the .env next to this
 # file on the server, which the deploy workflow writes from GitHub Secrets.
 #
@@ -13,7 +13,7 @@ services:
     # failing usefully.
     pull_policy: never
     container_name: marketbot-api
-    env_file: .env
+    env_file: ${DEPLOY_ENV_FILE:-.env}
     environment:
       DB_HOST: localhost
       REDIS_HOST: localhost
@@ -28,7 +28,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env - same value as the bot's}
     # Operator-managed configuration persists across image deployments.
     volumes:
-      - ./config:/etc/marketbot:ro
+      - ${DEPLOY_ROOT:-.}/config:/etc/marketbot:ro
     network_mode: host
     restart: unless-stopped
     healthcheck:

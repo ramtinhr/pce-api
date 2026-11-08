@@ -1,5 +1,7 @@
 # marketbot-api
 
+CI/CD setup and runtime secret templates: [deploy/README.md](deploy/README.md).
+
 The JSON API for [MarketBot](../marketbot), the cross-exchange arbitrage bot. It used to live inside the bot as a Gin server; it is now a separate Fastify service so the bot process does nothing but trade.
 
 **The dashboard is its own project**, [marketbot-web](../marketbot-web) (React). This service serves only `/backoffice/v1/*`, `/health`, `/health/ready` and its API reference at `/docs`; page names below (`/market`, `/providers`, ...) refer to routes in that app.
@@ -51,29 +53,8 @@ only to localhost.
 
 ## Deployment
 
-This repo builds and deploys itself; the bot repo no longer knows about it.
-
-- **CI** (`.github/workflows/ci.yml`): on push/PR to `main` — `npm ci`, parse check, tests, compose validation, then builds the image and pushes it to GHCR (`latest`, branch and sha tags) on `main`.
-- **Deploy** (`.github/workflows/deploy.yml`): manual. Pulls the image on the runner, ships it plus `docker-compose.prod.yml`, `deploy/nginx/` and `.env` to the server over SSH, runs `docker compose up -d`, and waits for `/health/ready`.
-- **Production stack** (`docker-compose.prod.yml`): `api`, `nginx` (TLS, `API_DOMAIN`) and `certbot`. Postgres and Redis are **not** here: they are the bot's, deployed by the marketbot repo on the same host and reached on localhost. Deploy the bot first.
-
-Wait for **CI → Build & Push Image** to succeed for the merged commit, then run **Deploy** from `main` with `image_tag` blank. This selects `sha-<full commit SHA>`; a missing build fails instead of silently deploying an older `latest`. Explicit tags (including `latest`) remain available for intentional overrides or rollbacks. A raw full SHA is also accepted and converted to CI's `sha-` tag.
-
-The deploy checks the image revision for the selected commit, recreates the API container, and verifies that its container ID changed, it is running, and its image ID matches. Compose explicitly uses the shipped production file and `.env`. It records the deployed revision in `deployed-version.txt` under `API_DEPLOY_PATH`. Source files run inside the image at `/app`; this workflow does not update a Git checkout on the server. To inspect the running source, use `docker exec marketbot-api cat /app/src/server.js`.
-
-Repository settings the deploy needs, in the `production` environment:
-
-| Kind | Name | Holds |
-|---|---|---|
-| secret | `API_ENV` | this service's `.env` — see `.env.example` (`PORT`, `DB_*`, `REDIS_*` matching the bot, `API_DOMAIN`, `ADMIN_USERNAME`/`ADMIN_PASSWORD` for the first dashboard admin, and `CREDENTIALS_KEY` matching the bot's) |
-| secret | `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `SSH_HOST`, `SSH_USER` | same values as the bot repo |
-| variable | `API_DEPLOY_PATH` | a directory on the server, **different from the bot's `DEPLOY_PATH`** |
-| variable | `SSH_PORT` | optional, defaults to 22 |
-| secret | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID_CICD` | optional notifications |
-
-**Moving nginx off the bot's stack (one time).** nginx and certbot used to run in the bot's compose project. Deploy the bot first — its deploy runs `up --remove-orphans`, which stops the old nginx and frees ports 80/443 — then this project, then issue the certificate for `API_DOMAIN` once as described in `docker-compose.prod.yml`. The bot's old certificate volumes (for its former domain) are not reused and can be removed with `docker volume rm`.
-
-**Behind Cloudflare.** Issue the first certificate with the DNS record set to DNS only (grey cloud), then turn the proxy on with SSL/TLS mode **Full (strict)**. Renewals keep working with the proxy on, since the challenge path is served on 443 too.
+See [the CI/CD guide](deploy/README.md) for source deployment (default), CI image
+delivery, runtime secrets, health checks and automatic application rollback.
 
 ## Sign-in
 
