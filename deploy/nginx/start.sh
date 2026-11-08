@@ -36,6 +36,12 @@ if [ -n "${MINIAPP_DOMAIN:-}" ]; then
     miniapp_cert=/etc/letsencrypt/live/$MINIAPP_DOMAIN/fullchain.pem
 fi
 
+# The customer portal shares this ingress; defaults match its deployment.
+PORTAL_DOMAIN=${PORTAL_DOMAIN:-portal.parscryptoexchange.com}
+PORTAL_PORT=${PORTAL_PORT:-3002}
+export PORTAL_DOMAIN
+portal_cert=/etc/letsencrypt/live/$PORTAL_DOMAIN/fullchain.pem
+
 render() {
     if [ -f "$cert" ]; then template=https; else template=bootstrap; fi
     {
@@ -51,6 +57,9 @@ render() {
             printf '\nupstream marketbot_miniapp {\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n\n' "${MINIAPP_PORT:-8082}"
             envsubst '${MINIAPP_DOMAIN}' < "$templates/$template.conf.template"
         fi
+        if [ -f "$portal_cert" ]; then template=portal-https; else template=portal-bootstrap; fi
+        printf '\nupstream marketbot_portal {\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n\n' "$PORTAL_PORT"
+        envsubst '${PORTAL_DOMAIN}' < "$templates/$template.conf.template"
         # Keep the deployment registry's HTTP certificate challenge reachable.
         if [ -f "$templates/registry-acme.conf" ]; then
             cat "$templates/registry-acme.conf"
@@ -61,7 +70,7 @@ render() {
 
 # Changes whenever the rendered config or a certificate behind it does.
 fingerprint() {
-    cat "$site" "$cert" $web_cert $miniapp_cert 2>/dev/null | md5sum
+    cat "$site" "$cert" $web_cert $miniapp_cert "$portal_cert" 2>/dev/null | md5sum
 }
 
 rm -f /etc/nginx/conf.d/default.conf
