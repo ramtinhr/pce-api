@@ -1,24 +1,16 @@
 name: Deploy
 
-# Manual only, like the bot's deploy. The API holds no exchange credentials, but
-# it sits in front of the bot's data and a deploy restarts the public proxy.
-#
-# Deploys to the same host as the bot and relies on the bot's Postgres and
-# Redis already running there - deploy the bot first.
 on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: "Optional image tag; blank deploys this workflow commit (CI must finish first)"
+        description: "Unused in build-on-server mode (kept for compatibility)"
         required: false
         default: ""
 
 concurrency:
   group: deploy-production-api
   cancel-in-progress: false
-
-env:
-  IMAGE: ghcr.io/${{ github.repository }}
 
 jobs:
   deploy:
@@ -27,38 +19,9 @@ jobs:
     environment: production
     permissions:
       contents: read
-      packages: read
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Resolve image reference
-        id: img
-        env:
-          LOCAL_REGISTRY: ${{ vars.LOCAL_REGISTRY }}
-          IMAGE_TAG: ${{ inputs.image_tag }}
-        run: |
-          set -euo pipefail
-          if [ -n "$LOCAL_REGISTRY" ]; then IMAGE="$LOCAL_REGISTRY/$GITHUB_REPOSITORY"; fi
-          tag="${IMAGE_TAG:-sha-$GITHUB_SHA}"
-          # CI's metadata action prefixes full commit tags with sha-.
-          if [[ "$tag" =~ ^[0-9a-f]{40}$ ]]; then tag="sha-$tag"; fi
-          if ! [[ "$tag" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
-            printf '::error::Invalid image_tag: %q. Enter only a Docker tag (no tag= prefix or spaces), or leave blank.\n' "$tag"
-            exit 1
-          fi
-          echo "ref=${IMAGE,,}:$tag" >> "$GITHUB_OUTPUT"
-
-      # The server cannot reach ghcr.io, so the runner does all registry work
-      # and the images travel to the server over SSH.
-      - name: Pull images on the runner
-        run: |
-          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
-          if [ -z "${{ vars.LOCAL_REGISTRY }}" ]; then
-            docker pull "${{ steps.img.outputs.ref }}"
-          fi
-          docker pull nginx:1.28-alpine
-          docker pull certbot/certbot:v4.1.1
 
       - name: Set up SSH
         run: |
@@ -76,22 +39,17 @@ jobs:
             IdentitiesOnly yes
           CONF
 
-      # API_ENV holds this service's .env: PORT, DB_* and REDIS_* matching the
-      # bot's, API_DOMAIN (hostname only), and ADMIN_USERNAME/ADMIN_PASSWORD for
-      # the first dashboard admin.
-      # Optionally WEB_DOMAIN and WEB_PORT, to also serve marketbot-web, and
-      # MINIAPP_DOMAIN and MINIAPP_PORT, to also serve marketbot-miniapp.
       - name: Build .env for the server
         env:
           API_ENV: ${{ secrets.API_ENV }}
         run: |
           umask 077
           printf '%s\n' "$API_ENV" > env.out
-          # The deploy chooses the image; it is not part of the stored secret.
+          # Image is built locally on the server now
           sed -i '/^MARKETBOT_API_IMAGE=/d' env.out
-          echo "MARKETBOT_API_IMAGE=${{ steps.img.outputs.ref }}" >> env.out
+          echo "MARKETBOT_API_IMAGE=marketbot-api:local" >> env.out
 
-      - name: Ship compose file, nginx config and .env
+      - name: Ship compose, nginx config and .env
         run: |
           DEPLOY_PATH="${{ vars.API_DEPLOY_PATH }}"
           ssh target "mkdir -p '$DEPLOY_PATH/nginx' '$DEPLOY_PATH/config'"
@@ -100,77 +58,33 @@ jobs:
           ssh target "chmod 600 '$DEPLOY_PATH/.env'"
           tar -C deploy/nginx -cf - . | ssh target "tar -C '$DEPLOY_PATH/nginx' -xf -"
 
-      # Shipped every time: the tag is reused across builds, so "already
-      # present" says nothing about whether it is current.
-      - name: Ship api image to the server
-        if: vars.LOCAL_REGISTRY == ''
-        run: |
-          docker save "${{ steps.img.outputs.ref }}" \
-            | gzip -1 \
-            | ssh target "gunzip | docker load"
-
-      # Immutable at these tags, so they only travel once.
-      - name: Ship base images if the server lacks them
-        run: |
-          missing=""
-          for img in nginx:1.28-alpine certbot/certbot:v4.1.1; do
-            if ssh target "docker image inspect '$img' >/dev/null 2>&1"; then
-              echo "present: $img"
-            else
-              echo "missing: $img"
-              missing="$missing $img"
-            fi
-          done
-          if [ -n "$missing" ]; then
-            docker save $missing | gzip -1 | ssh target "gunzip | docker load"
-          fi
-
-      - name: Prepare deployment registry images
-        if: vars.LOCAL_REGISTRY != ''
-        env:
-          LOCAL_REGISTRY: ${{ vars.LOCAL_REGISTRY }}
-          LOCAL_REG_USER: ${{ secrets.LOCAL_REG_USER }}
-          LOCAL_REG_PASS: ${{ secrets.LOCAL_REG_PASS }}
-          IMAGE_REF: ${{ steps.img.outputs.ref }}
-        run: |
-          set -euo pipefail
-          [[ "$LOCAL_REGISTRY" =~ ^[a-zA-Z0-9.-]+(:[0-9]+)?$ ]]
-          [[ "$LOCAL_REG_USER" =~ ^[a-zA-Z0-9_.-]+$ ]]
-          [[ "$IMAGE_REF" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/:@-]+$ ]]
-          printf '%s' "$LOCAL_REG_PASS" | ssh target "docker login '$LOCAL_REGISTRY' -u '$LOCAL_REG_USER' --password-stdin"
-          ssh target "docker pull '$IMAGE_REF'"
-
-      - name: Start the api
+      - name: Deploy (git pull + build + up)
         run: |
           ssh target bash -eu <<'REMOTE'
-            cd "${{ vars.API_DEPLOY_PATH }}"
-            image_ref=$(docker compose config --images api)
-            expected_id=$(docker image inspect --format '{{.Id}}' "$image_ref")
-            revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$image_ref")
-            echo "Deploying $image_ref ($expected_id), source revision: $revision"
-            # The default deploy must match the checked-out workflow commit.
-            if [ '${{ steps.img.outputs.ref }}' = "${image_ref%:*}:sha-${{ github.sha }}" ] && [ "$revision" != '${{ github.sha }}' ]; then
-              echo "Image revision does not match this commit; wait for its CI build."
+            set -euo pipefail
+            DEPLOY_PATH="${{ vars.API_DEPLOY_PATH }}"
+            cd "$DEPLOY_PATH"
+
+            # Expect the repo to already be cloned on the server.
+            # Adjust the path if your code lives elsewhere.
+            if [ -d .git ]; then
+              git fetch --depth=1 origin "${{ github.sha }}"
+              git checkout --force "${{ github.sha }}"
+            else
+              echo "No git repo found in $DEPLOY_PATH — clone it once manually first."
               exit 1
             fi
+
+            # Build the API image locally (no registry, no cross-border transfer)
+            docker compose build --pull api
+
             docker compose run --rm --no-deps api node src/migrate.js
             docker compose up -d --no-deps --force-recreate api
             docker compose up -d --remove-orphans
-            container_id=$(docker compose ps -q api)
-            running_id=$(docker inspect --format '{{.Image}}' "$container_id")
-            if [ "$running_id" != "$expected_id" ]; then
-              echo "Running image $running_id differs from expected $expected_id"
-              exit 1
-            fi
-            printf '%s\n' "image=$image_ref" "image_id=$running_id" "revision=$revision" > deployed-version.txt
-            # up -d doesn't notice edits to nginx's bind-mounted config files,
-            # so restart it to pick up whatever was just shipped.
             docker compose restart nginx
             docker compose ps
           REMOTE
 
-      # /health/ready fails when Postgres or Redis is unreachable, which is the
-      # usual way this deploy goes wrong (bot not deployed, wrong DB_* in .env).
       - name: Health check
         run: |
           ssh target bash -eu <<'REMOTE'
@@ -195,24 +109,19 @@ jobs:
           {
             echo "### API deploy ${{ job.status }}"
             echo ""
-            echo "- Image: \`${{ steps.img.outputs.ref }}\`"
+            echo "- Mode: build-on-server"
             echo "- Workflow commit: \`${{ github.sha }}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-      # Requires the repository secrets TELEGRAM_BOT_TOKEN and
-      # TELEGRAM_CHAT_ID_CICD; with either unset these steps quietly do nothing.
       - name: Compose Telegram message
         id: notify_msg
         if: always()
         env:
           JOB_STATUS: ${{ job.status }}
-          IMAGE_REF: ${{ steps.img.outputs.ref }}
         run: |
           set -euo pipefail
-
           repo_url="${{ github.server_url }}/${{ github.repository }}"
           short_sha=$(printf '%s' "${{ github.sha }}" | cut -c1-7)
-          image=$(printf '%s' "${IMAGE_REF:-${{ inputs.image_tag }}}" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')
 
           case "$JOB_STATUS" in
             success) headline="🚀 <b>API deploy succeeded</b>" ;;
@@ -224,7 +133,6 @@ jobs:
             echo "text<<TELEGRAM_EOF"
             echo "${headline}"
             echo ""
-            echo "📦 <code>${image}</code>"
             echo "🔖 <code>${short_sha}</code>"
             echo "👤 ${{ github.actor }}"
             echo ""
