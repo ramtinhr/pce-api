@@ -100,7 +100,8 @@ jobs:
           tags: ${{ steps.image.outputs.name }}:sha-${{ github.sha }}
           labels: org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Cache storage is optional; read-only runtime tokens must not fail the build.
+          cache-to: type=gha,mode=max,ignore-error=true
       - name: Verify production image
         env:
           IMAGE: ${{ steps.image.outputs.name }}:sha-${{ github.sha }}
