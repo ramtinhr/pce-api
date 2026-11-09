@@ -14,6 +14,7 @@ function integer(raw, fallback, max) {
   return Number(raw);
 }
 export default async function operationRecords(app) {
+  app.addHook('onSend', async (_req, reply) => { reply.header('cache-control', 'no-store'); });
   app.get('/records/:resource', async req => {
     const source = Object.hasOwn(SOURCES, req.params.resource) && SOURCES[req.params.resource];
     if (!source) throw httpError(404, 'unknown record resource');

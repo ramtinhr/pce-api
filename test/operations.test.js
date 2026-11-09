@@ -2,17 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildApp } from '../src/app.js';
 import { ALLOW_ALL } from './allowAll.js';
-const prefix = '/backoffice/v1/operations';
+const prefix = '/backoffice/v1';
 const user = '00000000-0000-4000-8000-000000000001';
 
-test('operations require a session, and do not expose trading controls', async t => {
+test('customer operation endpoints use the existing admin session', async t => {
   const app = await buildApp({ pg: {}, redis: {}, logger: false, auth: { authenticate: async () => null } });
   t.after(() => app.close());
   for (const path of ['/users', '/withdrawals', '/records/ledger', '/p2p/payments', '/crypto/withdrawals']) {
     assert.equal((await app.inject(prefix + path)).statusCode, 401, path);
   }
-  assert.equal((await app.inject(prefix + '/providers')).statusCode, 404);
-  assert.equal((await app.inject(prefix + '/exchange/markets')).statusCode, 404);
 });
 
 test('operations record queries bind filters, paginate and preserve decimals', async t => {
@@ -46,7 +44,7 @@ test('invalid queries never reach the database; missing optional modules return 
   assert.equal((await app.inject(prefix + '/records/auctions')).statusCode, 503);
 });
 
-test('operations login cookie covers the new namespace and session restores', async t => {
+test('existing admin login cookie restores the customer panel session', async t => {
   const auth = { ttlSeconds: 60, login: async () => ({ token: 'test-token', admin: { id: 1, username: 'operator' } }), authenticate: async token => token === 'test-token' ? { id: 1, username: 'operator' } : null };
   const app = await buildApp({ pg: {}, redis: {}, auth, logger: false });
   t.after(() => app.close());

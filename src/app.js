@@ -5,7 +5,6 @@ import { paymentWebhook } from './shared/infrastructure/payments/webhook.js';
 import { CryptoFunding } from './shared/services/cryptoFunding.js';
 import { healthRoutes } from './shared/http/health.js';
 import { registerSharedServices } from './shared/register-services.js';
-import operationsModule from './backoffice/operations.js';
 import backofficeModule from './backoffice/index.js';
 import customersModule from './customers/index.js';
 import { CustomerAuth } from './customers/services/auth.js';
@@ -124,8 +123,6 @@ export async function buildApp({
   if (docs) await app.register(docsRoutes);
 
   await app.register(backofficeModule, { prefix: '/backoffice/v1', auth });
-
-  await app.register(operationsModule, { prefix: '/backoffice/v1/operations', auth });
 
   await app.register(customersModule, { prefix: '/v1', auth: customerAuth });
   return app;

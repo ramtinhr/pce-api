@@ -424,15 +424,10 @@ no seed-handling CLI or wallet server. See [wallet integration](docs/hd-wallet.m
 and the wallet project's README for Vault deployment instructions.
 
 
-## Separate customer operations panel
+## Customer operations frontend
 
-The customer operations API is also mounted at `/backoffice/v1/operations`,
-with the existing cookie authentication, admin accounts and financial services.
-It exposes auth/admin, customers and wallets, bank accounts, bank/crypto
-withdrawals, P2P reviews and `/records/{resource}` for bank accounts, crypto
-deposits, fiat payments, wallet ledger entries and auction orders. Bot/provider
-controls are absent from this namespace. Original endpoints remain available
-for rolling upgrades. Deploy behind the separate host
-`backoffice.parscryptoexchange.com` using marketbot-web’s backoffice build and
-its `deploy/BACKOFFICE.md` instructions. This is an API boundary within the
-existing process; database and admin privileges are shared.
+The trading dashboard and customer backoffice share `/backoffice/v1`, existing
+admin login and permissions. The frontend is deployed separately at
+`backoffice.parscryptoexchange.com`. Global customer record lists are exposed
+at `/backoffice/v1/records/{resource}` alongside the existing customer, wallet,
+bank-account, withdrawal and P2P endpoints.
