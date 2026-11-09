@@ -1,11 +1,13 @@
+import { payoutIntent, validatePayoutSettings } from '../infrastructure/blockchain/payoutPolicy.js';
+import { CryptoPayoutRepository } from '../repositories/cryptoPayouts.js';
 import { lstat } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { FinancialRequests, canonicalAmount, requestKey } from './financialRequests.js';
 import { CRYPTO_ASSETS, cryptoAsset, amountToUnits, transactionId } from '../infrastructure/blockchain/assets.js';
 import { BlockchainVerifier } from '../infrastructure/blockchain/verifier.js';
 import { allocateHdAddress } from '../infrastructure/hd-wallet/hdAddresses.js';
-import { validateHdAddress } from '../infrastructure/hd-wallet/hdWallet.js';
-import { walletProcessClient, walletProcessReachable } from '../infrastructure/hd-wallet/hdWalletProcess.js';
+import { validateHdAddress } from '../infrastructure/hd-wallet/addressValidation.js';
+import { walletProcessClient, walletProcessReachable } from '../infrastructure/hd-wallet/walletClient.js';
 import { httpError } from '../domain/errors.js';
 import { isUUID } from '../infrastructure/exchange.js';
 
@@ -22,7 +24,9 @@ function uuid(value) { if (!isUUID(value)) throw httpError(400,'invalid request 
 /** Shared financial service; routes supply authenticated user/actor identities only. */
 export class CryptoFunding {
   constructor(pg, settings = {}, { verifier = new BlockchainVerifier(settings), derive, validateAddress = validateHdAddress } = {}) {
+    validatePayoutSettings(settings);
     Object.assign(this,{pg,settings,verifier,validateAddress});
+    this.payouts = new CryptoPayoutRepository(pg);
     this.derive = derive ?? (settings.socketPath ? walletProcessClient(settings.socketPath) : null);
     this.requests = new FinancialRequests(pg);
   }
@@ -43,7 +47,7 @@ export class CryptoFunding {
     return {assets:CRYPTO_ASSETS.map(a => {
       const networkEnabled = this.verifier.enabled(a.network);
       const disabledReason = !networkEnabled ? 'network_not_configured' : walletReason;
-      return {...a,deposit_enabled:!disabledReason,deposit_disabled_reason:disabledReason,withdrawal_enabled:networkEnabled,withdrawal_fee:'0',fee_policy:'operator_pays_network_fee'};
+      return {...a,deposit_enabled:!disabledReason,deposit_disabled_reason:disabledReason,withdrawal_enabled:networkEnabled,withdrawal_execution:settingsExecution(this.settings,a),withdrawal_fee:'0',fee_policy:'operator_pays_network_fee'};
     })};
   }
   async throttle(userId) {
@@ -130,8 +134,14 @@ export class CryptoFunding {
   }
   async withdrawals(userId,query = {}) {
     if (query.status !== undefined && !['pending','processing','paid','rejected','cancelled'].includes(query.status)) throw httpError(400,'invalid withdrawal status');
-    return {withdrawals:(await this.pg.query(`SELECT ${withdrawalColumns} FROM public.marketbot_crypto_withdrawals
-      WHERE ($1::uuid IS NULL OR user_id=$1) AND ($2::text IS NULL OR status=$2) ORDER BY created_at DESC,id LIMIT 100`,[userId ?? null,query.status ?? null])).rows};
+    return {withdrawals:(await this.pg.query(`SELECT w.*, trim_scale(w.amount)::text AS amount, w.updated_at::text AS revision,
+      CASE WHEN p.withdrawal_id IS NULL THEN NULL ELSE json_build_object(
+        'state',p.state,'tx_id',p.tx_id,'attempts',p.attempts,'last_error',p.last_error,
+        'updated_at',p.updated_at) END AS payout
+      FROM public.marketbot_crypto_withdrawals w
+      LEFT JOIN public.marketbot_crypto_payouts p ON p.withdrawal_id=w.id
+      WHERE ($1::uuid IS NULL OR w.user_id=$1) AND ($2::text IS NULL OR w.status=$2)
+      ORDER BY w.created_at DESC,w.id LIMIT 100`,[userId ?? null,query.status ?? null])).rows};
   }
   async withdraw(userId,body,key) {
     fields(body,['asset','network','amount','destination','destination_tag']);
@@ -177,7 +187,7 @@ export class CryptoFunding {
     });
     return outcome.result;
   }
-  async review(id,action,body,actor,key) {
+  async review(id,action,body,actor,key,{ payoutId } = {}) {
     uuid(id);
     fields(body,['revision','reason',...(action === 'paid' ? ['tx_id'] : [])]);
     if (!['approve','reject','paid'].includes(action)) throw httpError(400,'invalid review action');
@@ -186,9 +196,17 @@ export class CryptoFunding {
     const outcome = await this.requests.atomic(key,'crypto.withdraw.review',{id,action,body,actor},async c => {
       const w = (await c.query(`SELECT ${withdrawalColumns} FROM public.marketbot_crypto_withdrawals WHERE id=$1 FOR UPDATE`,[id])).rows[0];
       if (!w) throw httpError(404,'withdrawal not found');
+      const payout = (await c.query('SELECT * FROM public.marketbot_crypto_payouts WHERE withdrawal_id=$1', [id])).rows[0];
+      if (payout && (action !== 'paid' || payoutId !== id || payout.tx_id !== body.tx_id || !['prepared','broadcast'].includes(payout.state))) {
+        throw httpError(409,'withdrawal is managed by the payout worker; reconcile its existing transaction');
+      }
       if (w.revision !== body.revision) throw httpError(409,'withdrawal changed; refresh before reviewing');
       if (w.status !== (action === 'paid' ? 'processing' : 'pending')) throw httpError(409,'withdrawal is not eligible for this action');
-      if (action === 'approve') await this.active(c,w.user_id);
+      if (action === 'approve') {
+        await this.active(c,w.user_id);
+        const intent = payoutIntent(this.settings,w,cryptoAsset(w.asset,w.network));
+        if (intent) await this.payouts.enqueue(c,w,intent);
+      }
       let txId = null, evidence = null;
       if (action === 'paid') {
         const asset = cryptoAsset(w.asset,w.network);
@@ -207,4 +225,8 @@ export class CryptoFunding {
     });
     return outcome.result;
   }
+}
+
+function settingsExecution(settings, asset) {
+  return settings.payouts?.networks?.[asset.network]?.assets.includes(asset.asset) ? 'automatic_after_approval' : 'manual';
 }

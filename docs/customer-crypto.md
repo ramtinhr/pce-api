@@ -39,8 +39,9 @@ using each node’s `api` field in that profile.
 1. Run `npm run migrate` (migration 005 owns new customer records; it does not
    require the independently deployed Mini App's withdrawal tables).
 2. Provision and independently verify the HD wallet according to `hd-wallet.md`.
-   Only the isolated wallet process receives seeds. The API receives its private
-   socket and allocator database grants, never seed/key mounts.
+   The private address service retrieves its operational seed from Vault;
+   the API receives only its forwarded socket and allocator database grants.
+   Vault tokens, recovery files and seed material never belong in the API.
 3. Copy `config/crypto.example.json` to an operator-controlled location outside
    Git. Set its wallet ID and socket path; replace placeholder nodes. Remove
    networks until their nodes and custody recovery have been verified. Set
@@ -160,8 +161,9 @@ providers are an operational trust boundary, not a cryptographic light client.
   reservation simply because a public node timed out.
 
 The existing `/backoffice/v1/withdrawals` endpoints continue managing Mini App
-records separately. Signing, broadcasting, sweeping and automated payout recovery
-remain outside this beta implementation.
+records separately. Optional automatic dispatch and restart recovery are described
+in [crypto payout execution](crypto-payouts.md). Key management and transaction
+signing remain in the external custody service; sweeping remains outside this API.
 
 ## Protocol references
 
@@ -180,42 +182,15 @@ remain outside this beta implementation.
 
 - [BSC USDT contract and precision registry](https://github.com/trustwallet/assets/blob/master/blockchains/smartchain/assets/0x55d398326f99059fF775485246999027B3197955/info.json)
 
-## Starting an existing encrypted wallet for local testing
+## Wallet service ownership
 
-From the API repository, run this in your own interactive terminal:
+Wallet creation, encrypted recovery and Vault-backed address generation live in
+the separate `marketbot-wallet` project. Follow its Vault deployment guide. This API contains only public-address validation, the socket client and
+durable customer allocation. See [API integration](hd-wallet.md).
 
-```bash
-npm run wallet:activate:local
-```
+## Optional automatic payout execution
 
-This development-only command uses the existing `local-wallet` backup. It does
-not generate a seed. It displays the BTC recovery identity, asks you to confirm
-backup/recovery verification with `ENABLE`, then asks for the existing encryption
-password with hidden input. Never enter that password in chat, an environment
-variable, an argument or the crypto JSON file.
-
-The command verifies authenticated recovery and the BTC identity, starts the
-private address-derivation socket, enables the matching database registration
-without resetting existing addresses/counters, and atomically writes the real
-socket path into the existing `CRYPTO_CONFIG_FILE`. It refuses a different
-registered identity, an occupied socket, unsafe file permissions or production
-mode. No plaintext key or seed file is written. Keep this terminal running and
-restart the API in a second terminal; then refresh the customer wallet.
-
-Asset responses now include `deposit_disabled_reason`. Deposit readiness also
-requires a reachable private socket and an enabled wallet registration. Missing
-or stopped wallet processes no longer appear as a generic disabled blockchain
-in the customer UI. Network enabled flags still do not continuously probe public
-RPC availability. Production uses the separately isolated wallet container in
-`deploy/compose.wallet.yml`, rather than this local launcher.
-
-If the local wallet is unused and its password is lost, run
-`npm run wallet:replace:local` in your own terminal. Choose a new password and
-keep the new encrypted recovery backup. The command creates a new wallet ID in
-a separate directory below the Git-ignored `local-wallet/` directory, retains
-the old wallet files and a private configuration backup, preserves public-node
-settings, and selects the new wallet for `wallet:activate:local`. It refuses
-production mode, an enabled previous wallet, assigned customer addresses or
-previous customer deposits. It never overwrites seed identities or resets
-address counters. Then run `npm run wallet:activate:local` using the **new**
-password, keep that terminal running, and restart the API in another terminal.
+See [crypto payout execution](crypto-payouts.md) for the durable approval queue,
+private custody protocol, fee/resource limits and recovery procedure. Automatic
+execution requires a separate compatible signer; address derivation alone cannot
+send withdrawals. Existing manual review remains the default.

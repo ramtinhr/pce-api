@@ -55,3 +55,13 @@ test('customer services and HTTP handlers delegate persistence to repositories o
         `persistence leaked into ${relative(root, file)}`,
       );
 });
+
+test('API source contains no seed handling or embedded wallet server', () => {
+  for (const file of files(root)) {
+    assert.doesNotMatch(
+      readFileSync(file, 'utf8'),
+      /\b(?:deriveHdAddress|encryptWalletSecret|decryptWalletSecret|recoverLocalWallet|startWalletProcess)\b|\bHDWallet\s*\./,
+      `wallet key management belongs in marketbot-wallet: ${relative(root, file)}`,
+    );
+  }
+});

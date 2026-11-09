@@ -1,3 +1,4 @@
+import { validatePayoutSettings } from './payoutPolicy.js';
 import { esplora, blockcypher, koios } from './publicAdapters.js';
 import { readFileSync } from 'node:fs';
 import { CONFIRMATIONS, unitsToAmount, transactionId } from './assets.js';
@@ -25,6 +26,7 @@ export function loadCryptoSettings(path = process.env.CRYPTO_CONFIG_FILE) {
     if (hosts[0] === hosts[1]) throw new Error('Verification nodes must use different hosts');
     if (value.minConfirmations !== undefined && (!Number.isSafeInteger(value.minConfirmations) || value.minConfirmations < CONFIRMATIONS[network])) throw new Error('Confirmation threshold is below the network minimum');
   }
+  validatePayoutSettings(settings);
   return settings;
 }
 export class BlockchainVerifier {

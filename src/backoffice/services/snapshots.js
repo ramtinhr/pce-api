@@ -3,7 +3,6 @@
 
 import { NotFoundError } from '../../shared/infrastructure/prices.js';
 
-export const REASON_STARTUP = 'startup';
 export const REASON_PRE = 'pre_arbitrage';
 export const REASON_POST = 'post_arbitrage';
 

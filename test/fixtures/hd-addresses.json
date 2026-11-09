@@ -1,0 +1,20 @@
+[
+  {
+    "network": "BTC",
+    "index": 0,
+    "path": "m/84'/0'/0'/0/0",
+    "address": "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"
+  },
+  {
+    "network": "BTC",
+    "index": 1,
+    "path": "m/84'/0'/0'/0/1",
+    "address": "bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g"
+  },
+  {
+    "network": "BTC",
+    "index": 2,
+    "path": "m/84'/0'/0'/0/2",
+    "address": "bc1qp59yckz4ae5c4efgw2s5wfyvrz0ala7rgvuz8z"
+  }
+]

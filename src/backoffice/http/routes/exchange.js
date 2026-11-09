@@ -202,7 +202,6 @@ export default async function exchangeRoutes(app) {
       return reply.code(403).send({ error: "test funds are off in live mode - orders here spend the bot's real exchange balances" });
     }
 
-    const base = symbol.split('_')[0];
     const depth = exchange.depth(symbol);
     // What the coin is worth now: the book's mid, one side of it, and only then
     // the last trade - which on a quiet pair can be hours old.

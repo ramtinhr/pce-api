@@ -118,7 +118,7 @@ const DAY_SQL = `
 
 export class Trading {
   /**
-   * @param {{ pg: import('pg').Pool, exchange: import('./exchange.js').ExchangeBridge, slippageBps?: number, log?: object }} deps
+   * @param {{ pg: import('pg').Pool, exchange: import('../infrastructure/exchange.js').ExchangeBridge, slippageBps?: number, log?: object }} deps
    */
   constructor({ pg, exchange, slippageBps = 50, log }) {
     this.pg = pg;
@@ -145,19 +145,6 @@ export class Trading {
     return this.exchange.depth(symbol);
   }
 
-  /** What a coin is worth in Toman now, by base asset: the book's best bid, what selling would get. */
-  tomanPrices() {
-    const prices = {};
-    for (const s of this.symbols()) {
-      const depth = this.depth(s);
-      const bid = Number(depth?.bids?.[0]?.price) || 0;
-      const ask = Number(depth?.asks?.[0]?.price) || 0;
-      const price = bid || ask || Number(depth?.last_price) || 0;
-      if (price) prices[s.split("_")[0]] = price;
-    }
-    return prices;
-  }
-
   async summary(symbol) {
     const [day, volume] = await Promise.all([
       this.pg.query(DAY_SQL, [symbol]).catch(() => ({ rows: [] })),
@@ -180,15 +167,6 @@ export class Trading {
       volume: volume.rows[0]?.volume ?? 0,
       quote_volume: volume.rows[0]?.quote_volume ?? 0,
     };
-  }
-
-  async marketTrades(symbol, limit = 40) {
-    const { rows } = await this.#query(
-      `SELECT ${TRADE_COLUMNS} FROM exchange.trades WHERE symbol = $1 ORDER BY seq DESC LIMIT $2`,
-      [symbol, limit],
-    );
-    // Who traded is nobody else's business.
-    return rows.map(({ buy_user_id: _b, sell_user_id: _s, ...t }) => t);
   }
 
   async orders(

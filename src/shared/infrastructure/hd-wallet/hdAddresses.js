@@ -1,6 +1,6 @@
 import { withTransaction } from '../db.js';
 import { hdNetwork, walletIdentity, HD_SCHEME } from './hdNetworks.js';
-import { validateHdAddress } from './hdWallet.js';
+import { validateHdAddress } from './addressValidation.js';
 
 // The callback is a trusted wallet-process client, never supplied by HTTP input.
 export async function allocateHdAddress(pool, { walletId, network, ownerId }, derive) {

@@ -6200,6 +6200,2033 @@ paths:
         "101":
           description: WebSocket upgrade accepted; a valid customer session is required to
             subscribe.
+  /backoffice/v1/operations/p2p/payments:
+    get:
+      operationId: operations_listP2PPayments
+      tags:
+        - Users
+      summary: List P2P receipt review queue
+      description: Includes overdue confirmations after 30 minutes even when the Mini
+        App worker is offline. Returns up to 100 records.
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum:
+              - admin_review
+              - awaiting_confirmation
+              - settled
+              - rejected
+            default: admin_review
+      responses:
+        "200":
+          description: Payments including receipt image, bank reference and revision
+        "401":
+          description: Not signed in
+  /backoffice/v1/operations/p2p/payments/{id}/review:
+    post:
+      operationId: operations_reviewP2PPayment
+      tags:
+        - Users
+      summary: Resolve a disputed or overdue P2P payment
+      description: Atomically settles escrow to the payer or releases it to the
+        receiver, with an audit reason. Requires x-marketbot-intent p2p-review.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: header
+          name: x-marketbot-intent
+          required: true
+          schema:
+            type: string
+            const: p2p-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - decision
+                - reason
+                - revision
+              properties:
+                decision:
+                  type: string
+                  enum:
+                    - settled
+                    - rejected
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                revision:
+                  type: string
+      responses:
+        "200":
+          description: Payment resolved
+        "400":
+          description: Invalid decision or missing review fields
+        "401":
+          description: Not signed in
+        "403":
+          description: Missing intent header
+        "404":
+          description: Payment not found
+        "409":
+          description: Stale revision or payment not eligible
+  /backoffice/v1/operations/auth/login:
+    post:
+      operationId: operations_login
+      tags:
+        - Authentication
+      summary: Sign in
+      description: >
+        Checks the username and password and starts a session. The session token
+        is returned only
+
+        in the `Set-Cookie` header. An unknown username takes as long as a wrong
+        password and gets
+
+        the same answer.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - password
+              properties:
+                username:
+                  type: string
+                  example: admin
+                password:
+                  type: string
+                  format: password
+                  example: correct horse battery staple
+      responses:
+        "200":
+          description: Signed in.
+          headers:
+            Set-Cookie:
+              description: "`mb_session=<token>; Path=/; HttpOnly; SameSite=Strict;
+                Max-Age=<ttl>` (plus `Secure` over HTTPS)."
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - admin
+                properties:
+                  admin:
+                    $ref: "#/components/schemas/AdminRef"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: Wrong username or password.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: invalid username or password
+        "429":
+          description: Too many failed attempts from this address or for this username.
+          headers:
+            Retry-After:
+              description: Seconds until another attempt is allowed.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Error"
+                  - type: object
+                    properties:
+                      retry_after:
+                        type: integer
+                        description: Seconds to wait.
+              example:
+                error: too many failed attempts - try again later
+                retry_after: 540
+  /backoffice/v1/operations/auth/logout:
+    post:
+      operationId: operations_logout
+      tags:
+        - Authentication
+      summary: Sign out
+      description: Ends the session and clears the cookie. Public, so a browser
+        holding a dead cookie can still clear it.
+      security: []
+      responses:
+        "204":
+          description: Signed out (or there was nothing to end).
+          headers:
+            Set-Cookie:
+              description: Clears `mb_session`.
+              schema:
+                type: string
+  /backoffice/v1/operations/auth/me:
+    get:
+      operationId: operations_getMe
+      tags:
+        - Authentication
+      summary: Current admin
+      responses:
+        "200":
+          description: The signed-in admin.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - admin
+                properties:
+                  admin:
+                    $ref: "#/components/schemas/AdminRef"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /backoffice/v1/operations/auth/password:
+    post:
+      operationId: operations_changeOwnPassword
+      tags:
+        - Authentication
+      summary: Change your password
+      description: Needs your current password. Ends every other session of yours;
+        this one stays.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - current_password
+                - new_password
+              properties:
+                current_password:
+                  type: string
+                  format: password
+                new_password:
+                  type: string
+                  format: password
+                  minLength: 12
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
+          description: The current password is wrong, or the new one is too weak.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: current password is incorrect
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /backoffice/v1/operations/admins:
+    get:
+      operationId: operations_listAdmins
+      tags:
+        - Admins
+      summary: List admins
+      responses:
+        "200":
+          description: Every admin, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - admins
+                properties:
+                  admins:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Admin"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      operationId: operations_createAdmin
+      tags:
+        - Admins
+      summary: Add an admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - username
+                - password
+              properties:
+                username:
+                  $ref: "#/components/schemas/Username"
+                password:
+                  type: string
+                  format: password
+                  minLength: 12
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - admin
+                properties:
+                  admin:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      username:
+                        type: string
+                      created_at:
+                        type: string
+                        format: date-time
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: An admin with that username exists.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: an admin named ops already exists
+  /backoffice/v1/operations/admins/{id}/password:
+    post:
+      operationId: operations_resetAdminPassword
+      tags:
+        - Admins
+      summary: Reset another admin's password
+      description: Ends all of that admin's sessions. Use `POST /auth/password` for your own.
+      parameters:
+        - $ref: "#/components/parameters/AdminId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - password
+              properties:
+                password:
+                  type: string
+                  format: password
+                  minLength: 12
+      responses:
+        "200":
+          $ref: "#/components/responses/Ok"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /backoffice/v1/operations/admins/{id}:
+    delete:
+      operationId: operations_deleteAdmin
+      tags:
+        - Admins
+      summary: Remove an admin
+      description: Ends their sessions. You cannot remove yourself.
+      parameters:
+        - $ref: "#/components/parameters/AdminId"
+      responses:
+        "204":
+          description: Removed.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /backoffice/v1/operations/users:
+    get:
+      operationId: operations_listUsers
+      tags:
+        - Users
+      summary: List users
+      description: Newest first, with the total that match.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/UserStatus"
+        - name: q
+          in: query
+          description: Substring match on username, display name, email, phone or national id.
+          schema:
+            type: string
+        - name: is_demo
+          in: query
+          schema:
+            type: boolean
+        - name: kyc_level
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 3
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: A page of users.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/User"
+                  total:
+                    type: integer
+                  limit:
+                    type: integer
+                  offset:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "503":
+          $ref: "#/components/responses/ExchangeSchemaMissing"
+    post:
+      operationId: operations_createUser
+      tags:
+        - Users
+      summary: Create a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserCreate"
+            example:
+              username: alice
+              first_name: Alice
+              last_name: Rahimi
+              email: alice@example.com
+              phone: "09121234567"
+              is_demo: true
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Username, email, phone or national id is taken.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: a user with this email already exists
+        "503":
+          $ref: "#/components/responses/ExchangeSchemaMissing"
+  /backoffice/v1/operations/users/{id}:
+    get:
+      operationId: operations_getUser
+      tags:
+        - Users
+      summary: One user and their wallets
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: The user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: "#/components/schemas/User"
+                  wallets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Wallet"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      operationId: operations_updateUser
+      tags:
+        - Users
+      summary: Update a profile
+      description: "`username` and `is_demo` are fixed at creation; status has its own
+        endpoint. Send `null` to clear an optional field. A closed user cannot be
+        changed."
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserProfile"
+            example:
+              kyc_level: 1
+              note: Verified by phone on 2026-10-01
+      responses:
+        "200":
+          description: Updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /backoffice/v1/operations/users/{id}/status:
+    post:
+      operationId: operations_setUserStatus
+      tags:
+        - Users
+      summary: Activate, suspend or close a user
+      description: >
+        Only `active` users can place orders. Suspending also cancels the user's
+        open orders
+
+        (`cancelled_orders` says what each cancel did). Closing needs no open
+        orders and every
+
+        wallet empty, closes the wallets, and is final. A `reason` is required to
+        suspend or close.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  $ref: "#/components/schemas/UserStatus"
+                reason:
+                  type: string
+                  maxLength: 500
+            example:
+              status: suspended
+              reason: Chargeback under review
+      responses:
+        "200":
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: "#/components/schemas/User"
+                  previous_status:
+                    $ref: "#/components/schemas/UserStatus"
+                  cancelled_orders:
+                    $ref: "#/components/schemas/CancelAllResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: Not an allowed transition, or the user still has funds or open orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                error: "the user still holds funds in: IRT, USDT - debit them first"
+  /backoffice/v1/operations/users/{id}/wallets:
+    get:
+      operationId: operations_listWallets
+      tags:
+        - Wallets
+      summary: A user's wallets
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200":
+          description: Wallets by asset.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  wallets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Wallet"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      operationId: operations_openWallet
+      tags:
+        - Wallets
+      summary: Open a wallet
+      description: Answers **201** when opened, **200** with the existing wallet when
+        it was already open. A credit also opens a wallet on its own.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - asset
+              properties:
+                asset:
+                  $ref: "#/components/schemas/Asset"
+      responses:
+        "200":
+          description: Already open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletOpened"
+        "201":
+          description: Opened.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletOpened"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /backoffice/v1/operations/users/{id}/wallets/{asset}:
+    get:
+      operationId: operations_getWallet
+      tags:
+        - Wallets
+      summary: One wallet
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/AssetPath"
+      responses:
+        "200":
+          description: The wallet.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  wallet:
+                    $ref: "#/components/schemas/Wallet"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /backoffice/v1/operations/users/{id}/wallets/{asset}/status:
+    post:
+      operationId: operations_setWalletStatus
+      tags:
+        - Wallets
+      summary: Freeze, unfreeze, close or reopen a wallet
+      description: >
+        A `frozen` wallet still receives credits and trade proceeds but cannot be
+        debited or place
+
+        orders. Closing needs the wallet empty; it can be reopened with `active`.
+        A reason is
+
+        required for anything but `active`. Not a ledger entry - the reason is
+        kept on the wallet.
+      parameters:
+        - $ref: "#/components/parameters/IntentWalletOperation"
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/AssetPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  $ref: "#/components/schemas/WalletStatus"
+                reason:
+                  type: string
+                  maxLength: 500
+            example:
+              status: frozen
+              reason: Suspicious deposit pattern
+      responses:
+        "200":
+          description: Changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  wallet:
+                    $ref: "#/components/schemas/Wallet"
+                  previous_status:
+                    $ref: "#/components/schemas/WalletStatus"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MissingIntent"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /backoffice/v1/operations/users/{id}/wallets/{asset}/credit:
+    post:
+      operationId: operations_creditWallet
+      tags:
+        - Wallets
+      summary: Credit (add to available)
+      description: Opens the wallet if the user has none. Works on a frozen wallet;
+        not on a closed one.
+      parameters:
+        - $ref: "#/components/parameters/IntentWalletOperation"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/AssetPath"
+      requestBody:
+        $ref: "#/components/requestBodies/Movement"
+      responses:
+        "200":
+          $ref: "#/components/responses/MovementReplayed"
+        "201":
+          $ref: "#/components/responses/MovementDone"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MissingIntent"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/MovementConflict"
+  /backoffice/v1/operations/users/{id}/wallets/{asset}/debit:
+    post:
+      operationId: operations_debitWallet
+      tags:
+        - Wallets
+      summary: Debit (take from available, or from frozen)
+      description: >
+        Takes from `available` on an active wallet. With `"source": "frozen"` it
+        takes from
+
+        `frozen` instead - funds seized after a hold.
+      parameters:
+        - $ref: "#/components/parameters/IntentWalletOperation"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/AssetPath"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/MovementRequest"
+                - type: object
+                  properties:
+                    source:
+                      type: string
+                      enum:
+                        - available
+                        - frozen
+                      default: available
+            example:
+              amount: "250000"
+              reason: Withdrawal to IR12 0000 0000 0000
+              reference_type: withdrawal
+              reference_id: WD-10442
+      responses:
+        "200":
+          $ref: "#/components/responses/MovementReplayed"
+        "201":
+          $ref: "#/components/responses/MovementDone"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MissingIntent"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/MovementConflict"
+  /backoffice/v1/operations/users/{id}/wallets/{asset}/freeze:
+    post:
+      operationId: operations_freezeFunds
+      tags:
+        - Wallets
+      summary: Freeze funds (available -> frozen)
+      parameters:
+        - $ref: "#/components/parameters/IntentWalletOperation"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/AssetPath"
+      requestBody:
+        $ref: "#/components/requestBodies/Movement"
+      responses:
+        "200":
+          $ref: "#/components/responses/MovementReplayed"
+        "201":
+          $ref: "#/components/responses/MovementDone"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MissingIntent"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/MovementConflict"
+  /backoffice/v1/operations/users/{id}/wallets/{asset}/unfreeze:
+    post:
+      operationId: operations_unfreezeFunds
+      tags:
+        - Wallets
+      summary: Unfreeze funds (frozen -> available)
+      parameters:
+        - $ref: "#/components/parameters/IntentWalletOperation"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/AssetPath"
+      requestBody:
+        $ref: "#/components/requestBodies/Movement"
+      responses:
+        "200":
+          $ref: "#/components/responses/MovementReplayed"
+        "201":
+          $ref: "#/components/responses/MovementDone"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/MissingIntent"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/MovementConflict"
+  /backoffice/v1/operations/users/{id}/history:
+    get:
+      operationId: operations_getCustomerHistory
+      tags:
+        - Users
+      summary: Paginated customer activity or admin change history
+      description: Scoped to one customer. Decimal amounts are returned as strings.
+        Provider secrets and authentication sessions are excluded.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - name: type
+          in: query
+          schema:
+            type: string
+            default: audit
+            enum:
+              - audit
+              - orders
+              - trades
+              - payments
+              - deposits
+              - withdrawals
+              - p2p
+              - offers
+              - bank_withdrawals
+              - rial_trades
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        "200":
+          description: Records ordered newest first; next_offset is null on the last page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  records:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
+                  next_offset:
+                    type:
+                      - integer
+                      - "null"
+        "400":
+          description: Invalid user ID or history type
+        "401":
+          description: Not signed in
+        "404":
+          description: User not found
+  /backoffice/v1/operations/users/{id}/entries:
+    get:
+      operationId: operations_listWalletEntries
+      tags:
+        - Wallets
+      summary: The ledger
+      description: Every movement of the user's money, newest first. Page with
+        `before=<next_before>`.
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - name: asset
+          in: query
+          schema:
+            $ref: "#/components/schemas/Asset"
+        - name: kind
+          in: query
+          schema:
+            $ref: "#/components/schemas/EntryKind"
+        - name: before
+          in: query
+          description: Only entries with a smaller id - the previous page's `next_before`.
+          schema:
+            type: integer
+            minimum: 1
+        - $ref: "#/components/parameters/Limit500Default50"
+      responses:
+        "200":
+          description: A page of entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WalletEntry"
+                  next_before:
+                    type:
+                      - integer
+                      - "null"
+                    description: Pass as `before` for the next page; null on the last page.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /backoffice/v1/operations/users/{id}/bank-accounts:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: operations_listUserBankAccounts
+      tags:
+        - Wallets
+      summary: List saved bank accounts shared with the Mini App
+      responses:
+        "200":
+          description: Saved accounts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accounts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BankAccount"
+        "401":
+          description: Not signed in
+        "404":
+          description: User not found
+    post:
+      operationId: operations_addUserBankAccount
+      tags:
+        - Wallets
+      summary: Save a bank account for an exchange user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - label
+                - holder_name
+                - iban
+              properties:
+                label:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                holder_name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                iban:
+                  type: string
+                  description: Iranian Sheba with mod-97 validation
+      responses:
+        "201":
+          description: Saved account
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  account:
+                    $ref: "#/components/schemas/BankAccount"
+        "400":
+          description: Invalid account
+        "401":
+          description: Not signed in
+        "404":
+          description: User not found
+        "409":
+          description: IBAN already saved
+  /backoffice/v1/operations/users/{id}/bank-accounts/{accountId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: operations_updateUserBankAccount
+      tags:
+        - Wallets
+      summary: Edit a saved bank account with an atomic audit record
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - label
+                - holder_name
+                - iban
+              properties:
+                label:
+                  type: string
+                  maxLength: 80
+                holder_name:
+                  type: string
+                  maxLength: 120
+                iban:
+                  type: string
+      responses:
+        "200":
+          description: Updated bank account
+        "400":
+          description: Invalid bank account
+        "401":
+          description: Not signed in
+        "404":
+          description: User or account not found
+        "409":
+          description: IBAN already saved
+    delete:
+      operationId: operations_deleteUserBankAccount
+      tags:
+        - Wallets
+      summary: Archive a saved bank account
+      responses:
+        "204":
+          description: Account archived; historical withdrawals retain destination details
+        "401":
+          description: Not signed in
+        "404":
+          description: User or account not found
+  /backoffice/v1/operations/withdrawals:
+    get:
+      operationId: operations_listWithdrawals
+      tags:
+        - Users
+      summary: List Mini App withdrawal requests
+      description: Admin review queue shared with the Mini App. Amounts are exact
+        decimal strings. No bank or blockchain payouts are sent by these
+        endpoints.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+              - processing
+              - paid
+              - rejected
+              - cancelled
+        - name: q
+          in: query
+          description: Search withdrawal ID, exchange user ID, destination or beneficiary
+          schema:
+            type: string
+            maxLength: 128
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          schema:
+            type: integer
+            enum:
+              - 10
+              - 25
+              - 50
+              - 100
+            default: 25
+      responses:
+        "200":
+          description: Paged withdrawals and supported crypto networks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  withdrawals:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        user_id:
+                          type:
+                            - integer
+                            - string
+                        exchange_user_id:
+                          type: string
+                          format: uuid
+                        asset:
+                          type: string
+                        amount:
+                          type: string
+                          description: Exact decimal amount, up to eight decimals
+                        destination:
+                          type: string
+                        network:
+                          type:
+                            - string
+                            - "null"
+                        beneficiary_name:
+                          type:
+                            - string
+                            - "null"
+                        status:
+                          type: string
+                          enum:
+                            - pending
+                            - processing
+                            - paid
+                            - rejected
+                            - cancelled
+                        note:
+                          type:
+                            - string
+                            - "null"
+                        created_at:
+                          type: string
+                          format: date-time
+                        revision:
+                          type: string
+                          description: Opaque version token; pass back unchanged when reviewing
+                  networks:
+                    type: object
+                    additionalProperties:
+                      type: array
+                      items:
+                        type: string
+                  page:
+                    type: integer
+                  page_size:
+                    type: integer
+                  total:
+                    type: integer
+                  total_pages:
+                    type: integer
+        "400":
+          description: Invalid input
+        "401":
+          description: Admin session required
+        "403":
+          description: Missing review intent header
+        "404":
+          description: Withdrawal not found
+        "409":
+          description: Stale revision, ineligible status, or insufficient funds
+        "503":
+          description: Mini App withdrawal tables not initialized
+  /backoffice/v1/operations/withdrawals/{id}:
+    patch:
+      operationId: operations_editWithdrawal
+      tags:
+        - Users
+      summary: Edit a pending withdrawal and adjust its reservation
+      description: Locks the request and checks its revision. Writes an admin audit
+        snapshot in the same transaction as wallet movements. Approval keeps funds
+        reserved; recording paid requires a completed external payout. Edits
+        cannot change the user or asset.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+              properties:
+                revision:
+                  type: string
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                  description: Reason for the review action
+                amount:
+                  type: string
+                  pattern: ^\d{1,15}(\.\d{1,8})?$
+                destination:
+                  type: string
+                  maxLength: 128
+                network:
+                  type: string
+                beneficiary_name:
+                  type: string
+                  maxLength: 120
+                note:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "200":
+          description: Updated withdrawal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  withdrawal:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      user_id:
+                        type:
+                          - integer
+                          - string
+                      exchange_user_id:
+                        type: string
+                        format: uuid
+                      asset:
+                        type: string
+                      amount:
+                        type: string
+                        description: Exact decimal amount, up to eight decimals
+                      destination:
+                        type: string
+                      network:
+                        type:
+                          - string
+                          - "null"
+                      beneficiary_name:
+                        type:
+                          - string
+                          - "null"
+                      status:
+                        type: string
+                        enum:
+                          - pending
+                          - processing
+                          - paid
+                          - rejected
+                          - cancelled
+                      note:
+                        type:
+                          - string
+                          - "null"
+                      created_at:
+                        type: string
+                        format: date-time
+                      revision:
+                        type: string
+                        description: Opaque version token; pass back unchanged when reviewing
+        "400":
+          description: Invalid input
+        "401":
+          description: Admin session required
+        "403":
+          description: Missing review intent header
+        "404":
+          description: Withdrawal not found
+        "409":
+          description: Stale revision, ineligible status, or insufficient funds
+        "503":
+          description: Mini App withdrawal tables not initialized
+  /backoffice/v1/operations/withdrawals/{id}/approve:
+    post:
+      operationId: operations_approveWithdrawal
+      tags:
+        - Users
+      summary: Approve a pending withdrawal for processing
+      description: Locks the request and checks its revision. Writes an admin audit
+        snapshot in the same transaction as wallet movements. Approval keeps funds
+        reserved; recording paid requires a completed external payout. Edits
+        cannot change the user or asset.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+              properties:
+                revision:
+                  type: string
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                  description: Reason for the review action
+      responses:
+        "200":
+          description: Updated withdrawal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  withdrawal:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      user_id:
+                        type:
+                          - integer
+                          - string
+                      exchange_user_id:
+                        type: string
+                        format: uuid
+                      asset:
+                        type: string
+                      amount:
+                        type: string
+                        description: Exact decimal amount, up to eight decimals
+                      destination:
+                        type: string
+                      network:
+                        type:
+                          - string
+                          - "null"
+                      beneficiary_name:
+                        type:
+                          - string
+                          - "null"
+                      status:
+                        type: string
+                        enum:
+                          - pending
+                          - processing
+                          - paid
+                          - rejected
+                          - cancelled
+                      note:
+                        type:
+                          - string
+                          - "null"
+                      created_at:
+                        type: string
+                        format: date-time
+                      revision:
+                        type: string
+                        description: Opaque version token; pass back unchanged when reviewing
+        "400":
+          description: Invalid input
+        "401":
+          description: Admin session required
+        "403":
+          description: Missing review intent header
+        "404":
+          description: Withdrawal not found
+        "409":
+          description: Stale revision, ineligible status, or insufficient funds
+        "503":
+          description: Mini App withdrawal tables not initialized
+  /backoffice/v1/operations/withdrawals/{id}/reject:
+    post:
+      operationId: operations_rejectWithdrawal
+      tags:
+        - Users
+      summary: Reject a pending or processing withdrawal and release funds
+      description: Locks the request and checks its revision. Writes an admin audit
+        snapshot in the same transaction as wallet movements. Approval keeps funds
+        reserved; recording paid requires a completed external payout. Edits
+        cannot change the user or asset.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+              properties:
+                revision:
+                  type: string
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                  description: Reason for the review action
+      responses:
+        "200":
+          description: Updated withdrawal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  withdrawal:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      user_id:
+                        type:
+                          - integer
+                          - string
+                      exchange_user_id:
+                        type: string
+                        format: uuid
+                      asset:
+                        type: string
+                      amount:
+                        type: string
+                        description: Exact decimal amount, up to eight decimals
+                      destination:
+                        type: string
+                      network:
+                        type:
+                          - string
+                          - "null"
+                      beneficiary_name:
+                        type:
+                          - string
+                          - "null"
+                      status:
+                        type: string
+                        enum:
+                          - pending
+                          - processing
+                          - paid
+                          - rejected
+                          - cancelled
+                      note:
+                        type:
+                          - string
+                          - "null"
+                      created_at:
+                        type: string
+                        format: date-time
+                      revision:
+                        type: string
+                        description: Opaque version token; pass back unchanged when reviewing
+        "400":
+          description: Invalid input
+        "401":
+          description: Admin session required
+        "403":
+          description: Missing review intent header
+        "404":
+          description: Withdrawal not found
+        "409":
+          description: Stale revision, ineligible status, or insufficient funds
+        "503":
+          description: Mini App withdrawal tables not initialized
+  /backoffice/v1/operations/withdrawals/{id}/paid:
+    post:
+      operationId: operations_paidWithdrawal
+      tags:
+        - Users
+      summary: Record an external payout and debit reserved funds
+      description: Locks the request and checks its revision. Writes an admin audit
+        snapshot in the same transaction as wallet movements. Approval keeps funds
+        reserved; recording paid requires a completed external payout. Edits
+        cannot change the user or asset.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+              properties:
+                revision:
+                  type: string
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                  description: External payout reference / transaction ID
+      responses:
+        "200":
+          description: Updated withdrawal
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  withdrawal:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        format: uuid
+                      user_id:
+                        type:
+                          - integer
+                          - string
+                      exchange_user_id:
+                        type: string
+                        format: uuid
+                      asset:
+                        type: string
+                      amount:
+                        type: string
+                        description: Exact decimal amount, up to eight decimals
+                      destination:
+                        type: string
+                      network:
+                        type:
+                          - string
+                          - "null"
+                      beneficiary_name:
+                        type:
+                          - string
+                          - "null"
+                      status:
+                        type: string
+                        enum:
+                          - pending
+                          - processing
+                          - paid
+                          - rejected
+                          - cancelled
+                      note:
+                        type:
+                          - string
+                          - "null"
+                      created_at:
+                        type: string
+                        format: date-time
+                      revision:
+                        type: string
+                        description: Opaque version token; pass back unchanged when reviewing
+        "400":
+          description: Invalid input
+        "401":
+          description: Admin session required
+        "403":
+          description: Missing review intent header
+        "404":
+          description: Withdrawal not found
+        "409":
+          description: Stale revision, ineligible status, or insufficient funds
+        "503":
+          description: Mini App withdrawal tables not initialized
+  /backoffice/v1/operations/users/{id}/wallets/{asset}/reservations:
+    get:
+      operationId: operations_listWalletReservations
+      tags:
+        - Wallets
+      summary: List a wallet's identified withdrawals and administrative holds
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - $ref: "#/components/parameters/AssetPath"
+      responses:
+        "200":
+          description: Active and exhausted reservations. All amounts are exact strings.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reservations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WalletReservation"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /backoffice/v1/operations/crypto/withdrawals:
+    get:
+      operationId: operations_admin_get__backoffice_v1_crypto_withdrawals
+      tags:
+        - Users
+      summary: List the latest 100 customer crypto withdrawal requests
+      description: See docs/customer-crypto.md for beta configuration and verification policy.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum:
+              - pending
+              - processing
+              - paid
+              - rejected
+              - cancelled
+  /backoffice/v1/operations/crypto/withdrawals/{id}/approve:
+    post:
+      operationId: operations_admin_post__backoffice_v1_crypto_withdrawals__id__approve
+      tags:
+        - Users
+      summary: Approve a pending customer crypto withdrawal for manual sending
+      description: Requires a pending withdrawal and current revision. Processing
+        withdrawals cannot be rejected or cancelled, because a manual payout may
+        have been broadcast.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+              properties:
+                revision:
+                  type: string
+                  maxLength: 100
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+  /backoffice/v1/operations/crypto/withdrawals/{id}/reject:
+    post:
+      operationId: operations_admin_post__backoffice_v1_crypto_withdrawals__id__reject
+      tags:
+        - Users
+      summary: Reject a pending customer crypto withdrawal and release funds
+      description: Requires a pending withdrawal and current revision. Processing
+        withdrawals cannot be rejected or cancelled, because a manual payout may
+        have been broadcast.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+              properties:
+                revision:
+                  type: string
+                  maxLength: 100
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+  /backoffice/v1/operations/crypto/withdrawals/{id}/paid:
+    post:
+      operationId: operations_admin_post__backoffice_v1_crypto_withdrawals__id__paid
+      tags:
+        - Users
+      summary: Verify the manual payout transaction and consume reserved funds
+      description: Requires a processing withdrawal and a confirmed transaction paying
+        exactly the requested asset/amount to its destination and XRP tag. Used
+        transfer outputs/events cannot be reused. Records an audit snapshot.
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Successful response; monetary amounts are exact decimal strings.
+        "400":
+          description: Invalid input
+        "401":
+          description: Authenticated session required
+        "403":
+          description: Account unavailable or review intent missing
+        "404":
+          description: Request not found
+        "409":
+          description: Insufficient funds, conflicting claim/revision, transaction pending
+            or node disagreement
+        "422":
+          description: Invalid or nonmatching blockchain evidence
+        "429":
+          description: Customer funding rate limit exceeded
+        "503":
+          description: Funding is disabled or verification nodes unavailable/busy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema:
+            type: string
+            const: withdrawal-review
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - revision
+                - reason
+                - tx_id
+              properties:
+                revision:
+                  type: string
+                  maxLength: 100
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 1000
+                tx_id:
+                  type: string
+                  description: Blockchain transaction hash; Solana uses a base58 transaction
+                    signature.
+  /backoffice/v1/operations/records/{resource}:
+    get:
+      operationId: operations_records
+      tags:
+        - Users
+      summary: List customer operation records
+      parameters:
+        - name: resource
+          in: path
+          required: true
+          schema:
+            type: string
+            enum:
+              - bank-accounts
+              - deposits
+              - payments
+              - ledger
+              - auctions
+        - name: user_id
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: asset
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 1000000
+      responses:
+        "200":
+          description: Explicit record projections, decimal values as strings; records and
+            nullable next_offset.
+        "400":
+          description: Invalid filter or pagination
+        "401":
+          description: Not signed in
+        "404":
+          description: Unknown resource
+        "503":
+          description: Optional module is not initialized
 components:
   securitySchemes:
     sessionCookie:

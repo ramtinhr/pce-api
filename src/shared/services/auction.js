@@ -163,7 +163,7 @@ const tradeJson = (t) => ({
  * orders carry `user_id`, trades `buy_user_id` and `sell_user_id`, for the hub.
  */
 export class Auction extends EventEmitter {
-  /** @param {{ pg: import('pg').Pool, wallets: import('./wallets.js').Wallets, log?: object }} deps */
+  /** @param {{ pg: import('pg').Pool, wallets: import('./auction-wallets.js').AuctionWallets, log?: object }} deps */
   constructor({ pg, wallets, log }) {
     super();
     this.pg = pg;

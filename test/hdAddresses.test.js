@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exchangeDb } from './pglite.js';
-import { deriveHdAddress } from '../src/shared/infrastructure/hd-wallet/hdWallet.js';
+import { fixtureHdAddress } from './hdFixture.js';
 import { allocateHdAddress } from '../src/shared/infrastructure/hd-wallet/hdAddresses.js';
 test('HD allocation persists retries, separates owners and rolls back failures', async () => {
  const db = await exchangeDb();
  try {
   await db.query("INSERT INTO marketbot_hd_wallets(id,identity_address,enabled) VALUES('wallet','verified-identity',true)");
   let calls = 0;
-  const derive = async ({network,index}) => { calls++; return {...await deriveHdAddress({mnemonic:'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about',network,index}),walletId:'wallet',scheme:'trust-core-mainnet-v1',identityAddress:'verified-identity'}; };
+  const derive = async ({network,index}) => { calls++; return {...await fixtureHdAddress({network,index}),walletId:'wallet',scheme:'trust-core-mainnet-v1',identityAddress:'verified-identity'}; };
   const input = {walletId:'wallet',network:'BTC',ownerId:'one'};
   const first = await allocateHdAddress(db,input,derive);
   assert.equal((await allocateHdAddress(db,input,derive)).address,first.address);

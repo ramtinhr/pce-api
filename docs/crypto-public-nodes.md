@@ -120,16 +120,8 @@ Restart the API after changing the private configuration. Settings are loaded
 at API startup. The frontend reads enabled flags from `/v1/crypto/assets` and
 refreshes periodically; reload the wallet after restarting.
 
-**Wallet readiness is a separate requirement.** At the time of setup the local
-wallet existed only as `local-wallet/recovery.encrypted.json` and public address
-metadata; there was no running wallet socket and no enabled registration for its
-wallet ID in the connected database. The configuration deliberately has no
-invented socket path. Withdrawals can be requested when the matching nodes are
-configured, while deposits remain disabled until the existing wallet is
-recovery-verified, registered/enabled and served by the isolated wallet process.
-Its password must be entered locally, never pasted into chat or configuration.
-For local testing, `npm run wallet:activate:local` now provides the interactive
-startup/registration flow using the existing recovery file; restart the API
-after it reports ready. Deposit readiness additionally checks the live private
-socket and enabled registration.
-See `hd-wallet.md` for provisioning and `customer-crypto.md` for the full flow.
+**Wallet readiness is a separate requirement.** Deposits require an enabled
+production wallet registration and a reachable address-service socket. Provision
+public inventories using the separate `marketbot-wallet` project and forward its
+socket to the API. Node readiness alone does not enable deposits. See
+[API wallet integration](hd-wallet.md) and [customer funding](customer-crypto.md).

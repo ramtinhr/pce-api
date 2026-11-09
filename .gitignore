@@ -5,3 +5,7 @@ node_modules/
 # Local wallet secrets
 local-wallet/
 **/recovery.encrypted.json
+
+# Python deployment-test caches
+__pycache__/
+*.py[cod]

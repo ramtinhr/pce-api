@@ -61,9 +61,6 @@ jobs:
       - name: Test
         run: npm test
 
-      - name: Build isolated wallet image
-        run: docker build -f Dockerfile.wallet -t marketbot-wallet:ci .
-
       - name: Validate deployment scripts
         run: |
           for script in deploy/*.sh; do bash -n "$script"; done

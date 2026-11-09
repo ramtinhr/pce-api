@@ -1,8 +1,11 @@
+import { CryptoPayouts } from './shared/services/cryptoPayouts.js';
+import { PayoutClient } from './shared/infrastructure/hd-wallet/payoutClient.js';
 import { Payments } from './shared/services/payments.js';
 import { paymentWebhook } from './shared/infrastructure/payments/webhook.js';
 import { CryptoFunding } from './shared/services/cryptoFunding.js';
 import { healthRoutes } from './shared/http/health.js';
 import { registerSharedServices } from './shared/register-services.js';
+import operationsModule from './backoffice/operations.js';
 import backofficeModule from './backoffice/index.js';
 import customersModule from './customers/index.js';
 import { CustomerAuth } from './customers/services/auth.js';
@@ -55,6 +58,21 @@ export async function buildApp({
   });
 
   app.decorate('cryptoFunding', cryptoFunding);
+  if (cryptoSettings.payouts) {
+    const payouts = new CryptoPayouts({ pg, funding: cryptoFunding,
+      signer: new PayoutClient(cryptoSettings.payouts.socketPath), log: app.log });
+    let running;
+    const tick = () => {
+      if (running) return;
+      running = payouts.runOnce()
+        .catch(() => app.log.error('crypto payout worker failed'))
+        .finally(() => { running = null; });
+    };
+    const timer = setInterval(tick, 5000);
+    timer.unref();
+    app.addHook('onReady', async () => { tick(); });
+    app.addHook('onClose', async () => { clearInterval(timer); await running; });
+  }
   const { bot } = registerSharedServices(app, {
     pg,
     redis,
@@ -106,6 +124,8 @@ export async function buildApp({
   if (docs) await app.register(docsRoutes);
 
   await app.register(backofficeModule, { prefix: '/backoffice/v1', auth });
+
+  await app.register(operationsModule, { prefix: '/backoffice/v1/operations', auth });
 
   await app.register(customersModule, { prefix: '/v1', auth: customerAuth });
   return app;

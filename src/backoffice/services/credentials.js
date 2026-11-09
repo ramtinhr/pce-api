@@ -15,7 +15,7 @@
 // by that prefix - so a value that was never encrypted (a legacy plaintext row)
 // is recognisable rather than being fed to the cipher as garbage.
 
-import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 
 const PREFIX = 'enc:v1:';
 const IV_BYTES = 12; // GCM's standard nonce length.
@@ -110,11 +110,4 @@ export function maskSecret(plaintext) {
   if (s === '') return null;
   const tail = s.length > 4 ? s.slice(-4) : '';
   return { set: true, length: s.length, hint: `${'•'.repeat(Math.min(12, Math.max(4, s.length - tail.length)))}${tail}` };
-}
-
-/** Constant-time compare, for confirming a value the operator re-typed. */
-export function secretsEqual(a, b) {
-  const x = Buffer.from(String(a ?? ''), 'utf8');
-  const y = Buffer.from(String(b ?? ''), 'utf8');
-  return x.length === y.length && timingSafeEqual(x, y);
 }

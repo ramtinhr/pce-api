@@ -34,14 +34,13 @@ src/
     register-services.js        Shared service factory and event lifecycle
     services/                   Wallets, users, reservations, financial requests
     infrastructure/             Postgres, Redis, Kafka, market readers, bot client, migrations
-      hd-wallet/                Isolated wallet derivation infrastructure
+      hd-wallet/                Public validation, wallet client and durable allocation
     domain/                     Shared identity validation and errors
     utils/                      Formatting and HTTP-neutral helpers
     http/health.js              Process/dependency health endpoints
   gen/                          Generated exchange protocol code
   migrate.js                    Explicit migration CLI entrypoint
   audit-ledger.js                Ledger audit CLI entrypoint
-  wallet-process.js             Isolated wallet process entrypoint
 ```
 
 ## Patterns and dependency direction
@@ -55,7 +54,7 @@ src/
   services nor HTTP route handlers execute SQL.
 - **Dependency injection:** `buildApp` accepts infrastructure and authentication
   dependencies; the authentication service also accepts a repository for tests.
-- **Adapters:** SMS, Postgres, Redis, Kafka and HD derivation remain replaceable
+- **Adapters:** SMS, Postgres, Redis, Kafka and the wallet address client remain replaceable
   infrastructure. They do not depend on HTTP route modules.
 - **Unit of work:** customer identity repositories use the same transaction helper
   as financial services. Failed OTP guesses commit their attempt count before
@@ -65,8 +64,9 @@ src/
   registered once by shared service composition.
 
 Existing financial services retain their accounting rules and transaction logic.
-This reorganization does not implement the customer trading/deposit/withdrawal
-handlers that were previously absent, and does not apply production migrations.
+Wallet seed handling and offline tools belong to the separate `marketbot-wallet`
+project. The API never imports it; the projects communicate through the address
+service socket protocol. Production migrations run explicitly during deployment.
 
 `test/architecture.test.js` enforces one-way dependencies: shared code cannot
 import an audience module, and backoffice/customers cannot import one another.

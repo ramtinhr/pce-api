@@ -366,7 +366,9 @@ claims and manual withdrawal requests are implemented separately under
 networks, node configuration, API examples and activation requirements. Set
 `CRYPTO_CONFIG_FILE` to an operator-controlled configuration file; funding stays
 disabled without it. The API verifies deposits and records manual payouts; it
-does not sign, broadcast or sweep transactions.
+does not hold keys or sweep transactions. Optional automatic dispatch through an
+external custody service is described in [crypto payout execution](docs/crypto-payouts.md);
+the existing address-only wallet service must be extended before enabling it.
 
 ## Source modules
 
@@ -412,3 +414,25 @@ owner root, group 1000, mode 0640 and a traversable parent directory. Do not cop
 wallet seeds or private keys into this file. Wallet IDs, node credentials and
 socket paths must match the production setup; a local wallet socket is not
 made available by this configuration mount.
+
+## Separate wallet project
+
+Wallet provisioning and the private Vault-backed address service live in
+`marketbot-wallet`, checked out beside this repository. This API handles customer
+assignments, address validation, deposit verification and the ledger. It contains
+no seed-handling CLI or wallet server. See [wallet integration](docs/hd-wallet.md)
+and the wallet project's README for Vault deployment instructions.
+
+
+## Separate customer operations panel
+
+The customer operations API is also mounted at `/backoffice/v1/operations`,
+with the existing cookie authentication, admin accounts and financial services.
+It exposes auth/admin, customers and wallets, bank accounts, bank/crypto
+withdrawals, P2P reviews and `/records/{resource}` for bank accounts, crypto
+deposits, fiat payments, wallet ledger entries and auction orders. Bot/provider
+controls are absent from this namespace. Original endpoints remain available
+for rolling upgrades. Deploy behind the separate host
+`backoffice.parscryptoexchange.com` using marketbot-web’s backoffice build and
+its `deploy/BACKOFFICE.md` instructions. This is an API boundary within the
+existing process; database and admin privileges are shared.
