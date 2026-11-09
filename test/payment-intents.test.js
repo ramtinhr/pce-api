@@ -1,9 +1,10 @@
+import { createHash, createHmac } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PaymentIntentsGateway } from '../src/shared/infrastructure/payments/payment-intents.js';
 import { loadPaymentSettings } from '../src/shared/infrastructure/payments/providers.js';
 
-const config = { baseUrl: 'http://payments.test', apiKey: 'test-secret' };
+const config = { baseUrl: 'http://payments.test', apiKey: 'test-secret', apiSecret: 'signing-secret' };
 const charge = {
   authority: 'MB-00112233445566AA',
   amountToman: 10000,
@@ -37,7 +38,7 @@ test('development defaults to the local frontend; production requires an explici
     PAYMENT_PROVIDER: 'payment_intents',
     PAYMENT_API_URL: config.baseUrl,
     PAYMENT_API_KEY: config.apiKey,
-    PAYMENT_WEBHOOK_SECRET: 's'.repeat(32),
+    PAYMENT_API_SECRET: config.apiSecret,
     PAYMENT_RETURN_URL: '',
   };
   assert.equal(
@@ -74,6 +75,7 @@ test('development defaults to the local frontend; production requires an explici
     loadPaymentSettings({
       ...env,
       NODE_ENV: 'production',
+      PAYMENT_API_URL: 'https://payments.test',
       PAYMENT_RETURN_URL: 'https://portal.test/wallet',
     }).providers.get().name,
     'payment_intents',
@@ -87,6 +89,14 @@ test('checkout sends Rial, stable idempotency key, return URLs and server API ke
       assert.equal(url, 'http://payments.test/api/v1/payment-intents');
       assert.equal(options.headers['x-api-key'], config.apiKey);
       assert.equal(options.redirect, 'error');
+      const headers = options.headers;
+      assert.match(headers['x-hub-timestamp'], /^\d{10}$/);
+      assert.match(headers['x-hub-nonce'], /^[a-f0-9]{48}$/);
+      const canonical = [options.method, new URL(url).pathname,
+        headers['x-hub-timestamp'], headers['x-hub-nonce'],
+        createHash('sha256').update(options.body ?? '').digest('hex')].join('\n');
+      assert.equal(headers['x-hub-signature'], createHmac('sha256', config.apiSecret)
+        .update(canonical).digest('hex'));
       assert.deepEqual(JSON.parse(options.body), {
         method: 'kaino_deposit',
         amount: '100000',
@@ -233,6 +243,8 @@ test('verification confirms remotely then accepts a matching paid intent', async
 
 test('HTTP success from confirm does not credit an unknown or pending payment status', async () => {
   for (const status of [
+    'paid',
+    'created',
     'requires_action',
     'pending',
     'processing',

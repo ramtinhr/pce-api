@@ -54,13 +54,14 @@ export function loadPaymentSettings(env = process.env) {
       );
     if (
       !env.PAYMENT_API_KEY ||
-      !env.PAYMENT_WEBHOOK_SECRET ||
-      env.PAYMENT_WEBHOOK_SECRET.length < 32
+      !env.PAYMENT_API_SECRET
     )
       throw new Error(
-        'Payment API key and webhook secret (at least 32 characters) are required',
+        'Payment API key and API secret are required',
       );
   }
+  if (provider && production && new URL(env.PAYMENT_API_URL).protocol !== 'https:')
+    throw new Error('PAYMENT_API_URL must use HTTPS in production');
   const providers = [];
   if (provider) {
     try {
@@ -68,6 +69,7 @@ export function loadPaymentSettings(env = process.env) {
         new PaymentIntentsGateway({
           baseUrl: env.PAYMENT_API_URL,
           apiKey: env.PAYMENT_API_KEY,
+          apiSecret: env.PAYMENT_API_SECRET,
         }),
       );
     } catch {
@@ -79,6 +81,6 @@ export function loadPaymentSettings(env = process.env) {
   return {
     providers: new PaymentProviders(providers, provider),
     returnUrl,
-    webhookSecret: env.PAYMENT_WEBHOOK_SECRET || '',
+    webhookSecret: env.PAYMENT_API_SECRET || '',
   };
 }

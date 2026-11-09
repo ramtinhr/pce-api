@@ -1,3 +1,4 @@
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { httpError as apiError } from '../../domain/errors.js';
 const httpError = (status, code, message) =>
   apiError(status, message, { code });
@@ -7,6 +8,7 @@ export class PaymentIntentsGateway {
   constructor({
     baseUrl,
     apiKey,
+    apiSecret,
     method = 'kaino_deposit',
     fetchImpl = fetch,
   }) {
@@ -26,13 +28,14 @@ export class PaymentIntentsGateway {
       throw new Error('unsupported payment intent deposit method');
     this.baseUrl = url.href.replace(/\/$/, '');
     this.apiKey = apiKey;
+    this.apiSecret = apiSecret;
     this.method = method;
     this.fetch = fetchImpl;
     this.name = 'payment_intents';
   }
 
   get configured() {
-    return Boolean(this.apiKey);
+    return Boolean(this.apiKey && this.apiSecret);
   }
 
   async call(path, body) {
@@ -40,8 +43,17 @@ export class PaymentIntentsGateway {
       throw httpError(
         503,
         'gateway_unavailable',
-        'PAYMENT_API_KEY is not configured',
+        'Payment Hub credentials are not configured',
       );
+    const method = body === undefined ? 'GET' : 'POST';
+    const requestPath = new URL(`${this.baseUrl}/api/v1/payment-intents${path}`).pathname;
+    const rawBody = body === undefined ? '' : JSON.stringify(body);
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const nonce = randomBytes(24).toString('hex');
+    const signature = createHmac('sha256', this.apiSecret)
+      .update([method, requestPath, timestamp, nonce,
+        createHash('sha256').update(rawBody).digest('hex')].join('\n'))
+      .digest('hex');
     const diagnostic = {
       operation: body === undefined ? 'read' : path ? 'confirm' : 'create',
       reason: 'network_error',
@@ -50,16 +62,19 @@ export class PaymentIntentsGateway {
       const response = await this.fetch(
         `${this.baseUrl}/api/v1/payment-intents${path}`,
         {
-          method: body === undefined ? 'GET' : 'POST',
+          method,
           headers: {
             'x-api-key': this.apiKey,
+            'x-hub-timestamp': timestamp,
+            'x-hub-nonce': nonce,
+            'x-hub-signature': signature,
             Accept: 'application/json',
             ...(body === undefined
               ? {}
               : { 'Content-Type': 'application/json' }),
           },
-          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-          signal: AbortSignal.timeout(15_000),
+          ...(body === undefined ? {} : { body: rawBody }),
+          signal: AbortSignal.timeout(70_000),
           redirect: 'error',
         },
       );
@@ -154,7 +169,7 @@ export class PaymentIntentsGateway {
     }
     // No callback query parameter can establish payment success.
     // Confirm first, then read the authoritative intent. HTTP success alone is insufficient.
-    if (['succeeded', 'paid'].includes(intent.status)) {
+    if (intent.status === 'succeeded') {
       return { paid: true, refId: ref, cardPan: null, raw };
     }
     if (intent.status === 'failed' || intent.status === 'cancelled') {

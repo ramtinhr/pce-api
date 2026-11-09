@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
@@ -178,12 +179,20 @@ test('payment creation, retries, verified recovery, provider selection and webho
     ).statusCode,
     400,
   );
+  const signed = (payload) => {
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    return { 'content-type': 'application/json', 'x-hub-timestamp': timestamp,
+      'x-hub-signature': createHmac('sha256', secret)
+        .update(timestamp + '.' + JSON.stringify(payload)).digest('hex') };
+  };
+  const event = (id) => ({ id: randomUUID(), type: 'payment.succeeded', data: { id } });
+  const delivered = event(created.id);
   const webhook = (headers) =>
     app.inject({
       method: 'POST',
       url: '/v1/payments/webhook/payment_intents',
       headers,
-      payload: { paymentIntentId: created.id, status: 'paid' },
+      payload: delivered,
     });
   assert.equal((await webhook({})).statusCode, 401);
   assert.equal(
@@ -191,9 +200,13 @@ test('payment creation, retries, verified recovery, provider selection and webho
     401,
   );
   assert.equal(
-    (await webhook({ 'x-payment-webhook-secret': secret })).statusCode,
+    (await webhook(signed(delivered))).statusCode,
     200,
   );
+  assert.equal((await webhook(signed(delivered))).statusCode, 200);
+  assert.equal((await webhook({ ...signed(delivered), 'x-hub-timestamp': '1000000000' })).statusCode, 401);
+  const tampered = signed({ ...delivered, type: 'payment.failed' });
+  assert.equal((await webhook(tampered)).statusCode, 401);
   assert.equal((await wallets.get(user, 'IRT')).available, '10000');
 
   providers.defaultProvider = gateway.name;
@@ -210,11 +223,12 @@ test('payment creation, retries, verified recovery, provider selection and webho
   const pending = (
     await payments.create(user, { amount: '10000' }, randomUUID())
   ).payment;
+  const pendingEvent = event(pending.id);
   const res = await app.inject({
     method: 'POST',
     url: '/v1/payments/webhook/payment_intents',
-    headers: { 'x-payment-webhook-secret': secret },
-    payload: { paymentIntentId: pending.id, status: 'paid' },
+    headers: signed(pendingEvent),
+    payload: pendingEvent,
   });
   assert.equal(res.statusCode, 503); // Untrusted webhook status never credits.
   verification = { paid: true };

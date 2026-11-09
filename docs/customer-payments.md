@@ -11,7 +11,7 @@ frontend. Set these server-side variables on the API:
 PAYMENT_PROVIDER=payment_intents
 PAYMENT_API_URL=<Payment Hub base URL>
 PAYMENT_API_KEY=<application API key>
-PAYMENT_WEBHOOK_SECRET=<at least 32 random characters>
+PAYMENT_API_SECRET=<application API secret>
 PAYMENT_RETURN_URL=https://<main-frontend-domain>/wallet
 ```
 
@@ -19,13 +19,27 @@ In local development, an empty PAYMENT_RETURN_URL defaults to
 `http://localhost:3001/wallet`. Set it explicitly if your frontend uses another
 host or port. Production requires an explicit HTTPS URL.
 
-Leaving PAYMENT_PROVIDER empty disables new checkouts. Configure the Hub to send
-`POST https://<api-domain>/v1/payments/webhook/payment_intents` with JSON
-`{"paymentIntentId":"<hub intent id>"}` and the header
-`x-payment-webhook-secret: <same secret>`. The browser returns directly to the
-configured wallet URL with a local `payment` UUID. Return/query/webhook status
-fields never prove success. The API confirms and reads the stored Hub intent,
-matching ID, method, IRR currency and exact amount before crediting IRT.
+Leaving PAYMENT_PROVIDER empty disables new checkouts. Register the API receiver
+`https://<api-domain>/v1/payments/webhook/payment_intents` as the Hub application's
+webhookUrl, grant `payment-intents`, allow `kaino_deposit`, and add the exact API
+origin to the Hub's `HUB_WEBHOOK_ALLOWED_ORIGINS`. Save the application's apiSecret
+as PAYMENT_API_SECRET; the old PAYMENT_WEBHOOK_SECRET is no longer used.
+Production PAYMENT_API_URL must use HTTPS. Synchronize backend clocks.
+
+API requests include X-Api-Key and fresh X-Hub-Timestamp, X-Hub-Nonce and
+X-Hub-Signature headers. HMAC-SHA256 signs the method, exact request path,
+timestamp, nonce and SHA256 of the transmitted body, separated by LF.
+Webhooks authenticate X-Hub-Timestamp and X-Hub-Signature over timestamp + dot +
+raw JSON bytes, using the same application secret, within a 300-second window.
+The signed event's data.id locates the saved payment. Each delivery triggers a
+signed authoritative lookup; event status and metadata never establish credit.
+Existing permanent wallet receipts prevent repeated deliveries from crediting twice.
+No event inbox is maintained: reconciliation failures return non-2xx for retries,
+and the background sweep recovers unresolved payments.
+
+The browser returns to the configured wallet URL with a local payment UUID.
+The API matches the stored intent ID, method, IRR currency and exact amount;
+only `succeeded` establishes payment. `paid` remains unresolved.
 
 ## Customer contract
 
@@ -63,7 +77,7 @@ and an allowlisted transport error code when available. These fields are for
 server logs only; the customer response remains `gateway_unavailable`.
 Credentials, upstream bodies, URLs and raw exception messages are not logged.
 
-For HTTP 401/403 check the Hub application API key; for 404 check
+For HTTP 401 check the application key, secret, signatures and clock; for 403 check capabilities; for 404 check
 `PAYMENT_API_URL` (the adapter appends `/api/v1/payment-intents`). For connection
 or DNS failures check connectivity from the API container to the Hub; localhost
 inside the container refers to that container. For HTTP 5xx inspect Hub logs at
@@ -86,9 +100,8 @@ Payments.notify with the persisted provider and reference. Never pass user IDs o
 provider success claims through as trusted payment evidence.
 
 The Payment Hub contract follows the Mini App adapter: POST
-`/api/v1/payment-intents`, POST `/{id}/confirm`, GET `/{id}`, `x-api-key` auth,
-`kaino_deposit`, Toman × 10 as exact Rial strings. Expected paid statuses are
-`succeeded` and `paid`. Verify those response shapes against a paid sandbox intent
+`/api/v1/payment-intents`, POST `/{id}/confirm`, GET `/{id}`, signed application authentication,
+`kaino_deposit`, Toman × 10 as exact Rial strings. The only accepted success status is `succeeded`. Verify those response shapes against a paid sandbox intent
 before enabling live deposits. No live gateway transaction or deployment was run.
 
 Verification: `node --test test/payment-intents.test.js test/payments.test.js`,
