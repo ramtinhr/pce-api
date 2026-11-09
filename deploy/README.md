@@ -108,10 +108,10 @@ exists, the hostname serves HTTP ACME challenges and returns 503 otherwise.
 From the deployed API `current` directory, issue the initial certificate:
 
 ```sh
-docker compose -f docker-compose.prod.yml run --rm --entrypoint certbot certbot certonly \
+docker compose run --rm --entrypoint certbot certbot certonly \
   --webroot -w /var/www/certbot -d backoffice.parscryptoexchange.com
-docker compose -f docker-compose.prod.yml restart nginx
-docker compose -f docker-compose.prod.yml exec -T nginx nginx -t
+docker compose restart nginx
+docker compose exec -T nginx nginx -t
 ```
 
 Keep Cloudflare DNS-only for initial issuance and public port 80 reachable.
