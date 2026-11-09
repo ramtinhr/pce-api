@@ -20,11 +20,26 @@ const publicTrade = ({
 export class CustomerHub {
   /**
    * @param {{ exchange: import('events').EventEmitter & { depth(symbol: string): object|null, status(): object },
+   *           trading?: { summary(symbol: string): Promise<object|null> },
    *           auction?: import('../services/auction.js').Auction,
    *           pg: import('pg').Pool, log: object }} deps
    */
-  constructor({ exchange, auction, pg, log }) {
+  constructor({ exchange, auction, trading, pg, log }) {
     this.exchange = exchange;
+    this.trading = trading;
+    this.summaryReads = new Map();
+    this.closed = false;
+    // Summary source data is recorded in ten-second buckets. Read once per
+    // watched pair, regardless of the number of connected browsers.
+    if (trading) {
+      this.summaryTimer = setInterval(() => {
+        for (const symbol of new Set(
+          [...this.clients].map((c) => c.symbol).filter(Boolean),
+        ))
+          this.refreshSummary(symbol);
+      }, 10000);
+      this.summaryTimer.unref();
+    }
     this.auction = auction;
     this.pg = pg;
     this.log = log;
@@ -58,6 +73,14 @@ export class CustomerHub {
 
   send(client, message) {
     if (client.socket.readyState !== OPEN) return;
+    if (client.snapshotBuffer) {
+      if (client.snapshotBuffer.length >= 1000) {
+        client.socket.close(1013, "snapshot backlog");
+        return;
+      }
+      client.snapshotBuffer.push(message);
+      return;
+    }
     try {
       client.socket.send(JSON.stringify(message));
     } catch (err) {
@@ -75,7 +98,30 @@ export class CustomerHub {
         type: "depth",
         depth: this.exchange.depth(client.symbol),
       });
+    if (client.symbol) this.refreshSummary(client.symbol);
     if (client.userId) this.refreshBalances(client.userId, 0);
+  }
+
+  refreshSummary(symbol) {
+    if (!this.trading || this.closed) return Promise.resolve();
+    if (this.summaryReads.has(symbol)) return this.summaryReads.get(symbol);
+    const read = Promise.resolve()
+      .then(() => this.trading.summary(symbol))
+      .then((summary) => {
+        if (this.closed) return;
+        for (const c of this.clients)
+          if (c.symbol === symbol)
+            this.send(c, { type: "summary", symbol, summary });
+      })
+      .catch((err) => {
+        this.log.warn(
+          { err: { message: err.message } },
+          "hub: reading market summary failed",
+        );
+      })
+      .finally(() => this.summaryReads.delete(symbol));
+    this.summaryReads.set(symbol, read);
+    return read;
   }
 
   #event(event) {
@@ -191,6 +237,8 @@ export class CustomerHub {
   }
 
   close() {
+    this.closed = true;
+    clearInterval(this.summaryTimer);
     this.stopAuctionNotifications();
     this.exchange.off("depth", this.onDepth);
     this.exchange.off("event", this.onEvent);

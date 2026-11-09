@@ -4,7 +4,7 @@ import { httpError } from "../../domain/errors.js";
 // Identity always comes from the customer session, never the request body.
 export default async function tradingRoutes(
   app,
-  { requireCustomer, trading, auction, hub, auth },
+  { requireCustomer, trading, auction, hub, auth, market },
 ) {
   const guard = { preHandler: requireCustomer };
   const options = (query) => {
@@ -54,20 +54,34 @@ export default async function tradingRoutes(
           socket.close(1008, "unauthorized");
           return;
         }
-        client.symbol = message.symbol;
-        hub.snapshot(client);
-        const [book, offers] = await Promise.all([
-          auction.book(client.symbol),
-          auction.offers(client.symbol),
-        ]);
-        hub.send(client, { type: "auction_book", book });
+        if (client.snapshotBuffer) return;
+        const symbol = message.symbol;
+        client.symbol = symbol;
+        // Queue deltas during async reads, then deliver them after the snapshot.
+        client.snapshotBuffer = [];
+        const depth = trading.depth(symbol);
+        const [summary, trades, book, offers, auctionTrades] =
+          await Promise.all([
+            trading.summary(symbol),
+            market.recentTrades(symbol),
+            auction.book(symbol),
+            auction.offers(symbol),
+            auction.trades(symbol),
+          ]);
+        const queued = client.snapshotBuffer;
+        client.snapshotBuffer = null;
         hub.send(client, {
-          type: "auction_offers",
-          symbol: client.symbol,
-          offers,
+          type: "snapshot",
+          symbol,
+          market: { symbol, depth, summary, trades },
+          auction: { symbol, book, offers, trades: auctionTrades },
         });
+        for (const message of queued) hub.send(client, message);
+        hub.refreshBalances(client.userId, 0);
       } catch (err) {
+        client.snapshotBuffer = null;
         request.log.warn({ err }, "customer socket message failed");
+        socket.close(1011, "snapshot unavailable");
       }
     });
   });
@@ -87,13 +101,11 @@ export default async function tradingRoutes(
     orders: await auction.orders(req.customer.id, options(req.query)),
   }));
   app.post("/auction/orders", guard, async (req, reply) =>
-    reply
-      .code(201)
-      .send(
-        await auction.place(req.customer.id, req.body, {
-          actor: `customer:${req.customer.id}`,
-        }),
-      ),
+    reply.code(201).send(
+      await auction.place(req.customer.id, req.body, {
+        actor: `customer:${req.customer.id}`,
+      }),
+    ),
   );
   app.post("/auction/orders/cancel-all", guard, (req) =>
     auction.cancelAll(req.customer.id, options(req.body || {}), {
@@ -106,13 +118,11 @@ export default async function tradingRoutes(
     }),
   );
   app.post("/auction/offers/:id/take", guard, async (req, reply) =>
-    reply
-      .code(201)
-      .send(
-        await auction.take(req.customer.id, req.params.id, req.body, {
-          actor: `customer:${req.customer.id}`,
-        }),
-      ),
+    reply.code(201).send(
+      await auction.take(req.customer.id, req.params.id, req.body, {
+        actor: `customer:${req.customer.id}`,
+      }),
+    ),
   );
   app.get("/auction/:symbol", async (req) => {
     const { symbol } = req.params;

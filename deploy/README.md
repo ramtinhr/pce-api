@@ -96,3 +96,24 @@ If nginx still belongs to the bot's old stack, migrate that stack first so its
 old proxy releases ports 80/443. The API's certificate volumes are independent
 of the former bot volumes. Behind Cloudflare, use DNS-only mode for initial
 certificate issuance, then enable the proxy with Full (strict) TLS mode.
+
+
+## Backoffice hostname
+
+The shared nginx ingress includes `backoffice.parscryptoexchange.com`, forwarding
+HTTPS to the separate backoffice frontend at `127.0.0.1:8083`. Override through
+`BACKOFFICE_DOMAIN` and `BACKOFFICE_PORT` in `API_ENV` if needed. Deploy the
+matching marketbot-web backoffice container separately. Before a certificate
+exists, the hostname serves HTTP ACME challenges and returns 503 otherwise.
+From the deployed API `current` directory, issue the initial certificate:
+
+```sh
+docker compose -f docker-compose.prod.yml run --rm --entrypoint certbot certbot certonly \
+  --webroot -w /var/www/certbot -d backoffice.parscryptoexchange.com
+docker compose -f docker-compose.prod.yml restart nginx
+docker compose -f docker-compose.prod.yml exec -T nginx nginx -t
+```
+
+Keep Cloudflare DNS-only for initial issuance and public port 80 reachable.
+After HTTPS works, enable proxying with Full (strict) if desired. The existing
+Certbot renewal loop and nginx certificate watcher include this certificate.

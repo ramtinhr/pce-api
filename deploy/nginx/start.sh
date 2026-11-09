@@ -42,6 +42,12 @@ PORTAL_PORT=${PORTAL_PORT:-3002}
 export PORTAL_DOMAIN
 portal_cert=/etc/letsencrypt/live/$PORTAL_DOMAIN/fullchain.pem
 
+# Separate customer operations panel, with its own host-only session cookie.
+BACKOFFICE_DOMAIN=${BACKOFFICE_DOMAIN:-backoffice.parscryptoexchange.com}
+BACKOFFICE_PORT=${BACKOFFICE_PORT:-8083}
+export BACKOFFICE_DOMAIN
+backoffice_cert=/etc/letsencrypt/live/$BACKOFFICE_DOMAIN/fullchain.pem
+
 render() {
     if [ -f "$cert" ]; then template=https; else template=bootstrap; fi
     {
@@ -60,6 +66,9 @@ render() {
         if [ -f "$portal_cert" ]; then template=portal-https; else template=portal-bootstrap; fi
         printf '\nupstream marketbot_portal {\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n\n' "$PORTAL_PORT"
         envsubst '${PORTAL_DOMAIN}' < "$templates/$template.conf.template"
+        if [ -f "$backoffice_cert" ]; then template=backoffice-https; else template=backoffice-bootstrap; fi
+        printf '\nupstream marketbot_backoffice {\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n\n' "$BACKOFFICE_PORT"
+        envsubst '${BACKOFFICE_DOMAIN}' < "$templates/$template.conf.template"
         # Keep the deployment registry's HTTP certificate challenge reachable.
         if [ -f "$templates/registry-acme.conf" ]; then
             cat "$templates/registry-acme.conf"
@@ -70,7 +79,7 @@ render() {
 
 # Changes whenever the rendered config or a certificate behind it does.
 fingerprint() {
-    cat "$site" "$cert" $web_cert $miniapp_cert "$portal_cert" 2>/dev/null | md5sum
+    cat "$site" "$cert" $web_cert $miniapp_cert "$portal_cert" "$backoffice_cert" 2>/dev/null | md5sum
 }
 
 rm -f /etc/nginx/conf.d/default.conf

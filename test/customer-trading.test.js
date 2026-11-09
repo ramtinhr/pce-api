@@ -134,7 +134,13 @@ test("customer orders use engine bridge and session identity; auction shares fun
       );
       socket.on("message", (raw) => {
         const msg = JSON.parse(String(raw));
-        if (msg.type === "depth") {
+        if (msg.type === "snapshot") {
+          assert.equal(msg.symbol, "USDT_IRT");
+          assert.equal(msg.market.depth.symbol, "USDT_IRT");
+          assert.ok(Array.isArray(msg.market.trades));
+          assert.ok(Array.isArray(msg.auction.book.bids));
+          assert.ok(Array.isArray(msg.auction.offers));
+          assert.ok(Array.isArray(msg.auction.trades));
           exchange.emit("event", {
             symbol: "USDT_IRT",
             orders: [

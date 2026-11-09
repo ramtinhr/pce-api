@@ -62,13 +62,16 @@ export default async function customersModule(app, { auth }) {
     log: app.log,
   });
   const hub = new CustomerHub({
+    trading,
     exchange: app.exchange,
     auction,
     pg: app.pg,
     log: app.log,
   });
   app.addHook("onClose", async () => hub.close());
+  const market = new CustomerMarketRepository(app.pg);
   await app.register(tradingRoutes, {
+    market,
     requireCustomer,
     trading,
     auction,
@@ -76,7 +79,7 @@ export default async function customersModule(app, { auth }) {
     auth,
   });
   await app.register(marketRoutes, {
-    market: new CustomerMarketRepository(app.pg),
+    market,
     exchange: app.exchange,
     trading,
   });

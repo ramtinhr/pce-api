@@ -6192,8 +6192,12 @@ paths:
         - customerTradingCookie: []
       description: WebSocket upgrade endpoint used through the same-origin frontend
         proxy. The HttpOnly customer session cookie authenticates subscriptions.
-        Send {"type":"subscribe","symbol":"USDT_IRT"}. Receives depth, trades,
-        user, balances, auction_book, auction_offers, auction_trades and
+        Send {"type":"subscribe","symbol":"USDT_IRT"}. Each subscription receives a
+        snapshot event containing symbol, market (symbol, depth, summary, trades)
+        and auction (symbol, book, offers, trades). Re-subscribing requests a fresh
+        snapshot. Live updates arriving during snapshot reads are queued and sent
+        afterward. Receives summary, depth, trades, user, balances, auction_book,
+        auction_offers, auction_trades and
         auction_user events. Private events are scoped to the authenticated
         customer. Cross-origin browser connections are rejected.
       responses:
