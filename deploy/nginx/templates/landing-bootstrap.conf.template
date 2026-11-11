@@ -1,0 +1,6 @@
+server {
+    listen 80;
+    server_name ${LANDING_DOMAIN};
+    location /.well-known/acme-challenge/ { root /var/www/certbot; }
+    location / { return 503; }
+}

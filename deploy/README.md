@@ -117,3 +117,31 @@ docker compose exec -T nginx nginx -t
 Keep Cloudflare DNS-only for initial issuance and public port 80 reachable.
 After HTTPS works, enable proxying with Full (strict) if desired. The existing
 Certbot renewal loop and nginx certificate watcher include this certificate.
+
+## Main-domain landing page
+
+The ingress also serves `parscryptoexchange.com` from the customer frontend on
+`127.0.0.1:3002`. `LANDING_DOMAIN` / `LANDING_PORT` configure it; `PORTAL_DOMAIN`
+/ `PORTAL_PORT` configure the existing customer portal. Both upstream ports must
+match `FRONTEND_PORT` in marketbot-frontend. The frontend keeps authenticated
+traffic on `portal.parscryptoexchange.com`; the landing page needs no API session.
+Deploy the updated frontend and API ingress together. Set the frontend's
+`MARKETBOT_APP_ORIGIN=https://portal.parscryptoexchange.com`.
+
+Point the apex A record (and AAAA only if IPv6 ingress is configured) at this
+server. With port 80 reachable and Cloudflare DNS-only for issuance, run from
+the API's deployed `current` directory:
+
+```sh
+docker compose run --rm --entrypoint certbot certbot certonly \
+  --webroot -w /var/www/certbot -d parscryptoexchange.com
+docker compose restart nginx
+docker compose exec -T nginx nginx -t
+```
+
+Until its certificate exists, the new hostname serves ACME challenges and 503
+for other requests; existing hosts keep their own certificates and routes.
+After issuance, HTTP redirects to HTTPS. The existing renewal watcher includes
+the apex certificate. Cloudflare may then use Full (strict) TLS. This does not
+configure a `www` alias; add DNS, a certificate and an explicit redirect before
+advertising that hostname.
