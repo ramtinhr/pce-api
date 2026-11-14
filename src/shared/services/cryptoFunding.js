@@ -10,6 +10,7 @@ import { validateHdAddress } from '../infrastructure/hd-wallet/addressValidation
 import { walletProcessClient, walletProcessReachable } from '../infrastructure/hd-wallet/walletClient.js';
 import { httpError } from '../domain/errors.js';
 import { isUUID } from '../infrastructure/exchange.js';
+import { WithdrawalValuation, enforceUserWithdrawalLimit } from './withdrawalLimits.js';
 
 const withdrawalColumns = `*, trim_scale(amount)::text AS amount, updated_at::text AS revision`;
 function fields(body, allowed) {
@@ -23,9 +24,9 @@ function uuid(value) { if (!isUUID(value)) throw httpError(400,'invalid request 
 
 /** Shared financial service; routes supply authenticated user/actor identities only. */
 export class CryptoFunding {
-  constructor(pg, settings = {}, { verifier = new BlockchainVerifier(settings), derive, validateAddress = validateHdAddress } = {}) {
+  constructor(pg, settings = {}, { verifier = new BlockchainVerifier(settings), derive, validateAddress = validateHdAddress, valuation = new WithdrawalValuation() } = {}) {
     validatePayoutSettings(settings);
-    Object.assign(this,{pg,settings,verifier,validateAddress});
+    Object.assign(this,{pg,settings,verifier,validateAddress,valuation});
     this.payouts = new CryptoPayoutRepository(pg);
     this.derive = derive ?? (settings.socketPath ? walletProcessClient(settings.socketPath) : null);
     this.requests = new FinancialRequests(pg);
@@ -59,8 +60,8 @@ export class CryptoFunding {
       RETURNING user_id`,[userId]);
     if (!row.rows.length) throw httpError(429,'too many funding requests; retry after one minute');
   }
-  async active(c,userId) {
-    const user = (await c.query('SELECT status FROM exchange.users WHERE id=$1 FOR SHARE',[userId])).rows[0];
+  async active(c,userId,exclusive=false) {
+    const user = (await c.query(`SELECT status FROM exchange.users WHERE id=$1 FOR ${exclusive?'UPDATE':'SHARE'}`,[userId])).rows[0];
     if (user?.status !== 'active') throw httpError(403,'active customer account required');
   }
   async address(userId,body) {
@@ -163,14 +164,16 @@ export class CryptoFunding {
     await this.throttle(userId);
     const outcome = await this.requests.atomic(key,'crypto.withdraw',payload,async c => {
       await c.query("SET LOCAL lock_timeout = '5s'");
-      await this.active(c,userId);
+      await this.active(c,userId,true);
+      const valuation=await this.valuation.quote(asset,amountToUnits(payload.amount,asset.decimals));
+      await enforceUserWithdrawalLimit(c,userId,valuation.value);
       // Custody-owned destinations are not withdrawals: prevent paying ourselves
       // and then crediting the same funds to another customer's deposit balance.
       if ((await c.query(`SELECT 1 FROM public.marketbot_hd_addresses WHERE
         (network=$1 OR (network IN ('ERC20','BEP20') AND $1 IN ('ERC20','BEP20'))) AND
         CASE WHEN network IN ('ERC20','BEP20') THEN lower(address)=lower($2) ELSE address=$2 END`,[asset.network,destination])).rows.length) throw httpError(400,'destination belongs to this custody wallet');
-      const w = (await c.query(`INSERT INTO public.marketbot_crypto_withdrawals(user_id,asset,network,amount,destination,destination_tag)
-        VALUES($1,$2,$3,$4,$5,$6) RETURNING ${withdrawalColumns}`,[userId,asset.asset,asset.network,payload.amount,destination,payload.destination_tag])).rows[0];
+      const w = (await c.query(`INSERT INTO public.marketbot_crypto_withdrawals(user_id,asset,network,amount,destination,destination_tag,limit_usdt_value,limit_price_usdt,limit_price_source)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING ${withdrawalColumns}`,[userId,asset.asset,asset.network,payload.amount,destination,payload.destination_tag,valuation.value,valuation.rate,JSON.stringify(valuation.source)])).rows[0];
       await this.movement(c,w,'freeze',`customer:${userId}`,'customer crypto withdrawal');
       return {withdrawal:w};
     });
@@ -203,6 +206,7 @@ export class CryptoFunding {
       if (w.revision !== body.revision) throw httpError(409,'withdrawal changed; refresh before reviewing');
       if (w.status !== (action === 'paid' ? 'processing' : 'pending')) throw httpError(409,'withdrawal is not eligible for this action');
       if (action === 'approve') {
+        if (w.limit_usdt_value == null) throw httpError(503,'withdrawal predates risk limits; cancel or reject and submit a new request');
         await this.active(c,w.user_id);
         const intent = payoutIntent(this.settings,w,cryptoAsset(w.asset,w.network));
         if (intent) await this.payouts.enqueue(c,w,intent);

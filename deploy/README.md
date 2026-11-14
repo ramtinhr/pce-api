@@ -145,3 +145,8 @@ After issuance, HTTP redirects to HTTPS. The existing renewal watcher includes
 the apex certificate. Cloudflare may then use Full (strict) TLS. This does not
 configure a `www` alias; add DNS, a certificate and an explicit redirect before
 advertising that hostname.
+
+The portal ingress redirects its home URL to `/dashboard`. This also keeps
+older frontend images working behind TLS termination: their home rewrite
+can otherwise attempt HTTPS against the internal HTTP frontend listener.
+The frontend source uses an explicit redirect for the same route.

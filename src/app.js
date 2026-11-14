@@ -3,6 +3,8 @@ import { PayoutClient } from './shared/infrastructure/hd-wallet/payoutClient.js'
 import { Payments } from './shared/services/payments.js';
 import { paymentWebhook } from './shared/infrastructure/payments/webhook.js';
 import { CryptoFunding } from './shared/services/cryptoFunding.js';
+import { WithdrawalValuation } from './shared/services/withdrawalLimits.js';
+import { PriceReader } from './shared/infrastructure/prices.js';
 import { healthRoutes } from './shared/http/health.js';
 import { registerSharedServices } from './shared/register-services.js';
 import backofficeModule from './backoffice/index.js';
@@ -43,7 +45,9 @@ export async function buildApp({
   paymentSettings = {},
   payments,
   cryptoSettings = {},
-  cryptoFunding = new CryptoFunding(pg, cryptoSettings),
+  cryptoFunding = new CryptoFunding(pg, cryptoSettings, {
+    valuation: new WithdrawalValuation(new PriceReader(redis,async()=>null)),
+  }),
 }) {
   const app = Fastify({
     logger,

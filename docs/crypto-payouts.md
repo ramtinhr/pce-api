@@ -12,7 +12,31 @@ provides addresses only and rejects signing. Automatic payouts are **not operati
 until a custody service implements the protocol below. The API never receives keys,
 signed transaction bytes, or seed material. No contracts have been deployed.
 
-## Activation
+## Customer withdrawal limits
+
+Each new customer withdrawal is limited to **200 USDT equivalent**. A user's
+combined allowance across all crypto assets and networks is **2,000 USDT**:
+pending/processing requests remain counted regardless of age, plus payments
+completed during the preceding rolling 24 hours. Cancellation/rejection releases
+unused allowance. Retrying an identical idempotency key does not charge it again.
+The user's database row is locked through valuation, budget checking and balance
+reservation to serialize simultaneous requests across assets and API instances.
+
+USDT is the denomination itself. Other assets use the highest fresh ask from the
+bot's Redis price snapshots for `ASSET_USDT`, or conservatively divide the highest
+`ASSET_IRT` ask by the lowest `USDT_IRT` bid. Quotes must be at most 30 seconds old;
+missing/stale prices fail closed. Decimal arithmetic rounds the USDT risk value
+up. The rate, source and USDT value are stored immutably at request acceptance;
+historical requests are not retroactively repriced. Relevant older withdrawals
+without recorded valuations block new requests and cannot be approved; reject or
+cancel pending old requests and have the customer resubmit. Do not invent prices
+or bypass reservation accounting to migrate them.
+
+Migration 013 must run before the updated API. No limit environment variables are
+needed. These customer limits are separate from custody's independent per-asset
+treasury budgets and fee caps, and do not enable automatic signing.
+
+## Payout activation
 
 Run `npm run migrate` before deploying. Existing processing requests are deliberately
 not backfilled: an operator may already have sent them. They remain manually verified.

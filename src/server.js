@@ -26,6 +26,9 @@ const customerSms = createSms(
     provider: process.env.SMS_PROVIDER || 'kavenegar',
     kavenegarApiKey: process.env.KAVENEGAR_API_KEY,
     kavenegarTemplate: process.env.KAVENEGAR_OTP_TEMPLATE,
+    smsirApiKey: process.env.SMSIR_API_KEY,
+    smsirTemplateId: process.env.SMSIR_OTP_TEMPLATE_ID,
+    smsirParameterName: process.env.SMSIR_OTP_PARAMETER,
   },
   { production: process.env.NODE_ENV === 'production', log: console },
 );

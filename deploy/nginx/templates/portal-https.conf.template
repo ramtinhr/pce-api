@@ -15,6 +15,9 @@ server {
 
     location /.well-known/acme-challenge/ { root /var/www/certbot; }
 
+    # Avoid the legacy frontend home rewrite attempting TLS on its HTTP listener.
+    location = / { return 307 /dashboard$is_args$args; }
+
     location = /api/live {
         proxy_pass http://marketbot_portal;
         proxy_http_version 1.1;

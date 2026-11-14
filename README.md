@@ -350,9 +350,30 @@ Before enabling customer login:
 1. Apply `npm run migrate` to the intended database. Migration 004 adds only
    customer login challenges and sessions; no production migration was run here.
 2. Set an independent `CUSTOMER_AUTH_SECRET` (32+ random characters),
-   `SMS_PROVIDER=kavenegar`, `KAVENEGAR_API_KEY`, and `KAVENEGAR_OTP_TEMPLATE`.
+   then configure one SMS provider as described below.
 3. Deploy the API and backoffice app together, then configure
    `marketbot-frontend` with this core API's origin and demo mode false.
+
+SMS delivery uses a factory (`createSms`) that selects a provider strategy with
+`configured` and `sendCode(phone, code)`. Login and withdrawal OTP flows share
+this interface. Kavenegar remains the default; switching providers requires only
+configuration and an API restart.
+
+- Kavenegar: set `SMS_PROVIDER=kavenegar`, `KAVENEGAR_API_KEY`, and
+  `KAVENEGAR_OTP_TEMPLATE`.
+- sms.ir: set `SMS_PROVIDER=smsir`, `SMSIR_API_KEY`, and
+  `SMSIR_OTP_TEMPLATE_ID` (a positive integer). Create an approved verification
+  template in the sms.ir panel. Set `SMSIR_OTP_PARAMETER` to its placeholder name
+  without `#` delimiters; it defaults to `Code`. For example, `#Code#` receives
+  the six-digit OTP, including any leading zeros. No sending line is required.
+- Local development: `SMS_PROVIDER=console` logs codes and is forbidden in production.
+
+The sms.ir adapter uses `POST https://api.sms.ir/v1/send/verify` with an
+`X-API-KEY` header and JSON `mobile`, `templateId`, and `parameters`, following
+[the official Node SDK](https://github.com/IPeCompany/SmsPanelV2.nodejs).
+Missing provider settings disable OTP delivery. Requests time out after ten
+seconds; HTTP errors and unsuccessful provider responses become `sms_failed`
+(502). Sends are not automatically retried to avoid duplicate OTP messages.
 
 Implemented customer routes: SMS send/verify/logout, `/me`, wallet balances and
 ledger reads, saved bank destinations, and market symbols/depth/recent trades.

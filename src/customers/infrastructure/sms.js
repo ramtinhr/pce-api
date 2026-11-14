@@ -1,13 +1,13 @@
 // Sending one-time codes by SMS.
 //
-// Kavenegar's verify/lookup sends a pre-approved template, which Iranian
+// Kavenegar and SMS.ir send pre-approved verification templates, which Iranian
 // operators deliver on the fast lane reserved for codes; plain sends to a
 // number on the operators' block list never arrive. The console provider only
 // writes the code to the log, for development.
 
 import { httpError } from '../domain/errors.js';
 
-/** +989121234567 -> 09121234567, as Kavenegar takes a receptor. */
+/** +989121234567 -> 09121234567 for provider mobile/receptor fields. */
 export function localMobile(e164) {
   return e164.startsWith('+98') ? `0${e164.slice(3)}` : e164;
 }
@@ -79,9 +79,65 @@ export class ConsoleSms {
   }
 }
 
+/** SMS.ir strategy: the same OTP contract as Kavenegar, with its own wire format. */
+export class SmsIrSms {
+  constructor({ apiKey, templateId, parameterName = 'Code', fetchImpl = fetch }) {
+    this.apiKey = apiKey;
+    this.templateId = Number(templateId);
+    this.parameterName = parameterName;
+    this.fetch = fetchImpl;
+  }
+
+  get configured() {
+    return Boolean(
+      this.apiKey && Number.isSafeInteger(this.templateId) &&
+      this.templateId > 0 && this.parameterName?.trim(),
+    );
+  }
+
+  async sendCode(phone, code) {
+    if (!this.configured)
+      throw httpError(
+        503,
+        'sms_unavailable',
+        'SMSIR_API_KEY, a positive integer SMSIR_OTP_TEMPLATE_ID and SMSIR_OTP_PARAMETER are required',
+      );
+    let res;
+    try {
+      res = await this.fetch('https://api.sms.ir/v1/send/verify', {
+        method: 'POST',
+        headers: {
+          'X-API-KEY': this.apiKey,
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          mobile: localMobile(phone),
+          templateId: this.templateId,
+          parameters: [{ name: this.parameterName, value: String(code) }],
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      throw httpError(502, 'sms_failed', 'sms.ir unreachable');
+    }
+    const body = await res.json().catch(() => null);
+    if (!res.ok || body?.status !== 1)
+      throw httpError(502, 'sms_failed', 'sms.ir refused the message');
+  }
+}
+
+/** Factory selects an OTP strategy; services depend only on configured/sendCode. */
 export function createSms(
-  { provider, kavenegarApiKey, kavenegarTemplate },
-  { production, log },
+  {
+    provider,
+    kavenegarApiKey,
+    kavenegarTemplate,
+    smsirApiKey,
+    smsirTemplateId,
+    smsirParameterName,
+  },
+  { production, log, fetchImpl = fetch },
 ) {
   if (provider === 'console') {
     if (production)
@@ -94,8 +150,16 @@ export function createSms(
     return new KavenegarSms({
       apiKey: kavenegarApiKey,
       template: kavenegarTemplate,
+      fetchImpl,
+    });
+  if (provider === 'smsir')
+    return new SmsIrSms({
+      apiKey: smsirApiKey,
+      templateId: smsirTemplateId,
+      parameterName: smsirParameterName,
+      fetchImpl,
     });
   throw new Error(
-    `unknown SMS_PROVIDER "${provider}" - use kavenegar or console`,
+    `unknown SMS_PROVIDER "${provider}" - use kavenegar, smsir or console`,
   );
 }
