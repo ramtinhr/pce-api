@@ -15,6 +15,10 @@ const migrations = [
   ['011_customer_trading', new URL('../../../migrations/011_customer_trading.sql', import.meta.url)],
   ['012_crypto_payouts', new URL('../../../migrations/012_crypto_payouts.sql', import.meta.url)],
   ['013_crypto_withdrawal_limits', new URL('../../../migrations/013_crypto_withdrawal_limits.sql', import.meta.url)],
+  ['014_runtime_schema', new URL('../../../migrations/014_runtime_schema.sql', import.meta.url)],
+  ['015_withdrawal_otp_intent', new URL('../../../migrations/015_withdrawal_otp_intent.sql', import.meta.url)],
+  ['016_customer_signup', new URL('../../../migrations/016_customer_signup.sql', import.meta.url)],
+  ['017_customer_signup_verification', new URL('../../../migrations/017_customer_signup_verification.sql', import.meta.url)],
 ];
 export async function migrateFinancialSchema(pool) {
   return withTransaction(pool, async c => {

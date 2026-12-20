@@ -83,7 +83,7 @@ export async function buildApp({
     financialRequests,
   });
 
-  app.decorate('payments', payments ?? new Payments({ pg, wallets: app.wallets, ...paymentSettings }));
+  app.decorate('payments', payments ?? new Payments({ pg, wallets: app.wallets, ...paymentSettings, log: app.log }));
   let reconciliation;
   const paymentTimer = setInterval(() => {
     if (reconciliation || !paymentSettings.providers?.available().length) return;

@@ -20,11 +20,9 @@ export class Withdrawals {
   async ready() {
     const { rows } = await this.pg.query("SELECT to_regclass('public.miniapp_withdrawals') AS withdrawals");
     if (!rows[0]?.withdrawals) throw httpError(503, 'Mini App withdrawals are not initialized');
-    this.preparing ??= this.pg.query(`CREATE TABLE IF NOT EXISTS public.marketbot_withdrawal_reviews (
-      id BIGSERIAL PRIMARY KEY, withdrawal_id UUID NOT NULL, actor TEXT NOT NULL,
-      action TEXT NOT NULL, reason TEXT NOT NULL, before_record JSONB NOT NULL,
-      after_record JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-    )`).catch(err => { this.preparing = null; throw err; });
+    this.preparing ??= this.pg.query(
+      'SELECT id, withdrawal_id, actor, action, reason FROM public.marketbot_withdrawal_reviews LIMIT 0'
+    ).catch(err => { this.preparing = null; throw err; });
     await this.preparing;
   }
   async list(q = {}) {

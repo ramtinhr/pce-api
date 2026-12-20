@@ -176,12 +176,12 @@ test('manual quote validates before spending a job and forwards in bot field nam
   const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
 
   for (const body of [{ symbol: 'USDT_IRT', side: 'buy' }, { symbol: 'FOO_IRT', side: 'buy', quantity: 1 }, { symbol: 'USDT_IRT', side: 'buy', price: -1 }, { symbol: 'USDT_IRT', side: 'buy', quantity: 1, providers: ['kraken'] }]) {
-    const res = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders/quote', payload: body });
+    const res = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders/quote', headers: INTENT, payload: body });
     assert.equal(res.statusCode, 400, JSON.stringify(body));
   }
   assert.equal(redis.pushed.length, 0);
 
-  const res = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders/quote', payload: { symbol: 'usdt_irt', side: 'sell', price: '231000', rest_remainder: true } });
+  const res = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders/quote', headers: INTENT, payload: { symbol: 'usdt_irt', side: 'sell', price: '231000', rest_remainder: true } });
   assert.equal(res.statusCode, 200);
   assert.equal(redis.pushed[0].method, 'manual_order.quote');
   assert.deepEqual(redis.pushed[0].params, {
@@ -216,7 +216,7 @@ test('placing a manual order needs the intent header, an enabled desk and a prev
 test('a bot without the manual desk is reported, not sent unknown jobs', async () => {
   const redis = fakeRedis({ config: botConfig });
   const app = await buildApp({ pg: fakePg, redis, logger: false, auth: ALLOW_ALL });
-  const res = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders/quote', payload: { symbol: 'USDT_IRT', side: 'buy', quantity: 1 } });
+  const res = await app.inject({ method: 'POST', url: '/backoffice/v1/manual-orders/quote', headers: INTENT, payload: { symbol: 'USDT_IRT', side: 'buy', quantity: 1 } });
   assert.equal(res.statusCode, 503);
   assert.equal(redis.pushed.length, 0);
 });

@@ -8,6 +8,14 @@
     "node": ">=20.6"
   },
   "scripts": {
+    "security:lab:up": "python3 security/strix/lab/manage.py up",
+    "security:lab:scan": "python3 security/strix/lab/manage.py scan",
+    "security:lab:status": "python3 security/strix/lab/manage.py status",
+    "security:lab:verify": "python3 security/strix/lab/verify.py",
+    "security:lab:logs": "python3 security/strix/lab/manage.py logs",
+    "security:lab:down": "python3 security/strix/lab/manage.py down",
+    "security:scan": "node scripts/strix-scan.mjs",
+    "security:prepare": "node scripts/strix-scan.mjs --prepare",
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "test": "node --test",

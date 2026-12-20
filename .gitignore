@@ -9,3 +9,8 @@ local-wallet/
 # Python deployment-test caches
 __pycache__/
 *.py[cod]
+
+# Penetration-test snapshots, credentials and findings
+.strix/
+strix_runs/
+.env.strix

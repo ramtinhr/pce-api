@@ -13,10 +13,25 @@
 # mode surviving the copy to the server.
 set -eu
 
+validate_domain() {
+    case "$2" in
+        ''|*[!A-Za-z0-9.-]*)
+            echo "start.sh: $1 must be a hostname only, without a scheme, path or port" >&2
+            exit 1 ;;
+    esac
+    if ! printf '%s\n' "$2" | awk -F. 'length($0)>253 {exit 1} {for(i=1;i<=NF;i++) if(length($i)>63 || $i !~ /^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$/) exit 1}'; then
+        echo "start.sh: $1 is not a valid hostname" >&2
+        exit 1
+    fi
+}
+
 if [ -z "${API_DOMAIN:-}" ]; then
     echo "start.sh: API_DOMAIN is not set in .env; refusing to start" >&2
     exit 1
 fi
+validate_domain API_DOMAIN "$API_DOMAIN"
+if [ -n "${WEB_DOMAIN:-}" ]; then validate_domain WEB_DOMAIN "$WEB_DOMAIN"; fi
+if [ -n "${MINIAPP_DOMAIN:-}" ]; then validate_domain MINIAPP_DOMAIN "$MINIAPP_DOMAIN"; fi
 
 templates=/etc/marketbot-nginx/templates
 cert=/etc/letsencrypt/live/$API_DOMAIN/fullchain.pem
@@ -53,6 +68,9 @@ BACKOFFICE_DOMAIN=${BACKOFFICE_DOMAIN:-backoffice.parscryptoexchange.com}
 BACKOFFICE_PORT=${BACKOFFICE_PORT:-8083}
 export BACKOFFICE_DOMAIN
 backoffice_cert=/etc/letsencrypt/live/$BACKOFFICE_DOMAIN/fullchain.pem
+validate_domain PORTAL_DOMAIN "$PORTAL_DOMAIN"
+validate_domain LANDING_DOMAIN "$LANDING_DOMAIN"
+validate_domain BACKOFFICE_DOMAIN "$BACKOFFICE_DOMAIN"
 
 render() {
     if [ -f "$cert" ]; then template=https; else template=bootstrap; fi

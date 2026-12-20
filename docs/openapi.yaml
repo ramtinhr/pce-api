@@ -1059,6 +1059,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
   /backoffice/v1/auth/password:
     post:
+      parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
       operationId: changeOwnPassword
       tags:
         - Authentication
@@ -1118,6 +1120,8 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
     post:
+      parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
       operationId: createAdmin
       tags:
         - Admins
@@ -1179,6 +1183,7 @@ paths:
       description: Ends all of that admin's sessions. Use `POST /auth/password` for
         your own.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/AdminId"
       requestBody:
         required: true
@@ -1210,6 +1215,7 @@ paths:
       summary: Remove an admin
       description: Ends their sessions. You cannot remove yourself.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/AdminId"
       responses:
         "204":
@@ -2378,6 +2384,8 @@ paths:
           $ref: "#/components/responses/BotUnavailable"
   /backoffice/v1/manual-orders/quote:
     post:
+      parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
       operationId: quoteManualOrder
       tags:
         - Manual trading
@@ -2484,6 +2492,7 @@ paths:
         books moved past `max_slippage_pct`. `client_request_id` makes a retry
         safe. Up to 110s.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentManualOrder"
       requestBody:
         required: true
@@ -2540,6 +2549,7 @@ paths:
       summary: Cancel a manual order (runs in the bot)
       description: Cancels every open leg, or one leg with `leg_id`. Up to 60s.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentManualOrder"
         - name: id
           in: path
@@ -2672,6 +2682,7 @@ paths:
       description: Only codes in the bot's catalogue. The row starts **inactive**
         until its credentials are entered.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentProviderSettings"
       requestBody:
         required: true
@@ -2714,6 +2725,7 @@ paths:
         restart, or when an earlier reload could not be delivered. Resets every
         circuit breaker and rate limiter.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentProviderSettings"
       responses:
         "200":
@@ -2761,6 +2773,7 @@ paths:
       description: A venue cannot be activated without its required hosts. Changing
         `is_active` asks the bot to reload.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentProviderSettings"
         - $ref: "#/components/parameters/ProviderCode"
       requestBody:
@@ -2798,6 +2811,7 @@ paths:
         - Provider settings
       summary: Activate a venue
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentProviderSettings"
         - $ref: "#/components/parameters/ProviderCode"
       responses:
@@ -2824,6 +2838,7 @@ paths:
       description: The only way to take a venue out of trading. Venues are never
         deleted - their id is referenced by trading history.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentProviderSettings"
         - $ref: "#/components/parameters/ProviderCode"
       responses:
@@ -2861,6 +2876,7 @@ paths:
 
         credentials, query or fragment.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentProviderSettings"
         - $ref: "#/components/parameters/ProviderCode"
       requestBody:
@@ -2939,6 +2955,7 @@ paths:
       summary: Clear one credential or host override
       description: A required host with no default cannot be cleared - replace it instead.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentProviderSettings"
         - $ref: "#/components/parameters/ProviderCode"
         - name: field
@@ -3028,6 +3045,8 @@ paths:
         "503":
           $ref: "#/components/responses/ExchangeSchemaMissing"
     post:
+      parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
       operationId: createUser
       tags:
         - Users
@@ -3106,6 +3125,7 @@ paths:
         endpoint. Send `null` to clear an optional field. A closed user cannot
         be changed."
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/UserId"
       requestBody:
         required: true
@@ -3150,6 +3170,7 @@ paths:
         wallet empty, closes the wallets, and is final. A `reason` is required
         to suspend or close.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/UserId"
       requestBody:
         required: true
@@ -3231,6 +3252,7 @@ paths:
       description: Answers **201** when opened, **200** with the existing wallet when
         it was already open. A credit also opens a wallet on its own.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/UserId"
       requestBody:
         required: true
@@ -3305,6 +3327,7 @@ paths:
         required for anything but `active`. Not a ledger entry - the reason is
         kept on the wallet.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentWalletOperation"
         - $ref: "#/components/parameters/UserId"
         - $ref: "#/components/parameters/AssetPath"
@@ -3356,6 +3379,7 @@ paths:
       description: Opens the wallet if the user has none. Works on a frozen wallet;
         not on a closed one.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentWalletOperation"
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/UserId"
@@ -3389,6 +3413,7 @@ paths:
 
         `frozen` instead - funds seized after a hold.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentWalletOperation"
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/UserId"
@@ -3435,6 +3460,7 @@ paths:
         - Wallets
       summary: Freeze funds (available -> frozen)
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentWalletOperation"
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/UserId"
@@ -3463,6 +3489,7 @@ paths:
         - Wallets
       summary: Unfreeze funds (frozen -> available)
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentWalletOperation"
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/UserId"
@@ -3880,6 +3907,7 @@ paths:
         current price, as two ledger credits with `reference_type: faucet`. Off
         in live mode.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/IntentMarketOrder"
         - $ref: "#/components/parameters/UserId"
@@ -3994,6 +4022,7 @@ paths:
 
         the order is also bounded by the bot's real balance across all venues.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/IntentMarketOrder"
       requestBody:
@@ -4060,6 +4089,7 @@ paths:
         - Exchange
       summary: Cancel an order
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentMarketOrder"
         - name: id
           in: path
@@ -4111,6 +4141,7 @@ paths:
       summary: Cancel every open order of a user
       description: One command per order; the answer says what each did.
       parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
         - $ref: "#/components/parameters/IntentMarketOrder"
       requestBody:
         required: true
@@ -4260,6 +4291,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
   /backoffice/v1/test-order:
     post:
+      parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
       operationId: testOrder
       tags:
         - Compatibility
@@ -4345,6 +4378,8 @@ paths:
         "404":
           description: User not found
     post:
+      parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
       operationId: addUserBankAccount
       tags:
         - Wallets
@@ -4404,6 +4439,8 @@ paths:
           type: string
           format: uuid
     patch:
+      parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
       operationId: updateUserBankAccount
       tags: [Wallets]
       summary: Edit a saved bank account with an atomic audit record
@@ -4425,6 +4462,8 @@ paths:
         '404': {description: User or account not found}
         '409': {description: IBAN already saved}
     delete:
+      parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
       operationId: deleteUserBankAccount
       tags:
         - Wallets
@@ -4906,7 +4945,8 @@ paths:
       operationId: customer_post__auth_web_verify
       tags:
         - Customer
-      summary: POST customer /auth/web/verify
+      summary: Verify a login code for an existing customer
+      description: Returns signup_required after a valid code if the phone has no account.
       security: []
       responses:
         "200":
@@ -4923,6 +4963,113 @@ paths:
           application/json:
             schema:
               type: object
+  /v1/auth/signup/phone/send:
+    post:
+      operationId: sendSignupPhoneCode
+      tags: [Customer]
+      summary: Start signup with an Iranian mobile number
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string }
+      responses:
+        "200":
+          description: SMS challenge issued.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  challenge_id: { type: string, format: uuid }
+                  expires_in: { type: integer }
+                  resend_in: { type: integer }
+        "400": { description: Invalid phone. }
+        "429": { description: SMS cooldown or send limit reached. }
+        "502": { description: SMS delivery failed. }
+        "503": { description: SMS delivery is unavailable. }
+  /v1/auth/signup/phone/verify:
+    post:
+      operationId: verifySignupPhoneCode
+      tags: [Customer]
+      summary: Verify the signup SMS code
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_id, code]
+              properties:
+                challenge_id: { type: string, format: uuid }
+                code: { type: string, minLength: 6, maxLength: 6 }
+      responses:
+        "200":
+          description: Signup token valid for 10 minutes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  signup_token: { type: string }
+                  expires_in: { type: integer }
+        "400": { description: Code verification failed or an account already exists. }
+  /v1/auth/signup/email/send:
+    post:
+      operationId: sendSignupEmailCode
+      tags: [Customer]
+      summary: Request verification for an optional signup email
+      description: One email can be verified per signup token. To change it or request another code, restart phone verification.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signup_token, email]
+              properties:
+                signup_token: { type: string }
+                email: { type: string, maxLength: 254 }
+      responses:
+        "200": { description: Email code sent. }
+        "400": { description: Invalid email or signup token. }
+        "409": { description: An email code was already requested. }
+        "429": { description: Email send limit reached. }
+        "502": { description: Email delivery failed. Restart phone verification. }
+        "503": { description: Email delivery is unavailable. }
+  /v1/auth/signup/complete:
+    post:
+      operationId: completeSignup
+      tags: [Customer]
+      summary: Create a verified-phone account and start a customer session
+      description: If an email code was requested, the code is required. The account uses the phone and email verified by the signup token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [signup_token, first_name, last_name, national_id]
+              properties:
+                signup_token: { type: string }
+                first_name: { type: string, maxLength: 100 }
+                last_name: { type: string, maxLength: 100 }
+                national_id: { type: string, description: Iranian national code. }
+                referral_id: { type: [string, "null"], maxLength: 128 }
+                email: { type: [string, "null"], maxLength: 254 }
+                email_code: { type: string, minLength: 6, maxLength: 6 }
+      responses:
+        "201": { description: Account created. Returns the customer user object and bearer session token. }
+        "400": { description: "Invalid profile, signup token or email code." }
+        "409": { description: Account details conflict with an existing user. }
   /v1/auth/logout:
     post:
       operationId: customer_post__auth_logout
@@ -5689,8 +5836,41 @@ paths:
       tags:
         - Customer
       operationId: sendWithdrawalOtp
-      summary: Send a withdrawal verification code
+      summary: Send a verification code bound to the supplied withdrawal details
       security: *a1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - asset
+                - amount
+                - recipient_type
+              properties:
+                asset:
+                  type: string
+                  const: IRT
+                amount:
+                  type: string
+                  pattern: ^[0-9]{1,15}$
+                network:
+                  type: "null"
+                recipient_type:
+                  type: string
+                  enum:
+                    - saved
+                    - other
+                bank_account_id:
+                  type: string
+                  format: uuid
+                destination:
+                  type: string
+                beneficiary_name:
+                  type: string
+                  maxLength: 120
       responses:
         "200":
           description: Successful response
@@ -6279,6 +6459,15 @@ components:
       name: marketbot_customer_session
       description: HttpOnly cookie forwarded by the frontend WebSocket proxy.
   parameters:
+    BackofficeIntent:
+      name: x-marketbot-intent
+      in: header
+      required: true
+      description: Required for authenticated mutations; financial routes enforce their own intent value.
+      schema:
+        type: string
+        minLength: 1
+        example: backoffice-operation
     AdminId:
       name: id
       in: path

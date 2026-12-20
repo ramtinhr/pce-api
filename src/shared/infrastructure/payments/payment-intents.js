@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { httpError as apiError } from '../../domain/errors.js';
 const httpError = (status, code, message) =>
   apiError(status, message, { code });
@@ -38,7 +38,7 @@ export class PaymentIntentsGateway {
     return Boolean(this.apiKey && this.apiSecret);
   }
 
-  async call(path, body) {
+  async call(path, body, context = {}) {
     if (!this.configured)
       throw httpError(
         503,
@@ -58,6 +58,21 @@ export class PaymentIntentsGateway {
       operation: body === undefined ? 'read' : path ? 'confirm' : 'create',
       reason: 'network_error',
     };
+    const started = performance.now();
+    const trace = {
+      event: 'payment.gateway',
+      callId: randomUUID(),
+      paymentId: context.paymentId,
+      operation: diagnostic.operation,
+      httpMethod: method,
+      endpoint: `/api/v1/payment-intents${path ? (body === undefined ? '/:id' : '/:id/confirm') : ''}`,
+      requestTimestamp: timestamp,
+      requestBodySha256: createHash('sha256').update(rawBody).digest('hex'),
+      // Explicit fields only: never log auth headers, checkout URLs or raw bodies.
+      ...(body?.idempotencyKey ? { idempotencyKey: body.idempotencyKey,
+        amountRial: body.amount, paymentMethod: body.method } : {}),
+    };
+    context.log?.info({ ...trace, phase: 'started' }, 'payment gateway request');
     try {
       const response = await this.fetch(
         `${this.baseUrl}/api/v1/payment-intents${path}`,
@@ -87,6 +102,11 @@ export class PaymentIntentsGateway {
       const data = await response.json();
       if (!data || typeof data !== 'object' || Array.isArray(data))
         throw new Error('invalid response');
+      context.log?.info({ ...trace, phase: 'completed', upstreamStatus: response.status,
+        durationMs: Math.round(performance.now() - started),
+        intentStatus: ['created', 'pending', 'requires_action', 'paid', 'succeeded',
+          'failed', 'cancelled'].includes(data.status) ? data.status : undefined,
+      }, 'payment gateway response');
       return data;
     } catch (cause) {
       if (diagnostic.reason === 'network_error') {
@@ -107,18 +127,21 @@ export class PaymentIntentsGateway {
         'payment service request failed',
       );
       error.paymentGateway = diagnostic;
+      context.log?.warn({ ...trace, phase: 'failed', ...diagnostic,
+        durationMs: Math.round(performance.now() - started),
+      }, 'payment gateway request failed');
       throw error;
     }
   }
 
-  async request({ authority, amountToman, callbackUrl }) {
+  async request({ authority, amountToman, callbackUrl, log }) {
     const intent = await this.call('', {
       method: this.method,
       amount: (BigInt(amountToman) * 10n).toString(),
       idempotencyKey: authority,
       successUrl: callbackUrl,
       cancelUrl: callbackUrl,
-    });
+    }, { log, paymentId: authority });
     let url;
     try {
       url = new URL(intent.paymentUrl);
@@ -142,9 +165,10 @@ export class PaymentIntentsGateway {
     return { ref: intent.id, url: url.href };
   }
 
-  async verify({ ref, amountToman }) {
-    await this.call(`/${encodeURIComponent(ref)}/confirm`, {});
-    const intent = await this.call(`/${encodeURIComponent(ref)}`);
+  async verify({ ref, amountToman, paymentId, log }) {
+    const context = { log, paymentId };
+    await this.call(`/${encodeURIComponent(ref)}/confirm`, {}, context);
+    const intent = await this.call(`/${encodeURIComponent(ref)}`, undefined, context);
     // Only retain reconciliation fields, never arbitrary upstream/customer data.
     const raw = {
       id: intent.id,

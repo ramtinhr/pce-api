@@ -15,9 +15,10 @@ export class Payments {
     wallets,
     providers = new PaymentProviders(),
     returnUrl = '',
+    log,
   }) {
     this.repository = new PaymentRepository(pg);
-    Object.assign(this, { wallets, providers, returnUrl });
+    Object.assign(this, { wallets, providers, returnUrl, log });
   }
   config() {
     return {
@@ -62,8 +63,10 @@ export class Payments {
       authority: row.id,
       amountToman: row.amount,
       callbackUrl: row.return_url,
+      log: this.log,
     });
     await this.repository.checkout(row.id, checkout.ref, checkout.url);
+    this.log?.info({ event: 'payment.checkout', paymentId: row.id, status: 'pending' }, 'payment checkout saved');
     return this.repository.get(row.id, row.user_id);
   }
   async get(userId, id) {
@@ -79,7 +82,10 @@ export class Payments {
     if (row.status === 'pending') {
       const result = await this.providers
         .get(row.provider)
-        .verify({ ref: row.provider_ref, amountToman: row.amount });
+        .verify({ ref: row.provider_ref, amountToman: row.amount, paymentId: id, log: this.log });
+      this.log?.info({ event: 'payment.verification', paymentId: id,
+        outcome: result.paid === true ? 'succeeded' : result.paid === false ? (result.cancelled ? 'cancelled' : 'failed') : 'unresolved',
+      }, 'payment verification result');
       if (result.paid === true) await this.repository.verified(id, 'verified');
       else if (result.paid === false && !result.unclear)
         await this.repository.verified(
@@ -91,6 +97,7 @@ export class Payments {
     // Durable verified state survives a credit failure. WalletService commits its
     // own financial receipt and ledger atomically; retries use this permanent key.
     if (row.status === 'verified') {
+      this.log?.info({ event: 'payment.credit', paymentId: id, phase: 'started' }, 'payment wallet credit');
       await this.wallets.credit(
         row.user_id,
         'IRT',
@@ -104,6 +111,7 @@ export class Payments {
         `payment:${row.id}`,
       );
       await this.repository.paid(id);
+      this.log?.info({ event: 'payment.credit', paymentId: id, phase: 'completed' }, 'payment wallet credited');
     }
     return { payment: paymentView(await this.repository.get(id, userId)) };
   }
@@ -115,7 +123,7 @@ export class Payments {
         await this.confirm(null, row.id);
       } catch (err) {
         log?.warn(
-          { paymentId: row.id, status: err.statusCode },
+          { paymentId: row.id, status: err.statusCode, paymentGateway: err.paymentGateway },
           'payment reconciliation deferred',
         );
       }

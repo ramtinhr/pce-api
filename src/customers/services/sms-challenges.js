@@ -44,7 +44,7 @@ export class SmsChallenges {
       .update(`${id}:${code}`)
       .digest('hex');
   }
-  async send(rawPhone, ip) {
+  async send(rawPhone, ip, { intentHash = null, purpose = 'login' } = {}) {
     this.requireConfigured();
     const phone = normalizePhone(rawPhone);
     if (!phone || !/^\+989\d{9}$/.test(phone))
@@ -72,10 +72,17 @@ export class SmsChallenges {
         ip,
         codeHash: this.signature(id, code),
         ttlSeconds: this.ttlSeconds,
+        intentHash,
+        purpose,
       });
-      await this.sms.sendCode(phone, code);
       await transaction.purgeChallenges();
     });
+    try {
+      await this.sms.sendCode(phone, code);
+    } catch {
+      await this.repository.transaction((transaction) => transaction.consumeChallenge(id));
+      throw httpError(502, 'sms_failed', 'SMS code could not be sent');
+    }
     return {
       challenge_id: id,
       expires_in: this.ttlSeconds,

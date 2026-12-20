@@ -9,7 +9,7 @@ test('customer management scopes history, preserves decimals and atomically audi
   const app=await buildApp({pg,redis:{},logger:false,auth:ALLOW_ALL});
   try {
     const call=async(method,path,payload)=>{
-      const res=await app.inject({method,url:`/backoffice/v1${path}`,payload});
+      const res=await app.inject({method,headers:{'x-marketbot-intent':'backoffice-operation'},url:`/backoffice/v1${path}`,payload});
       return {status:res.statusCode,body:res.statusCode===204?null:res.json()};
     };
     const a=(await call('POST','/users',{username:'customer_a',display_name:'Customer A'})).body.user;

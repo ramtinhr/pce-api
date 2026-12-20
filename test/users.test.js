@@ -39,7 +39,7 @@ async function setup() {
   const exchange = new CancellingExchange();
   const app = await buildApp({ pg, redis: quietRedis, exchange, logger: false, auth: ALLOW_ALL });
   const call = async (method, url, payload, headers) => {
-    headers={ 'idempotency-key':randomUUID(),...headers };
+    headers={ 'x-marketbot-intent':'backoffice-operation','idempotency-key':randomUUID(),...headers };
     if(payload && (url.endsWith('/unfreeze') || (url.endsWith('/debit') && payload.source==='frozen')) && !payload.reservation_id) {
       const base=url.replace(/\/(unfreeze|debit)$/,'');
       const holds=(await app.inject(`/backoffice/v1${base}/reservations`)).json().reservations;

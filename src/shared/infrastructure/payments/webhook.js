@@ -25,6 +25,21 @@ export async function paymentWebhook(app, { secret = '' }) {
         return reply.code(400).send({ error: 'invalid event' });
       // Events only trigger authoritative reconciliation of a saved payment.
       // Wallet receipts make repeated deliveries idempotent; event claims never credit.
-      return app.payments.notify('payment_intents', event.data.id);
+      req.log.info({ event: 'payment.webhook', phase: 'authenticated',
+        eventId: event.id, intentId: event.data.id,
+        eventType: ['payment.succeeded', 'payment.failed', 'payment.pending',
+          'payment.cancelled'].includes(event.type) ? event.type : 'unknown',
+      }, 'payment webhook received');
+      try {
+        const result = await app.payments.notify('payment_intents', event.data.id);
+        req.log.info({ event: 'payment.webhook', phase: 'completed', eventId: event.id },
+          'payment webhook reconciled');
+        return result;
+      } catch (err) {
+        req.log.warn({ event: 'payment.webhook', phase: 'deferred', eventId: event.id,
+          status: err.statusCode, paymentGateway: err.paymentGateway },
+        'payment webhook reconciliation deferred');
+        throw err;
+      }
     });
 }

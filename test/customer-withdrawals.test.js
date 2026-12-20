@@ -29,18 +29,30 @@ test('customer fiat withdrawal lifecycle protects OTP, ownership and reserved fu
     assert.equal(Number((await balances()).available),1000);
   });
   await t.test('wrong guesses persist and lock the challenge', async () => {
-    await service.sendCode(customer,'127.0.0.1');
+    await service.sendCode(customer,'127.0.0.1',body());
     for (let i=0;i<5;i++) await assert.rejects(service.create(customer,{...body(),code:code === '000000' ? '111111' : '000000'}), { code:'otp_wrong' });
     await assert.rejects(service.create(customer,body()), { code:'otp_missing' });
   });
+  await t.test('OTP binds amount, beneficiary and destination without consuming on mismatch', async () => {
+    await service.sendCode(customer,'127.0.0.1',body());
+    for (const change of [{amount:'101'}, {beneficiary_name:'Different recipient'}, {destination:'IR251054001989890198765432'}])
+      await assert.rejects(service.create(customer,{...body(),...change}), {code:'otp_intent_mismatch'});
+    const challenge = (await pg.query('SELECT id,intent_hash FROM marketbot_withdrawal_challenges ORDER BY created_at DESC LIMIT 1')).rows[0];
+    await pg.query('UPDATE marketbot_withdrawal_challenges SET intent_hash=NULL WHERE id=$1',[challenge.id]);
+    await assert.rejects(service.create(customer,body()), {code:'otp_intent_mismatch'});
+    await pg.query('UPDATE marketbot_withdrawal_challenges SET intent_hash=$2 WHERE id=$1',[challenge.id,challenge.intent_hash]);
+    const result = await service.create(customer,{...body(),amount:'000100'});
+    await service.cancel(customer,result.withdrawal.id);
+    await pg.query("UPDATE marketbot_withdrawal_challenges SET created_at=now()-interval '2 hours'");
+  });
   let withdrawal;
   await t.test('creation reserves once and cancellation releases once', async () => {
-    await service.sendCode(customer,'127.0.0.1');
+    await service.sendCode(customer,'127.0.0.1',body());
     ({withdrawal} = await service.create(customer,body()));
     assert.equal(Number((await balances()).available),900);
     assert.equal(Number((await balances()).frozen),100);
     await assert.rejects(service.create(customer,body()), { code:'otp_missing' });
-    assert.equal((await service.list(customer)).withdrawals.length,1);
+    assert.equal((await service.list(customer)).withdrawals.length,2);
     const other = {...customer,id:randomUUID()};
     assert.equal((await service.list(other)).withdrawals.length,0);
     assert.equal((await pg.query('SELECT trim_scale(remaining_amount)::text AS remaining_amount FROM marketbot_wallet_reservations WHERE reference_id=$1',[withdrawal.id])).rows[0].remaining_amount,'100');
@@ -50,8 +62,11 @@ test('customer fiat withdrawal lifecycle protects OTP, ownership and reserved fu
     assert.equal(Number((await balances()).frozen),0);
   });
   await t.test('insufficient funds rolls back OTP consumption and request', async () => {
-    await service.sendCode(customer,'127.0.0.1');
+    await service.sendCode(customer,'127.0.0.1',{...body(),amount:'1001'});
     await assert.rejects(service.create(customer,{...body(),amount:'1001'}), { statusCode:409 });
+    const challenge = (await pg.query('SELECT consumed_at FROM marketbot_withdrawal_challenges ORDER BY created_at DESC LIMIT 1')).rows[0];
+    assert.equal(challenge.consumed_at, null);
+    await service.sendCode(customer,'127.0.0.1',body());
     ({withdrawal} = await service.create(customer,body()));
   });
   await t.test('existing admin workflow can approve and pay customer requests', async () => {
@@ -67,9 +82,13 @@ test('customer fiat withdrawal lifecycle protects OTP, ownership and reserved fu
     const bank = await bankAccounts.add(customer.id,{iban,label:'Bank',holder_name:'Saved recipient'});
     // Advance past the per-hour limit used by previous tests.
     await pg.query("UPDATE marketbot_withdrawal_challenges SET created_at=now()-interval '2 hours'");
-    await service.sendCode(customer,'127.0.0.1');
+    await service.sendCode(customer,'127.0.0.1',{...body(),recipient_type:'saved',bank_account_id:bank.id,destination:undefined,beneficiary_name:undefined});
     await assert.rejects(service.create(customer,{...body(),recipient_type:'saved',bank_account_id:randomUUID(),destination:undefined,beneficiary_name:undefined}), { code:'bank_account_not_found' });
-    const result = await service.create(customer,{...body(),recipient_type:'saved',bank_account_id:bank.id,destination:undefined,beneficiary_name:undefined});
+    const savedBody = {...body(),recipient_type:'saved',bank_account_id:bank.id,destination:undefined,beneficiary_name:undefined};
+    await pg.query('UPDATE marketbot_bank_accounts SET holder_name=$2 WHERE id=$1',[bank.id,'Changed after SMS']);
+    await assert.rejects(service.create(customer,savedBody), {code:'otp_intent_mismatch'});
+    await pg.query('UPDATE marketbot_bank_accounts SET holder_name=$2 WHERE id=$1',[bank.id,'Saved recipient']);
+    const result = await service.create(customer,savedBody);
     assert.equal(result.withdrawal.destination,iban);
     assert.equal(result.withdrawal.beneficiary_name,'Saved recipient');
   });
@@ -82,6 +101,6 @@ test('customer fiat withdrawal lifecycle protects OTP, ownership and reserved fu
     const session = await auth.verify(verified.challenge_id,code);
     const response = await app.inject({url:'/v1/wallet/withdrawals',headers:{authorization:`Bearer ${session.token}`}});
     assert.equal(response.statusCode,200);
-    assert.equal(response.json().withdrawals.length,3);
+    assert.equal(response.json().withdrawals.length,4);
   });
 });

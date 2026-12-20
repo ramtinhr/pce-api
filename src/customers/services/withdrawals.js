@@ -5,7 +5,7 @@ import { withdrawalMovement } from '../../shared/services/withdrawalMovement.js'
 import { CustomerWithdrawalRepository } from '../repositories/withdrawals.js';
 import { httpError } from '../domain/errors.js';
 
-function normalizeRequest(body) {
+function normalizeRequest(body, requireCode = true) {
   const allowed = ['asset','amount','network','code','destination','beneficiary_name','recipient_type','bank_account_id'];
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !allowed.includes(key)))
     throw httpError(400,'invalid_withdrawal','unknown withdrawal field');
@@ -13,7 +13,7 @@ function normalizeRequest(body) {
     throw httpError(400,'invalid_asset','use the crypto withdrawal API for crypto assets');
   if (typeof body.amount !== 'string' || !/^\d{1,15}$/.test(body.amount) || !/[1-9]/.test(body.amount))
     throw httpError(400,'invalid_amount','amount must be a positive integer string in toman');
-  if (typeof body.code !== 'string' || !/^\d{6}$/.test(body.code))
+  if (requireCode && (typeof body.code !== 'string' || !/^\d{6}$/.test(body.code)))
     throw httpError(400,'otp_invalid','a six digit withdrawal code is required');
   if (!['saved','other'].includes(body.recipient_type))
     throw httpError(400,'invalid_recipient','recipient_type must be saved or other');
@@ -36,20 +36,30 @@ export class CustomerWithdrawals {
     Object.assign(this, { otp, bankAccounts, repository });
   }
   async list(customer) { return { withdrawals: await this.repository.list(customer.id), networks: {} }; }
-  sendCode(customer, ip) { return this.otp.send(customer, ip); }
+  async sendCode(customer, ip, body) {
+    const request = normalizeRequest(body, false);
+    if (request.bank_account_id) await this.bankAccounts.ready();
+    await this.repository.transaction(async client => {
+      await this.repository.activeCustomer(client, customer);
+      await this.resolveRecipient(client, customer, request);
+    });
+    return this.otp.send(customer, ip, request);
+  }
+  async resolveRecipient(client, customer, request) {
+    if (!request.bank_account_id) return;
+    const account = await this.repository.bankAccount(client, customer, request.bank_account_id);
+    if (!account) throw httpError(404,'bank_account_not_found','bank account not found');
+    request.destination = account.iban;
+    request.beneficiary_name = account.holder_name;
+  }
   async create(customer, body) {
     const request = normalizeRequest(body);
     // Prepare the existing shared account store before opening the money transaction.
     if (request.bank_account_id) await this.bankAccounts.ready();
     const result = await this.repository.transaction(async client => {
       await this.repository.activeCustomer(client, customer);
-      if (request.bank_account_id) {
-        const account = await this.repository.bankAccount(client, customer, request.bank_account_id);
-        if (!account) throw httpError(404,'bank_account_not_found','bank account not found');
-        request.destination = account.iban;
-        request.beneficiary_name = account.holder_name;
-      }
-      const failure = await this.otp.verify(client, customer, body.code);
+      await this.resolveRecipient(client, customer, request);
+      const failure = await this.otp.verify(client, customer, body.code, request);
       if (failure) return { failure };
       const withdrawal = await this.repository.create(client, customer.id, randomUUID(), request);
       // Customer withdrawals require an active wallet; admin review can release

@@ -1,5 +1,7 @@
 # marketbot-api
 
+Whole-project penetration testing: [Strix setup and scope](security/strix/README.md).
+
 CI/CD setup and runtime secret templates: [deploy/README.md](deploy/README.md).
 
 The JSON API for [MarketBot](../marketbot), the cross-exchange arbitrage bot. It used to live inside the bot as a Gin server; it is now a separate Fastify service so the bot process does nothing but trade.
@@ -356,22 +358,26 @@ Before enabling customer login:
 
 SMS delivery uses a factory (`createSms`) that selects a provider strategy with
 `configured` and `sendCode(phone, code)`. Login and withdrawal OTP flows share
-this interface. Kavenegar remains the default; switching providers requires only
+this interface but use separate provider instances and templates. Kavenegar remains the default; switching providers requires only
 configuration and an API restart.
 
 - Kavenegar: set `SMS_PROVIDER=kavenegar`, `KAVENEGAR_API_KEY`, and
-  `KAVENEGAR_OTP_TEMPLATE`.
+  `KAVENEGAR_OTP_TEMPLATE` for login and
+  `KAVENEGAR_WITHDRAWAL_OTP_TEMPLATE` for withdrawals.
 - sms.ir: set `SMS_PROVIDER=smsir`, `SMSIR_API_KEY`, and
-  `SMSIR_OTP_TEMPLATE_ID` (a positive integer). Create an approved verification
-  template in the sms.ir panel. Set `SMSIR_OTP_PARAMETER` to its placeholder name
-  without `#` delimiters; it defaults to `Code`. For example, `#Code#` receives
+  `SMSIR_OTP_TEMPLATE_ID` for login and `SMSIR_WITHDRAWAL_OTP_TEMPLATE_ID`
+  for withdrawals (positive integers). Create two approved verification templates
+  in the sms.ir panel, both containing `#Code#`. `SMSIR_OTP_PARAMETER` is an
+  optional override if both templates use a different placeholder name, without
+  `#` delimiters; it defaults to `Code`. For example, `#Code#` receives
   the six-digit OTP, including any leading zeros. No sending line is required.
 - Local development: `SMS_PROVIDER=console` logs codes and is forbidden in production.
 
 The sms.ir adapter uses `POST https://api.sms.ir/v1/send/verify` with an
 `X-API-KEY` header and JSON `mobile`, `templateId`, and `parameters`, following
 [the official Node SDK](https://github.com/IPeCompany/SmsPanelV2.nodejs).
-Missing provider settings disable OTP delivery. Requests time out after ten
+Missing template settings disable OTP delivery for that flow; withdrawals never
+fall back to the login template. Requests time out after ten
 seconds; HTTP errors and unsuccessful provider responses become `sms_failed`
 (502). Sends are not automatically retried to avoid duplicate OTP messages.
 

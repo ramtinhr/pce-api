@@ -14,20 +14,26 @@ export default async function tradingRoutes(
       throw httpError(400, "invalid_scope", "unknown scope");
     return { symbol: query.symbol || null, scope: query.scope || "open" };
   };
-  app.get("/market/ws", { websocket: true }, (socket, request) => {
+  const validateOrigin = async (request) => {
     // The browser's HttpOnly customer cookie is forwarded by the same-origin proxy.
     const origin = request.headers.origin;
     const expected = process.env.CUSTOMER_WEB_ORIGIN;
-    if (
-      origin &&
-      (expected
-        ? origin !== expected
-        : new URL(origin).host !==
-          (request.headers["x-forwarded-host"] || request.headers.host))
-    ) {
-      socket.close(1008, "invalid origin");
-      return;
+    let validOrigin = true;
+    if (origin) {
+      try {
+        const parsed = new URL(origin);
+        validOrigin = ['http:', 'https:'].includes(parsed.protocol) &&
+          parsed.origin === origin &&
+          (expected ? origin === expected : parsed.host === request.headers.host);
+      } catch {
+        validOrigin = false;
+      }
     }
+    if (!validOrigin) {
+      throw httpError(403, "invalid_origin", "invalid WebSocket origin");
+    }
+  };
+  app.get("/market/ws", { websocket: true, preValidation: validateOrigin }, (socket, request) => {
     const token = /(?:^|;\s*)marketbot_customer_session=([^;]+)/.exec(
       request.headers.cookie || "",
     )?.[1];

@@ -60,7 +60,7 @@ test('record projections execute against the migrated Postgres schema', async t 
   const pg = await exchangeDb();
   const app = await buildApp({ pg, redis: {}, auth: ALLOW_ALL, logger: false });
   t.after(async () => { await app.close(); await pg.end(); });
-  const created = await app.inject({ method: 'POST', url: prefix + '/users', payload: { username: 'ops_test', display_name: 'Operations Test' } });
+  const created = await app.inject({ method: 'POST', headers: {'x-marketbot-intent':'backoffice-operation'}, url: prefix + '/users', payload: { username: 'ops_test', display_name: 'Operations Test' } });
   assert.equal(created.statusCode, 201);
   const id = created.json().user.id;
   for (const resource of ['bank-accounts', 'deposits', 'payments', 'ledger']) {

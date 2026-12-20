@@ -45,7 +45,20 @@ if [[ "$legacy_container" == marketbot-engine ]]; then
 fi
 if [[ "$legacy_container" == marketbot-api ]]; then
   # Database migrations are not reversed by an application rollback.
-  compose run --rm --no-deps api node src/migrate.js
+  migration_env=$(sed -n 's/^MIGRATION_ENV_FILE=//p' .env | tail -n 1)
+  if [[ -z "$migration_env" && -r /etc/marketbot-api/migration.env ]]; then
+    migration_env=/etc/marketbot-api/migration.env
+  fi
+  if [[ -n "$migration_env" ]]; then
+    [[ "$migration_env" == /* && -r "$migration_env" ]] || { echo 'Private migration environment file is unavailable' >&2; exit 1; }
+    migration_image=$(compose config --images api)
+    # Operator credentials are passed only to this disposable migration process.
+    # They are never part of the API service environment or mounted config.
+    docker run --rm --network host --env-file "$migration_env" "$migration_image" node src/migrate.js < /dev/null
+  else
+    # Legacy deployments may still use one operator account until converted.
+    compose run --rm --no-deps -T api node src/migrate.js < /dev/null
+  fi
 fi
 ready() {
   if ! compose up -d --remove-orphans --wait --wait-timeout 120; then return 1; fi

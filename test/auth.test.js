@@ -40,6 +40,31 @@ async function app(auth = fakeAuth()) {
 
 const login = (a, body, headers = {}) => a.inject({ method: 'POST', url: '/backoffice/v1/auth/login', payload: body, headers });
 
+test('all authenticated backoffice mutations require an intent header before side effects', async t => {
+  const auth = fakeAuth();
+  let changes = 0;
+  auth.createAdmin = async () => { changes++; return { id: 2 }; };
+  const a = await app(auth);
+  t.after(() => a.close());
+  await login(a, { username: 'root', password: 'correct horse battery' });
+  const cookie = 'mb_backoffice_session=t1';
+  for (const [method, url] of [
+    ['POST', '/admins'], ['POST', '/auth/password'], ['POST', '/admins/2/password'],
+    ['DELETE', '/admins/2'], ['POST', '/users'], ['PATCH', '/users/some-id'],
+    ['POST', '/users/some-id/status'],
+  ]) {
+    const res = await a.inject({ method, url: '/backoffice/v1'+url, headers: { cookie } });
+    assert.equal(res.statusCode, 403, `${method} ${url}: ${res.body}`);
+  }
+  assert.equal(changes, 0);
+  const res = await a.inject({ method: 'POST', url: '/backoffice/v1/admins',
+    headers: { cookie, 'x-marketbot-intent': 'backoffice-operation' },
+    payload: { username: 'operator', password: 'correct horse battery' } });
+  assert.equal(res.statusCode, 201, res.body);
+  assert.equal(changes, 1);
+  assert.equal((await a.inject({url:'/backoffice/v1/admins',headers:{cookie}})).statusCode,200);
+});
+
 test('passwords hash with a fresh salt and verify only themselves', async () => {
   const a = await hashPassword('correct horse battery');
   const b = await hashPassword('correct horse battery');

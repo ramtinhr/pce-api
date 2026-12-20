@@ -32,17 +32,9 @@ async function editableCustomer(c, userId) {
 export class BankAccounts {
   constructor(pg) { this.pg = pg; }
   async ready() {
-    if (!this.preparing) this.preparing = this.pg.query(`
-      CREATE TABLE IF NOT EXISTS public.marketbot_bank_accounts (
-        id UUID PRIMARY KEY, exchange_user_id UUID NOT NULL,
-        label TEXT NOT NULL CHECK (length(label) BETWEEN 1 AND 80),
-        holder_name TEXT NOT NULL CHECK (length(holder_name) BETWEEN 1 AND 120),
-        iban TEXT NOT NULL CHECK (iban ~ '^IR[0-9]{24}$'),
-        created_at TIMESTAMPTZ NOT NULL DEFAULT now(), archived_at TIMESTAMPTZ
-      );
-      CREATE UNIQUE INDEX IF NOT EXISTS marketbot_bank_accounts_active_iban
-        ON public.marketbot_bank_accounts(exchange_user_id, iban) WHERE archived_at IS NULL;
-    `).catch(err => { this.preparing = null; throw err; });
+    if (!this.preparing) this.preparing = this.pg.query(
+      'SELECT id, exchange_user_id, label, holder_name, iban, archived_at FROM public.marketbot_bank_accounts LIMIT 0'
+    ).catch(err => { this.preparing = null; throw err; });
     await this.preparing;
   }
   validateUser(userId) {

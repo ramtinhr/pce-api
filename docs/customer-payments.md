@@ -70,6 +70,18 @@ provider creation and wallet posting must remain idempotent.
 
 ## Diagnosing gateway failures
 
+Every Hub call emits structured `payment.gateway` logs at info level: `started`
+and `completed`, or `failed` at warn level. Filter by `paymentId` (the local payment
+UUID); `callId` pairs a single outbound request with its outcome. Entries include
+operation, HTTP method, endpoint template, signing timestamp, body SHA256, duration,
+HTTP status, and recognized intent status. Creation includes the stable idempotency
+key and Rial amount. `payment.checkout`, `payment.verification`, and `payment.credit`
+trace checkout persistence, verification outcomes, and wallet settlement. A credit
+start without completion can be retried safely using the permanent wallet receipt.
+Use `LOG_LEVEL=info` or lower to retain successful calls. These are server process
+logs; retention depends on your deployment log collector. They are not a durable
+payment audit inbox. Raw request/response payloads and signing headers are omitted.
+
 Customer API error logs include `err.paymentGateway` for failed Hub calls:
 `operation` (`create`, `confirm`, `read`), `reason` (`http_error`, `timeout`,
 `network_error`, `invalid_response`), the upstream HTTP status when available,
@@ -108,3 +120,18 @@ Verification: `node --test test/payment-intents.test.js test/payments.test.js`,
 `npm run docs:check`; frontend `npm test`, `npm run test:gateway`,
 `npm run typecheck`, `npm run build`. PGlite verifies SQL/recovery paths but does
 not replace concurrent multi-process PostgreSQL deployment tests.
+
+## Remaining integration validation
+
+The supplied connection guide (8 November 2026) describes Ozone in its example;
+this adapter supports only `kaino_deposit`. It currently calls confirm before GET
+on every verification. The guide describes Kaino as using a dedicated provider
+callback and verify flow: confirm support must be checked against the actual Hub.
+A rejected confirm prevents the GET lookup in the current adapter.
+
+The receiver does not persist/deduplicate event IDs or record unknown event types.
+It reconciles every authenticated event through the saved intent mapping instead.
+An event arriving before that mapping receives a retryable non-2xx response.
+Creation retries reuse a stable key, but outbound creation is not serialized across
+concurrent API processes. These differences from the guide require validation;
+passing local tests does not establish a complete live provider integration.

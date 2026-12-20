@@ -261,3 +261,25 @@ test('HTTP success from confirm does not credit an unknown or pending payment st
     );
   }
 });
+
+test('gateway trace correlates each attempt and excludes credentials and raw upstream data', async () => {
+  const entries = [];
+  const log = { info: (entry) => entries.push(entry), warn: (entry) => entries.push(entry) };
+  let fail = false;
+  const gateway = new PaymentIntentsGateway({ ...config, fetchImpl: async () =>
+    fail ? json({ secret: 'upstream-private' }, 403) : json({ ...intent, secret: 'upstream-private' }) });
+  await gateway.request({ ...charge, log });
+  fail = true;
+  await assert.rejects(gateway.request({ ...charge, log }));
+  assert.deepEqual(entries.map((e) => e.phase), ['started', 'completed', 'started', 'failed']);
+  assert.equal(entries[0].callId, entries[1].callId);
+  assert.notEqual(entries[0].callId, entries[2].callId);
+  assert.equal(entries[0].paymentId, charge.authority);
+  assert.equal(entries[0].amountRial, '100000');
+  assert.equal(entries[3].upstreamStatus, 403);
+  assert.equal(entries[3].reason, 'http_error');
+  assert.ok(entries[1].durationMs >= 0);
+  const serialized = JSON.stringify(entries);
+  for (const privateValue of [config.apiKey, config.apiSecret, 'upstream-private', intent.paymentUrl, charge.callbackUrl])
+    assert.equal(serialized.includes(privateValue), false);
+});

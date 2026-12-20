@@ -6,6 +6,25 @@ import { exchangeDb } from "./pglite.js";
 
 const buyer = "11111111-1111-4111-8111-111111111111";
 const seller = "22222222-2222-4222-8222-222222222222";
+test('market WebSocket rejects spoofed forwarded hosts and malformed origins', async t => {
+  const app = await buildApp({ pg: {}, redis: {}, logger: false,
+    customerAuth: { authenticate: async () => null } });
+  t.after(() => app.close());
+  for (const origin of ['https://evil.example', 'null', 'not-a-url', 'file://localhost']) {
+    const response = await app.inject({url:'/v1/market/ws',
+      headers: { host: 'localhost', origin, 'x-forwarded-host': 'evil.example' }});
+    assert.equal(response.statusCode, 403, response.body);
+  }
+  const original = process.env.CUSTOMER_WEB_ORIGIN;
+  t.after(() => {
+    if (original === undefined) delete process.env.CUSTOMER_WEB_ORIGIN;
+    else process.env.CUSTOMER_WEB_ORIGIN = original;
+  });
+  process.env.CUSTOMER_WEB_ORIGIN = 'https://customer.example';
+  const response = await app.inject({ url:'/v1/market/ws',
+    headers:{ host:'customer.example', origin:'http://customer.example' } });
+  assert.equal(response.statusCode,403);
+});
 test("customer orders use engine bridge and session identity; auction shares funds and settles exactly", async () => {
   const pg = await exchangeDb();
   const exchange = Object.assign(new EventEmitter(), {

@@ -1,9 +1,49 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createSms, SmsIrSms, KavenegarSms, ConsoleSms } from '../src/customers/infrastructure/sms.js';
+import { CustomerAuth } from '../src/customers/services/auth.js';
+import { WithdrawalOtp } from '../src/customers/services/withdrawal-otp.js';
 
 const settings = { provider: 'smsir', smsirApiKey: 'test-key', smsirTemplateId: '12345' };
 const failure = (error) => error.statusCode === 502 && error.code === 'sms_failed';
+
+test('login and withdrawal flows send through distinct templates for each provider', async () => {
+  for (const provider of ['smsir', 'kavenegar']) {
+    const templates = [];
+    const config = {
+      ...settings, provider, smsirWithdrawalTemplateId: '67890',
+      kavenegarApiKey: 'key', kavenegarTemplate: 'login', kavenegarWithdrawalTemplate: 'withdrawal',
+    };
+    const dependencies = { fetchImpl: async (url, options) => {
+      templates.push(provider === 'smsir' ? JSON.parse(options.body).templateId : url.searchParams.get('template'));
+      return new Response(provider === 'smsir' ? '{"status":1}' : '{"return":{"status":200}}');
+    } };
+    const auth = new CustomerAuth(null, {
+      secret: 'a'.repeat(32), sms: createSms(config, dependencies),
+      withdrawalSms: createSms(config, { ...dependencies, purpose: 'withdrawal' }),
+    });
+    const withdrawal = new WithdrawalOtp(null, auth);
+    const repository = { transaction: async (run) => run({
+      async lockSender() {}, async sendUsage() { return { elapsed: null, n: 0, ip_n: 0 }; },
+      async replaceChallenge() {}, async purgeChallenges() {},
+    }) };
+    auth.repository = repository;
+    withdrawal.sender.repository = repository;
+    await auth.send('+989121234567', '127.0.0.1');
+    await withdrawal.send({ id:'customer', phone: '+989121234567' }, '127.0.0.1', {amount:'100',recipient_type:'other',bank_account_id:null,destination:'IR820540102680020817909002',beneficiary_name:'Recipient'});
+    assert.deepEqual(templates, provider === 'smsir' ? [12345, 67890] : ['login', 'withdrawal']);
+  }
+});
+
+test('missing withdrawal template disables withdrawal delivery without disabling login or falling back', async () => {
+  for (const config of [settings, { provider: 'kavenegar', kavenegarApiKey: 'key', kavenegarTemplate: 'login' }]) {
+    assert.equal(createSms(config, {}).configured, true);
+    const sms = createSms(config, { purpose: 'withdrawal', fetchImpl: async () => assert.fail('must not send') });
+    assert.equal(sms.configured, false);
+    await assert.rejects(sms.sendCode('+989121234567', '123456'),
+      (error) => error.statusCode === 503 && error.code === 'sms_unavailable');
+  }
+});
 
 test('SMS factory selects strategies and forbids production console delivery', () => {
   assert.ok(createSms(settings, {}) instanceof SmsIrSms);

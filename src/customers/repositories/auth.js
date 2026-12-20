@@ -50,15 +50,20 @@ class AuthTransaction {
     );
     return rows[0];
   }
-  async replaceChallenge({ id, phone, ip, codeHash, ttlSeconds }) {
+  async replaceChallenge({ id, phone, ip, codeHash, ttlSeconds, intentHash = null, purpose = 'login' }) {
+    const unverified = this.challenges === 'marketbot_customer_challenges' ? ' AND signup_token_hash IS NULL' : '';
     await this.client.query(
-      `UPDATE ${this.challenges} SET consumed_at=now() WHERE phone=$1 AND consumed_at IS NULL`,
+      `UPDATE ${this.challenges} SET consumed_at=now() WHERE phone=$1 AND consumed_at IS NULL${unverified}`,
       [phone],
     );
     await this.client.query(
       `INSERT INTO ${this.challenges}(id,phone,ip,code_hash,expires_at) VALUES($1,$2,$3,$4,now()+($5::int*interval '1 second'))`,
       [id, phone, ip, codeHash, ttlSeconds],
     );
+    if (this.challenges === 'marketbot_withdrawal_challenges')
+      await this.client.query('UPDATE public.marketbot_withdrawal_challenges SET intent_hash=$2 WHERE id=$1', [id, intentHash]);
+    else if (purpose === 'signup')
+      await this.client.query("UPDATE public.marketbot_customer_challenges SET purpose='signup' WHERE id=$1", [id]);
   }
   async purgeChallenges() {
     await this.client.query(
@@ -67,10 +72,49 @@ class AuthTransaction {
   }
   async findChallenge(id) {
     const { rows } = await this.client.query(
-      `SELECT *,expires_at<=now() AS expired FROM ${this.challenges} WHERE id=$1 FOR UPDATE`,
+      `SELECT *,expires_at<=clock_timestamp() AS expired FROM ${this.challenges} WHERE id=$1 FOR UPDATE`,
       [id],
     );
     return rows[0] ?? null;
+  }
+  async lockCustomerChallenge({ id = null, tokenHash = null }) {
+    const { rows } = await this.client.query(
+      'SELECT id,phone FROM public.marketbot_customer_challenges WHERE id=$1 OR signup_token_hash=$2',
+      [id, tokenHash],
+    );
+    const challenge = rows[0];
+    if (!challenge) return null;
+    await this.lockPhone(challenge.phone);
+    return this.findChallenge(challenge.id);
+  }
+  async verifySignupPhone(id, tokenHash) {
+    await this.client.query(
+      "UPDATE public.marketbot_customer_challenges SET signup_token_hash=$2,expires_at=clock_timestamp()+interval '10 minutes' WHERE id=$1",
+      [id, tokenHash],
+    );
+  }
+  async reserveSignupEmail(id, email, ip, codeHash) {
+    for (const key of [`signup-email-ip:${ip}`, `signup-email:${email}`]) {
+      await this.client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [key]);
+    }
+    const { rows: [usage] } = await this.client.query(
+      `SELECT count(*) FILTER (WHERE signup_email=$1)::int AS email_count,
+              count(*) FILTER (WHERE email_ip=$2)::int AS ip_count
+         FROM public.marketbot_customer_challenges
+        WHERE email_sent_at>clock_timestamp()-interval '1 hour' AND (signup_email=$1 OR email_ip=$2)`,
+      [email, ip],
+    );
+    if (usage.email_count >= 5 || usage.ip_count >= 20) return false;
+    const result = await this.client.query(
+      `UPDATE public.marketbot_customer_challenges
+          SET signup_email=$2,email_ip=$3,email_code_hash=$4,email_sent_at=clock_timestamp()
+        WHERE id=$1 AND expires_at>clock_timestamp()`,
+      [id, email, ip, codeHash],
+    );
+    return result.rowCount === 1;
+  }
+  async recordEmailFailure(id) {
+    await this.client.query('UPDATE public.marketbot_customer_challenges SET email_attempts=email_attempts+1 WHERE id=$1', [id]);
   }
   async recordFailure(id) {
     await this.client.query(
@@ -85,10 +129,11 @@ class AuthTransaction {
     );
     return rows[0] ?? null;
   }
-  async createUser(phone, username) {
+  async createSignupUser(phone, username, profile, email) {
     const { rows } = await this.client.query(
-      `INSERT INTO exchange.users(username,display_name,phone,status,is_demo,created_by) VALUES($1,$2,$2,'active',false,'customer') ON CONFLICT(phone) WHERE phone IS NOT NULL DO UPDATE SET phone=EXCLUDED.phone RETURNING *`,
-      [username, phone],
+      `INSERT INTO exchange.users(username,display_name,phone,first_name,last_name,national_id,email,referral_id,signup_completed_at,status,is_demo,created_by)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,now(),'active',false,'customer') ON CONFLICT DO NOTHING RETURNING *`,
+      [username, `${profile.firstName} ${profile.lastName}`, phone, profile.firstName, profile.lastName, profile.nationalId, email, profile.referralId],
     );
     return rows[0];
   }

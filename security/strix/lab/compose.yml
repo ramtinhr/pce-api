@@ -1,0 +1,146 @@
+name: marketbot-strix-lab
+services:
+  postgres:
+    image: postgres:16-alpine
+    env_file: ../../../.strix/lab/operator.env
+    volumes: [database:/var/lib/postgresql/data]
+    networks: [backend]
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U lab_operator -d strix_lab']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    env_file: ../../../.strix/lab/redis.env
+    command: [/bin/sh, -ec, 'exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no']
+    networks: [backend]
+  vault:
+    image: hashicorp/vault:1.21.4
+    entrypoint: [/bin/vault]
+    user: '1000:1000'
+    env_file: ../../../.strix/lab/vault.env
+    environment:
+      HOME: /tmp
+    command: [server, -dev, -dev-tls, -dev-tls-san=vault, -dev-listen-address=0.0.0.0:8200, -dev-tls-cert-dir=/tmp/vault-tls]
+    tmpfs: ['/tmp/vault-tls:mode=0777']
+    networks: [custody]
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD, /bin/vault, status, '-address=https://127.0.0.1:8200', '-ca-cert=/tmp/vault-tls/vault-ca.pem']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  mocks:
+    image: marketbot-strix-lab-api:local
+    init: true
+    user: '1000:1000'
+    command: [node, /lab/mocks.mjs]
+    volumes:
+      - ./mocks.mjs:/lab/mocks.mjs:ro
+      - ../../../.strix/lab/mock-tls:/tls:ro
+    networks:
+      backend:
+        aliases: [rpc-a, rpc-b]
+    read_only: true
+    cap_drop: [ALL]
+  initialize:
+    image: marketbot-strix-lab-api:local
+    build:
+      context: ../../../.strix/lab/build/api
+      dockerfile: security/strix/lab/Dockerfile
+      network: host
+    user: root
+    env_file:
+      - ../../../.strix/lab/operator.env
+      - ../../../.strix/lab/vault.env
+    environment:
+      DB_HOST: postgres
+      DB_USER: lab_operator
+      DB_NAME: strix_lab
+      NODE_ENV: test
+    command: [node, security/strix/lab/initialize.mjs]
+    volumes:
+      - ../../../.strix/lab/state:/labstate
+      - ../../../.strix/lab/vault-ca.pem:/vault-ca.pem:ro
+      - socket:/wallet-socket
+    networks: [backend, custody]
+    depends_on:
+      postgres: {condition: service_healthy}
+  wallet:
+    image: marketbot-strix-lab-wallet:local
+    build:
+      context: ../../../.strix/lab/build/wallet
+      dockerfile: Dockerfile.vault
+      network: host
+    env_file: ../../../.strix/lab/wallet.env
+    volumes:
+      - socket:/wallet-socket
+      - ../../../.strix/lab/state/wallet:/wallet-auth:ro
+      - ../../../.strix/lab/vault-ca.pem:/vault-ca.pem:ro
+    networks: [custody]
+    read_only: true
+    cap_drop: [ALL]
+    ulimits:
+      core: {soft: 0, hard: 0}
+  api:
+    image: marketbot-strix-lab-api:local
+    env_file: ../../../.strix/lab/api.env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8080
+      DB_HOST: postgres
+      DB_NAME: strix_lab
+      DB_USER: marketbot_api_runtime
+      REDIS_HOST: redis
+      KAFKA_BROKERS: ''
+      SMS_PROVIDER: smsir
+      SMSIR_API_KEY: synthetic-sms-key
+      SMSIR_OTP_TEMPLATE_ID: '1'
+      SMSIR_WITHDRAWAL_OTP_TEMPLATE_ID: '2'
+      NODE_OPTIONS: '--import /app/security/strix/lab/mock-fetch.mjs'
+      NODE_EXTRA_CA_CERTS: /mock-ca.pem
+      PAYMENT_PROVIDER: payment_intents
+      PAYMENT_API_URL: https://mocks:8443
+      PAYMENT_RETURN_URL: https://lab.invalid/wallet
+      PAYMENT_API_KEY: synthetic-payment-key
+      PAYMENT_API_SECRET: synthetic-payment-secret
+      CRYPTO_CONFIG_FILE: /lab-config/crypto.json
+    volumes:
+      - socket:/wallet-socket:ro
+      - ../../../.strix/lab/state/api:/lab-config:ro
+      - ../../../.strix/lab/mock-tls/cert.pem:/mock-ca.pem:ro
+    networks: [backend]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    healthcheck:
+      test: [CMD-SHELL, 'wget -qO- http://127.0.0.1:8080/health >/dev/null']
+      interval: 3s
+      timeout: 2s
+      retries: 30
+  gateway:
+    image: nginx:1.28-alpine
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ../../../.strix/lab/mock-tls/cert.pem:/mock-ca.pem:ro
+    networks:
+      front:
+        aliases: [lab-api]
+      backend: {}
+    depends_on:
+      api: {condition: service_healthy}
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, CHOWN]
+networks:
+  front:
+    name: marketbot-strix-lab-front
+    internal: true
+  backend:
+    internal: true
+  custody:
+    internal: true
+volumes:
+  database: {}
+  socket: {}

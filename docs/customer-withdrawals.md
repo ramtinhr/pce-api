@@ -21,6 +21,13 @@ Existing customer SMS configuration is required; no new SMS credentials are need
 All four endpoints require a customer bearer session. The frontend continues to
 use the same gateway URLs. The crypto UI uses `/v1/crypto/withdrawals` separately.
 
+OTP issuance now requires the same transaction fields as creation, excluding `code`.
+Migration 015 binds each challenge to the customer, amount, recipient choice, resolved
+IBAN and beneficiary; legacy phone-only challenges are invalidated. A changed request
+returns `otp_intent_mismatch` without consuming the code. Obtain a new code after
+changing any transaction details, including a saved account’s IBAN or holder name.
+Deploy the updated customer frontend together with this API change.
+
 Creation accepts `asset: "IRT"`, an integer decimal string `amount`, a six digit
 `code`, and `recipient_type: "saved"` or `"other"`. Network is absent or null.
 Saved recipients require `bank_account_id`; their current IBAN and holder name
@@ -36,7 +43,7 @@ allowlisted separate table. Withdrawal challenges never authorize login.
 
 Code consumption, withdrawal insertion, wallet freeze and ledger insertion commit
 together. Failed guesses commit their attempt counts; financial failure rolls
-back code consumption so the customer can correct the request. A successful code
+back code consumption so the customer can retry the same authorized request after resolving the financial failure. A successful code
 cannot create a second withdrawal. Repeat creation returns a verification error;
 it does not replay the original success response. Cancellation is repeatable and
 only releases pending withdrawals. Database reservation triggers prevent one

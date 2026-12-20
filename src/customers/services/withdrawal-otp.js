@@ -9,17 +9,25 @@ export class WithdrawalOtp {
   constructor(pg, auth) {
     this.repository = new WithdrawalOtpRepository();
     this.sender = new SmsChallenges(pg, {
-      secret: auth.secret, sms: auth.sms, ttlSeconds: auth.ttlSeconds,
+      secret: auth.secret, sms: auth.withdrawalSms ?? auth.sms, ttlSeconds: auth.ttlSeconds,
       resendSeconds: auth.resendSeconds, maxAttempts: auth.maxAttempts,
       maxPerHour: auth.maxPerHour,
       repository: new CustomerAuthRepository(pg, { challenges: 'marketbot_withdrawal_challenges' }),
     });
   }
-  send(customer, ip) { return this.sender.send(customer.phone, ip); }
+  intentHash(customer, request) {
+    return crypto.createHmac('sha256', this.sender.secret).update(JSON.stringify([
+      customer.id, customer.phone, 'IRT', request.amount, request.recipient_type,
+      request.bank_account_id, request.destination, request.beneficiary_name,
+    ])).digest('hex');
+  }
+  send(customer, ip, request) {
+    return this.sender.send(customer.phone, ip, { intentHash: this.intentHash(customer, request) });
+  }
 
   // Failed guesses are committed by the caller; successful consumption commits
   // together with the withdrawal and its ledger reservation.
-  async verify(client, customer, code) {
+  async verify(client, customer, code, request) {
     this.sender.requireConfigured();
     const otp = await this.repository.latest(client, customer.phone);
     if (!otp || otp.consumed_at || otp.expired || otp.attempts >= this.sender.maxAttempts)
@@ -31,6 +39,8 @@ export class WithdrawalOtp {
       await this.repository.fail(client, otp.id);
       return 'otp_wrong';
     }
+    if (!otp.intent_hash || otp.intent_hash !== this.intentHash(customer, request))
+      return 'otp_intent_mismatch';
     await this.repository.consume(client, otp.id);
     return null;
   }

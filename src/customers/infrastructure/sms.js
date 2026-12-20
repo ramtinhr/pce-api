@@ -28,7 +28,7 @@ export class KavenegarSms {
       throw httpError(
         503,
         'sms_unavailable',
-        'KAVENEGAR_API_KEY and KAVENEGAR_OTP_TEMPLATE are not set',
+        'Kavenegar API key and the OTP template for this flow are required',
       );
     const url = new URL(
       `https://api.kavenegar.com/v1/${encodeURIComponent(this.apiKey)}/verify/lookup.json`,
@@ -100,7 +100,7 @@ export class SmsIrSms {
       throw httpError(
         503,
         'sms_unavailable',
-        'SMSIR_API_KEY, a positive integer SMSIR_OTP_TEMPLATE_ID and SMSIR_OTP_PARAMETER are required',
+        'sms.ir API key, a positive integer OTP template ID for this flow and a nonempty code placeholder are required',
       );
     let res;
     try {
@@ -133,12 +133,16 @@ export function createSms(
     provider,
     kavenegarApiKey,
     kavenegarTemplate,
+    kavenegarWithdrawalTemplate,
     smsirApiKey,
     smsirTemplateId,
+    smsirWithdrawalTemplateId,
     smsirParameterName,
   },
-  { production, log, fetchImpl = fetch },
+  { production, log, fetchImpl = fetch, purpose = 'login' },
 ) {
+  if (!['login', 'withdrawal'].includes(purpose))
+    throw new Error(`unknown SMS purpose "${purpose}"`);
   if (provider === 'console') {
     if (production)
       throw new Error(
@@ -149,13 +153,13 @@ export function createSms(
   if (provider === 'kavenegar')
     return new KavenegarSms({
       apiKey: kavenegarApiKey,
-      template: kavenegarTemplate,
+      template: purpose === 'withdrawal' ? kavenegarWithdrawalTemplate : kavenegarTemplate,
       fetchImpl,
     });
   if (provider === 'smsir')
     return new SmsIrSms({
       apiKey: smsirApiKey,
-      templateId: smsirTemplateId,
+      templateId: purpose === 'withdrawal' ? smsirWithdrawalTemplateId : smsirTemplateId,
       parameterName: smsirParameterName,
       fetchImpl,
     });

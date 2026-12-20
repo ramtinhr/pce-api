@@ -12,5 +12,11 @@ export function requireBackoffice(auth) {
         .header('cache-control', NO_CACHE)
         .send({ error: 'not signed in' });
     req.admin = admin;
+    // Every authenticated mutation needs a header cross-site forms cannot send.
+    // Route-specific intent values remain enforced by the money handlers.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+        (typeof req.headers['x-marketbot-intent'] !== 'string' ||
+         !req.headers['x-marketbot-intent'].trim()))
+      return reply.code(403).send({ error: 'missing x-marketbot-intent header' });
   };
 }

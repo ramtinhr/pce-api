@@ -64,32 +64,11 @@ export function passwordProblem(password) {
   return null;
 }
 
-const SCHEMA = `
-CREATE TABLE IF NOT EXISTS dashboard_admins (
-  id                  BIGSERIAL PRIMARY KEY,
-  username            TEXT NOT NULL UNIQUE,
-  password_hash       TEXT NOT NULL,
-  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
-  created_by          BIGINT REFERENCES dashboard_admins(id) ON DELETE SET NULL,
-  password_changed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  last_login_at       TIMESTAMPTZ
-);
-CREATE TABLE IF NOT EXISTS dashboard_sessions (
-  token_hash   TEXT PRIMARY KEY,
-  admin_id     BIGINT NOT NULL REFERENCES dashboard_admins(id) ON DELETE CASCADE,
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
-  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  expires_at   TIMESTAMPTZ NOT NULL,
-  ip           TEXT,
-  user_agent   TEXT
-);
-CREATE INDEX IF NOT EXISTS dashboard_sessions_admin_idx ON dashboard_sessions (admin_id);
-`;
+
 
 /**
  * Admins and sessions. The tables are this service's own - the bot never
- * reads them - so they are created here, on first use, rather than by
- * `marketbot migrate`.
+ * reads them - so migration 014 creates them before the runtime starts.
  */
 export class AuthStore {
   /**
@@ -109,7 +88,7 @@ export class AuthStore {
     return Math.floor(this.ttlMs / 1000);
   }
 
-  /** Creates the tables and the first admin once; a failure is retried on the next call. */
+  /** Checks the migrated tables and bootstraps the first admin; failures are retried. */
   ready() {
     if (!this.readyPromise) {
       this.readyPromise = this.init().catch((err) => {
@@ -121,7 +100,8 @@ export class AuthStore {
   }
 
   async init() {
-    await this.pg.query(SCHEMA);
+    await this.pg.query('SELECT id, username, password_hash FROM public.dashboard_admins LIMIT 0');
+    await this.pg.query('SELECT token_hash, admin_id FROM public.dashboard_sessions LIMIT 0');
     const username = normalizeUsername(this.bootstrap.username);
     const password = this.bootstrap.password;
     if (!username || !password) return;

@@ -17,11 +17,11 @@ test('saved bank accounts persist, are scoped by exchange user, reject duplicate
   for (const id of [user,other]) await pg.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)',[id,id]);
   const app = await buildApp({ pg, redis: {}, auth: ALLOW_ALL, logger: false });
   t.after(() => app.close());
-  const create = await app.inject({ method: 'POST', url: `/backoffice/v1/users/${other}/bank-accounts`, payload: account });
+  const create = await app.inject({ method: 'POST', headers: { 'x-marketbot-intent': 'backoffice-operation' }, url: `/backoffice/v1/users/${other}/bank-accounts`, payload: account });
   assert.equal(create.statusCode, 201, create.body);
   const coreId = create.json().account.id;
   assert.equal((await app.inject(`/backoffice/v1/users/${other}/bank-accounts`)).json().accounts[0].id, coreId);
-  assert.equal((await app.inject({ method: 'DELETE', url: `/backoffice/v1/users/${other}/bank-accounts/${coreId}` })).statusCode, 204);
+  assert.equal((await app.inject({ method: 'DELETE', headers: { 'x-marketbot-intent': 'backoffice-operation' }, url: `/backoffice/v1/users/${other}/bank-accounts/${coreId}` })).statusCode, 204);
   const banks = new BankAccounts(pg);
   const saved = await banks.add(user, account);
   assert.deepEqual((await banks.list(user)).map(a => a.id), [saved.id]);

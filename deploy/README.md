@@ -83,6 +83,37 @@ upstream must also match its selected domain and port.
 
 ## API specifics
 
+### Separate runtime and migration database access
+
+Hardened hosts keep two operator-managed files outside the release and API config
+mount: `/etc/marketbot-api/runtime.env` (the dedicated `marketbot_api_runtime`
+credentials) and `/etc/marketbot-api/migration.env` (operator credentials plus
+`DB_RUNTIME_ROLE=marketbot_api_runtime`). Use root ownership, an authorized deploy
+group, mode 0640, and a mode-0750 parent directory. Never put the migration file
+under `/opt/marketbot-api/config` or pass its credentials to the running API.
+
+Compose reads the runtime file after `API_ENV`, preventing an old CI secret from
+silently restoring superuser access. The activation script uses the separate
+migration file only in a disposable host-networked container. Its default path
+can be overridden with `MIGRATION_ENV_FILE`. On legacy hosts without this file,
+the old migration path remains available until conversion.
+
+Create `marketbot_api_runtime` as LOGIN, NOSUPERUSER, NOCREATEDB, NOCREATEROLE,
+NOREPLICATION and NOBYPASSRLS with a separately generated password and no role
+memberships. Run migration 014 before switching the API. `src/migrate.js` refreshes
+the explicit allowlist in `migrations/runtime-grants.sql` when `DB_RUNTIME_ROLE`
+is set. New tables require reviewed grants; no blanket future-table privileges
+are installed. Runtime schema creation has been removed from authentication,
+bank accounts and withdrawal review.
+
+The runtime owns no tables. Wallet registration identity/enabled fields cannot
+be modified, and address/ledger entries cannot be deleted or truncated. PostgreSQL
+requires a column UPDATE grant for `SELECT FOR UPDATE`, so the registration's
+`created_at` column grants locking capability only: a trigger rejects every
+runtime UPDATE of that table, including no-op updates. No security-definer bypass
+is added. The operator/migration account remains privileged and must be protected
+separately; other independently deployed applications may still use it.
+
 The deployment runs `node src/migrate.js` before replacing the API container,
 then checks `/health/ready` for Postgres/Redis and tests nginx configuration.
 Keep migrations compatible with the previous release for application rollback.
@@ -150,3 +181,13 @@ The portal ingress redirects its home URL to `/dashboard`. This also keeps
 older frontend images working behind TLS termination: their home rewrite
 can otherwise attempt HTTPS against the internal HTTP frontend listener.
 The frontend source uses an explicit redirect for the same route.
+### Signup email delivery
+
+Phone-only signup uses the existing customer SMS configuration. To enable the
+optional email step, set `CUSTOMER_EMAIL_OTP_URL` and `CUSTOMER_EMAIL_OTP_TOKEN`
+in the API runtime environment. The URL must point to an HTTPS mail relay
+controlled by your deployment. The API sends a bearer-authenticated JSON POST
+with `email`, `code` and `purpose` (`signup`). The relay must authenticate the
+request, send the code to that address and return a `2xx` response on acceptance.
+Keep the token and code out of relay logs. Existing customers still use the
+login endpoints. New customers use the signup endpoints in the OpenAPI contract.

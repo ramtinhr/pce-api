@@ -6,6 +6,8 @@
 # the same host. Everything here is on the host network and reaches them at
 # localhost, so deploy the bot first.
 
+name: marketbot-api
+
 services:
   api:
     image: ${MARKETBOT_API_IMAGE:?MARKETBOT_API_IMAGE must be set in .env}
@@ -13,7 +15,12 @@ services:
     # failing usefully.
     pull_policy: never
     container_name: marketbot-api
-    env_file: ${DEPLOY_ENV_FILE:-.env}
+    env_file:
+      - ${DEPLOY_ENV_FILE:-.env}
+      # Host-managed runtime DB credentials override CI secrets. This file never
+      # contains operator credentials and is not mounted into the container.
+      - path: ${API_DATABASE_ENV_FILE:-/etc/marketbot-api/runtime.env}
+        required: false
     environment:
       DB_HOST: localhost
       REDIS_HOST: localhost
