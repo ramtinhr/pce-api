@@ -63,14 +63,16 @@ LANDING_PORT=${LANDING_PORT:-3002}
 export LANDING_DOMAIN
 landing_cert=/etc/letsencrypt/live/$LANDING_DOMAIN/fullchain.pem
 
-# Separate customer operations panel, with its own host-only session cookie.
+# Legacy hostname redirects to the unified web dashboard.
 BACKOFFICE_DOMAIN=${BACKOFFICE_DOMAIN:-backoffice.parscryptoexchange.com}
-BACKOFFICE_PORT=${BACKOFFICE_PORT:-8083}
 export BACKOFFICE_DOMAIN
-backoffice_cert=/etc/letsencrypt/live/$BACKOFFICE_DOMAIN/fullchain.pem
 validate_domain PORTAL_DOMAIN "$PORTAL_DOMAIN"
 validate_domain LANDING_DOMAIN "$LANDING_DOMAIN"
 validate_domain BACKOFFICE_DOMAIN "$BACKOFFICE_DOMAIN"
+backoffice_cert=
+if [ -n "$web_cert" ] && [ "$(printf '%s' "$BACKOFFICE_DOMAIN" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$WEB_DOMAIN" | tr '[:upper:]' '[:lower:]')" ]; then
+    backoffice_cert=/etc/letsencrypt/live/$BACKOFFICE_DOMAIN/fullchain.pem
+fi
 
 render() {
     if [ -f "$cert" ]; then template=https; else template=bootstrap; fi
@@ -90,9 +92,10 @@ render() {
         if [ -f "$portal_cert" ]; then template=portal-https; else template=portal-bootstrap; fi
         printf '\nupstream marketbot_portal {\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n\n' "$PORTAL_PORT"
         envsubst '${PORTAL_DOMAIN}' < "$templates/$template.conf.template"
-        if [ -f "$backoffice_cert" ]; then template=backoffice-https; else template=backoffice-bootstrap; fi
-        printf '\nupstream marketbot_backoffice {\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n\n' "$BACKOFFICE_PORT"
-        envsubst '${BACKOFFICE_DOMAIN}' < "$templates/$template.conf.template"
+        if [ -n "$backoffice_cert" ]; then
+            if [ -f "$backoffice_cert" ]; then template=backoffice-https; else template=backoffice-bootstrap; fi
+            envsubst '${BACKOFFICE_DOMAIN} ${WEB_DOMAIN}' < "$templates/$template.conf.template"
+        fi
         if [ -f "$landing_cert" ]; then template=landing-https; else template=landing-bootstrap; fi
         printf '\nupstream marketbot_landing {\n    server 127.0.0.1:%s;\n    keepalive 16;\n}\n\n' "$LANDING_PORT"
         envsubst '${LANDING_DOMAIN}' < "$templates/$template.conf.template"

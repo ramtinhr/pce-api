@@ -7,7 +7,7 @@ server {
     }
 
     location / {
-        return 301 https://$host$request_uri;
+        return 302 https://${WEB_DOMAIN}$request_uri;
     }
 }
 
@@ -38,7 +38,6 @@ server {
     }
 
     location / {
-        proxy_pass http://marketbot_backoffice;
-        include /etc/nginx/snippets/marketbot-proxy.conf;
+        return 302 https://${WEB_DOMAIN}$request_uri;
     }
 }

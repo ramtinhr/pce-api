@@ -131,11 +131,15 @@ certificate issuance, then enable the proxy with Full (strict) TLS mode.
 
 ## Backoffice hostname
 
-The shared nginx ingress includes `backoffice.parscryptoexchange.com`, forwarding
-HTTPS to the separate backoffice frontend at `127.0.0.1:8083`. Override through
-`BACKOFFICE_DOMAIN` and `BACKOFFICE_PORT` in `API_ENV` if needed. Deploy the
-matching marketbot-web backoffice container separately. Before a certificate
-exists, the hostname serves HTTP ACME challenges and returns 503 otherwise.
+The legacy hostname `backoffice.parscryptoexchange.com` redirects to the unified
+dashboard at `WEB_DOMAIN`, preserving the original path and query string. Deploy
+the unified pce-web release through its Deploy workflow before deploying this
+ingress change through the pce-api Deploy workflow.
+
+Override the legacy hostname with `BACKOFFICE_DOMAIN` in `API_ENV`. A separate
+legacy vhost is rendered only when `WEB_DOMAIN` is configured and the hostnames
+differ. Before its certificate exists, HTTP serves the ACME challenge and
+returns 503 for other requests.
 From the deployed API `current` directory, issue the initial certificate:
 
 ```sh
