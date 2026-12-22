@@ -131,15 +131,13 @@ certificate issuance, then enable the proxy with Full (strict) TLS mode.
 
 ## Backoffice hostname
 
-The legacy hostname `backoffice.parscryptoexchange.com` redirects to the unified
-dashboard at `WEB_DOMAIN`, preserving the original path and query string. Deploy
-the unified pce-web release through its Deploy workflow before deploying this
-ingress change through the pce-api Deploy workflow.
-
-Override the legacy hostname with `BACKOFFICE_DOMAIN` in `API_ENV`. A separate
-legacy vhost is rendered only when `WEB_DOMAIN` is configured and the hostnames
-differ. Before its certificate exists, HTTP serves the ACME challenge and
-returns 503 for other requests.
+The shared nginx ingress serves the unified trading and backoffice app at
+`backoffice.parscryptoexchange.com`. It forwards to the pce-web loopback
+listener (default `127.0.0.1:8083`), including the market WebSocket. Deploy the
+single pce-web service to make both sets of pages available on this hostname.
+Keep `BACKOFFICE_PORT` in `API_ENV` matched to the listener in `WEB_ENV`.
+Before a certificate exists, HTTP serves ACME challenges and returns 503
+otherwise.
 From the deployed API `current` directory, issue the initial certificate:
 
 ```sh

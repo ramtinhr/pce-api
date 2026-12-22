@@ -74,6 +74,7 @@ services:
       PORTAL_DOMAIN: ${PORTAL_DOMAIN:-portal.parscryptoexchange.com}
       PORTAL_PORT: ${PORTAL_PORT:-3002}
       BACKOFFICE_DOMAIN: ${BACKOFFICE_DOMAIN:-backoffice.parscryptoexchange.com}
+      BACKOFFICE_PORT: ${BACKOFFICE_PORT:-8083}
     volumes:
       - ./nginx/start.sh:/etc/marketbot-nginx/start.sh:ro
       - ./nginx/templates:/etc/marketbot-nginx/templates:ro
