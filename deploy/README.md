@@ -117,6 +117,12 @@ separately; other independently deployed applications may still use it.
 The deployment runs `node src/migrate.js` before replacing the API container,
 then checks `/health/ready` for Postgres/Redis and tests nginx configuration.
 Keep migrations compatible with the previous release for application rollback.
+Production Payment Hub settings can be stored in
+`<API_DEPLOY_PATH>/payment.env` with mode `0600`. Set `PAYMENT_PROVIDER`,
+`PAYMENT_API_URL`, `PAYMENT_API_KEY`, and `PAYMENT_API_SECRET` there. These
+settings override values in `API_ENV` and persist across CI/CD releases.
+Keep the customer-facing `PAYMENT_RETURN_URL` in `API_ENV`.
+
 Operator-managed config remains at `<API_DEPLOY_PATH>/config`; nginx assets are
 versioned with each release. Existing named certificate volumes are retained.
 Pinned nginx/certbot images are transferred by the runner when missing on the host.
