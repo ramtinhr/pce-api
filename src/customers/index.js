@@ -1,3 +1,4 @@
+import { Kyc } from "../shared/services/kyc.js";
 import { customerReferrals } from "../shared/services/referrals.js";
 import { CustomerHub } from "../shared/infrastructure/customerHub.js";
 import tradingRoutes from "./http/routes/trading.js";
@@ -33,6 +34,11 @@ export default async function customersModule(app, { auth }) {
     reply.header("cache-control", "no-store");
   });
   const requireCustomer = customerGuard(auth);
+  const kyc = new Kyc(app.pg);
+  app.get("/kyc", { preHandler: requireCustomer }, (req) => kyc.status(req.customer.id));
+  app.post("/kyc/requests", { preHandler: requireCustomer, bodyLimit: 4096 }, async (req, reply) =>
+    reply.code(201).send({ review: await kyc.request(req.customer.id, req.body?.target_level) }),
+  );
   await app.register(authRoutes, { auth, requireCustomer });
   await app.register(securedCreditRoutes, { requireCustomer });
   app.get('/referrals', { preHandler: requireCustomer }, async (req) => ({
