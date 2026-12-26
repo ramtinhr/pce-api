@@ -243,6 +243,7 @@ test('manual order list groups legs under their order and hides the stored plan'
   const id = '3207138b-dc40-497d-b406-82714fd7ca49';
   const pg = {
     async query(sql) {
+      if (sql.includes('count(*) AS total FROM manual_orders')) return { rows: [{ total: '1' }] };
       if (sql.includes('FROM manual_orders')) return { rows: [{ id, status: 'open', plan: '{"legs":[]}', error_message: '' }] };
       if (sql.includes('FROM manual_order_legs')) return { rows: [{ id: 'l1', manual_order_id: id, provider: 'wallex' }] };
       return { rows: [] };
@@ -277,4 +278,35 @@ test('provider quotes are served from Redis and config alone, with no bot job', 
   // A pair with nothing cached is still a list of venues, not a 404.
   const empty = (await app.inject('/backoffice/v1/provider-quotes?symbol=BTC_IRT')).json();
   assert.ok(empty.providers.every((p) => p.status === 'no_quote'));
+});
+
+test('manual orders page within a status, break timestamp ties and clamp stale pages', async t => {
+  const { PGlite } = await import('@electric-sql/pglite');
+  const pg = new PGlite();
+  const app = await buildApp({ pg, redis: fakeRedis(), logger: false, auth: ALLOW_ALL });
+  t.after(async () => { await app.close(); await pg.close(); });
+  await pg.exec(`
+    CREATE TABLE manual_orders(id uuid PRIMARY KEY, created_at timestamptz, status text);
+    CREATE TABLE manual_order_legs(manual_order_id uuid, provider text);
+    INSERT INTO manual_orders SELECT lpad(i::text,32,'0')::uuid, now(),
+      CASE WHEN i=3 THEN 'filled' ELSE 'open' END FROM generate_series(1,5) i;
+    INSERT INTO manual_order_legs SELECT id,'wallex' FROM manual_orders;
+  `);
+  const list = async query => {
+    const response = await app.inject('/backoffice/v1/manual-orders?' + query);
+    assert.equal(response.statusCode, 200, response.body);
+    return response.json();
+  };
+  const first = await list('status=open&page_size=2');
+  const second = await list('status=open&page_size=2&page=2');
+  assert.deepEqual(first.orders.map(o => o.id.slice(-1)), ['5','4']);
+  assert.deepEqual(second.orders.map(o => o.id.slice(-1)), ['2','1']);
+  assert.deepEqual([second.page, second.page_size, second.count, second.total, second.total_pages], [2,2,2,4,2]);
+  assert.ok(second.orders.every(o => o.legs.length === 1 && o.legs[0].manual_order_id === o.id));
+  const last = await list('limit=2&page=3');
+  assert.deepEqual([last.count,last.total,last.total_pages],[1,5,3]);
+  await pg.exec("UPDATE manual_orders SET status='filled' WHERE right(id::text,1) IN ('1','2')");
+  assert.equal((await list('status=open&page_size=2&page=2')).page,1);
+  const empty = await list('status=failed&page=2');
+  assert.deepEqual([empty.page,empty.total,empty.total_pages,empty.orders],[1,0,0,[]]);
 });

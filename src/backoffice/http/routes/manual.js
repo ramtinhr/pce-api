@@ -117,16 +117,23 @@ export default async function manualRoutes(app) {
   });
 
   app.get('/manual-orders', async (req, reply) => {
-    const limit = parseIntParam(req.query.limit, { max: 200, fallback: 50 });
+    const requestedPage = parseIntParam(req.query.page, { fallback: 1 });
+    const pageSize = parseIntParam(req.query.page_size ?? req.query.limit, { max: 200, fallback: 50 });
     const status = req.query.status;
     if (status && !STATUSES.has(status)) return reply.code(400).send({ error: `unknown status ${status}` });
 
-    const params = status ? [status, limit] : [limit];
-    const { rows } = await query(
+    const where = status ? 'WHERE status = $1' : '';
+    const params = status ? [status] : [];
+    const { rows: [summary] } = await query(pg, `SELECT count(*) AS total FROM manual_orders ${where}`, params);
+    const total = Number(summary.total);
+    const totalPages = Math.ceil(total / pageSize);
+    const page = Math.min(requestedPage, Math.max(1, totalPages));
+    const { rows } = total ? await query(
       pg,
-      `SELECT * FROM manual_orders ${status ? 'WHERE status = $1' : ''} ORDER BY created_at DESC LIMIT $${params.length}`,
-      params,
-    );
+      `SELECT * FROM manual_orders ${where} ORDER BY created_at DESC, id DESC
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, pageSize, (page - 1) * pageSize],
+    ) : { rows: [] };
     const ids = rows.map((r) => r.id);
     const legs = ids.length
       ? (await query(pg, 'SELECT * FROM manual_order_legs WHERE manual_order_id = ANY($1::uuid[]) ORDER BY provider', [ids])).rows
@@ -136,7 +143,10 @@ export default async function manualRoutes(app) {
     for (const leg of legs) byOrder.get(leg.manual_order_id)?.push(leg);
 
     reply.header('cache-control', NO_CACHE);
-    return { orders: rows.map((r) => ({ ...orderSummary(r), legs: byOrder.get(r.id) ?? [] })), count: rows.length };
+    return {
+      orders: rows.map((r) => ({ ...orderSummary(r), legs: byOrder.get(r.id) ?? [] })),
+      count: rows.length, page, page_size: pageSize, total, total_pages: totalPages,
+    };
   });
 
   app.get('/manual-orders/:id', async (req, reply) => {
