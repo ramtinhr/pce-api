@@ -1,3 +1,4 @@
+import { accountPolicy } from "../shared/services/accountPolicy.js";
 import { Kyc } from "../shared/services/kyc.js";
 import { customerReferrals } from "../shared/services/referrals.js";
 import { CustomerHub } from "../shared/infrastructure/customerHub.js";
@@ -22,6 +23,8 @@ import { CustomerMarketRepository } from "./repositories/market.js";
 // Customer routes are deliberately outside the backoffice session hook.
 export default async function customersModule(app, { auth }) {
   app.setErrorHandler((err, req, reply) => {
+    if (err.code === 'P2601' || err.code === 'P2602')
+      return reply.code(409).send({ code: err.code === 'P2601' ? 'account_limit' : 'insufficient_balance', error: err.message });
     const status = err.statusCode >= 400 ? err.statusCode : 500;
     if (status >= 500) req.log.error({ err }, "customer API failed");
     return reply.code(status).send({
@@ -34,6 +37,7 @@ export default async function customersModule(app, { auth }) {
     reply.header("cache-control", "no-store");
   });
   const requireCustomer = customerGuard(auth);
+  app.get("/account-policy", { preHandler: requireCustomer }, (req) => accountPolicy(app.pg, req.customer.id));
   const kyc = new Kyc(app.pg);
   app.get("/kyc", { preHandler: requireCustomer }, (req) => kyc.status(req.customer.id));
   app.post("/kyc/requests", { preHandler: requireCustomer, bodyLimit: 1000000 }, async (req, reply) =>

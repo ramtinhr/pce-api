@@ -1,3 +1,4 @@
+import { requireAccess } from '../../../shared/services/accountPolicy.js';
 import { customerTradingFees } from "../../../shared/services/tradingFees.js";
 import { CANDLE_INTERVALS, marketCandles } from "../../../shared/services/marketCandles.js";
 import { pairAvailability } from "../../services/pairAvailability.js";
@@ -9,6 +10,9 @@ export default async function tradingRoutes(
   app,
   { requireCustomer, trading, auction, hub, auth, market },
 ) {
+  const tradeGuard = {
+    preHandler: [requireCustomer, async (req) => requireAccess(app.pg, req.customer.id, 'trade')],
+  };
   const guard = { preHandler: requireCustomer };
   // One shared read per active pair and interval, including concurrent requests.
   const history = new Map();
@@ -140,7 +144,7 @@ export default async function tradingRoutes(
   app.get("/trades", guard, async (req) => ({
     trades: await trading.myTrades(req.customer.id, options(req.query)),
   }));
-  app.post("/orders", guard, async (req, reply) => {
+  app.post("/orders", tradeGuard, async (req, reply) => {
     const order = trading.normalize(req.body);
     let availability;
     try {
@@ -159,7 +163,7 @@ export default async function tradingRoutes(
   app.get("/auction/orders", guard, async (req) => ({
     orders: await auction.orders(req.customer.id, options(req.query)),
   }));
-  app.post("/auction/orders", guard, async (req, reply) =>
+  app.post("/auction/orders", tradeGuard, async (req, reply) =>
     reply.code(201).send(
       await auction.place(req.customer.id, req.body, {
         actor: `customer:${req.customer.id}`,
@@ -176,7 +180,7 @@ export default async function tradingRoutes(
       actor: `customer:${req.customer.id}`,
     }),
   );
-  app.post("/auction/offers/:id/take", guard, async (req, reply) =>
+  app.post("/auction/offers/:id/take", tradeGuard, async (req, reply) =>
     reply.code(201).send(
       await auction.take(req.customer.id, req.params.id, req.body, {
         actor: `customer:${req.customer.id}`,

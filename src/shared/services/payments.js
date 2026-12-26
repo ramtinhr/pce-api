@@ -102,7 +102,7 @@ export class Payments {
         row.user_id,
         'IRT',
         {
-          amount: row.amount,
+          amount: (BigInt(row.amount) - BigInt(row.platform_fee ?? 0)).toString(),
           reason: 'Bank gateway deposit',
           reference_type: 'payment',
           reference_id: row.id,

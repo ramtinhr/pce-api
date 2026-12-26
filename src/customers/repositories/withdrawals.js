@@ -1,7 +1,7 @@
 import { withTransaction } from '../../shared/infrastructure/db.js';
 import { httpError } from '../domain/errors.js';
 
-const COLUMNS = 'id,asset,trim_scale(amount)::text AS amount,network,destination,beneficiary_name,bank_account_id,recipient_type,status,note,created_at,updated_at';
+const COLUMNS = 'id,asset,trim_scale(platform_fee)::text AS platform_fee,trim_scale(amount)::text AS amount,network,destination,beneficiary_name,bank_account_id,recipient_type,status,note,created_at,updated_at';
 
 export class CustomerWithdrawalRepository {
   constructor(pg) { this.pg = pg; }

@@ -15,6 +15,7 @@ import providerSettingsRoutes from './http/routes/providers.js';
 import recordRoutes from './http/routes/records.js';
 import statisticsRoutes from './http/routes/statistics.js';
 import referralRoutes from './http/routes/referrals.js';
+import policyRoutes from './http/routes/account-policy.js';
 import feeGroupRoutes from './http/routes/fee-groups.js';
 import userRoutes from './http/routes/users.js';
 import withdrawalRoutes from './http/routes/withdrawals.js';
@@ -43,6 +44,7 @@ export default async function backofficeModule(app, { auth }) {
     await api.register(userRoutes);
     await api.register(referralRoutes);
     await api.register(feeGroupRoutes);
+    await api.register(policyRoutes);
     await api.register(securedCreditRoutes);
     await api.register(kycRoutes);
     await api.register(withdrawalRoutes);

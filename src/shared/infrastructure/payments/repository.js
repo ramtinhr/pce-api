@@ -6,6 +6,8 @@ export const paymentView = (row) => ({
   id: row.id,
   provider: row.provider,
   amount: row.amount,
+  platform_fee: row.platform_fee,
+  net_amount: (BigInt(row.amount) - BigInt(row.platform_fee ?? 0)).toString(),
   status: row.status,
   url: row.status === 'pending' ? row.checkout_url : null,
   created_at: row.created_at,

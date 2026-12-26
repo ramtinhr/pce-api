@@ -5,6 +5,7 @@ import tradingRoutes from '../src/customers/http/routes/trading.js';
 
 async function fixture(t) {
   const app = Fastify();
+  app.decorate('pg', { query: async () => ({ rows: [{ enabled: true }] }) });
   t.after(() => app.close());
   const state = { entries: {}, tickers: {}, config: { default_fee_pct: 0, providers: [] }, placed: 0 };
   app.decorate('prices', { get: async () => state.tickers });
