@@ -21,7 +21,7 @@ test('withdrawal review keeps requests, reservations and audit history atomic', 
   service.review=(...args)=>review(...args,randomUUID());
   async function seed(asset = 'IRT', amount = '100') {
     const user = randomUUID(), id = randomUUID();
-    await pg.query('INSERT INTO exchange.users(id, username, display_name) VALUES ($1,$2,$2)', [user, user]);
+    await pg.query('INSERT INTO exchange.users(kyc_level, id, username, display_name) VALUES (2,$1,$2,$2)', [user, user]);
     await pg.query('INSERT INTO exchange.wallets(user_id, asset, available, frozen) VALUES ($1,$2,1000,$3)', [user, asset, amount]);
     await pg.query(`INSERT INTO miniapp_withdrawals(id,user_id,exchange_user_id,asset,amount,destination,network,beneficiary_name)
       VALUES ($1,1,$2,$3,$4,$5,$6,'Recipient')`, [id,user,asset,amount,asset === 'IRT' ? iban : 'T'.repeat(34),asset === 'IRT' ? null : 'TRC20']);

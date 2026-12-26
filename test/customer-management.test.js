@@ -34,6 +34,7 @@ test('customer management scopes history, preserves decimals and atomically audi
     assert.equal((await call('GET',`/users/${a.id}/history?type=audit&limit=2`)).body.next_offset,2);
     const actions=(await call('GET',`/users/${a.id}/history?type=audit`)).body.records.map(r=>r.action);
     assert.deepEqual(actions,['bank.archived','bank.updated','bank.added','profile.updated']);
+    await pg.query("UPDATE public.marketbot_account_rules SET enabled=true WHERE scope='kyc' AND tier='0' AND operation='deposit' AND asset='IRT'");
     await pg.query("INSERT INTO public.marketbot_payments(id,user_id,provider,amount,request_key,return_url) VALUES(gen_random_uuid(),$1,'test',123456789012345,'test','https://example.test')",[a.id]);
     const payments=(await call('GET',`/users/${a.id}/history?type=payments`)).body.records;
     assert.equal(payments[0].amount,'123456789012345');

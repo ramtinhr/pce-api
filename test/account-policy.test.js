@@ -34,6 +34,7 @@ test('VIP allowance respects KYC, fees are snapshotted and cancelled withdrawals
   await put('/account-policy', { ...rule, scope:'kyc', tier:'0', enabled:false });
   await assert.rejects(withdraw(), { code:'P2601' });
 
+  await put('/account-policy', { ...rule, scope:'kyc', tier:'0', operation:'deposit', daily:null });
   const deposits = { ...rule, operation:'deposit', scope:'vip', tier:'standard', fee_bps:125,
     daily:null, monthly:'20000', per_transaction:'15000' };
   await put('/account-policy', deposits);
@@ -57,4 +58,47 @@ test('VIP allowance respects KYC, fees are snapshotted and cancelled withdrawals
   await put('/account-policy', { ...rule, scope:'kyc', tier:'0', asset:'*', operation:'trade', daily:null, enabled:false });
   const order = await app.inject({ method:'POST', url:'/v1/orders', headers:{authorization:'Bearer test'}, payload:{} });
   assert.equal(order.statusCode, 403, order.body);
+});
+
+test('default restrictions, rolling volume, manual override and automatic expiry', async t => {
+  const pg = await exchangeDb();
+  const { rows: [user] } = await pg.query("INSERT INTO exchange.users(username,display_name) VALUES('auto','Auto') RETURNING id");
+  const app = await buildApp({ pg, redis: {}, logger:false, auth:{authenticate:async()=>({username:'admin'})},
+    customerAuth:{authenticate:async()=>user} });
+  t.after(async () => { await app.close(); await pg.end(); });
+  const policy = async () => (await app.inject({url:'/v1/account-policy',headers:{authorization:'Bearer test'}})).json();
+  const put = async (url,payload,expected=200) => {
+    const res = await app.inject({method:'PUT',url:'/backoffice/v1'+url,payload,
+      headers:{cookie:'mb_backoffice_session=staff','x-marketbot-intent':'account-policy'}});
+    assert.equal(res.statusCode,expected,res.body);
+  };
+  const assign = fee_group_code => put('/users/'+user.id+'/fee-group',{fee_group_code});
+  const initial = await policy();
+  assert.ok(initial.rules.length && initial.rules.every(r => !r.enabled));
+  assert.equal(initial.trading.maker_fee_bps,20);
+  assert.equal(initial.vip.next_group,'vip1');
+  await assign('institutional');
+  assert.ok((await policy()).rules.every(r => !r.enabled));
+  await assign(null);
+  await pg.query('UPDATE exchange.users SET kyc_level=1 WHERE id=$1',[user.id]);
+  const basic = await policy();
+  assert.equal(basic.rules.find(r=>r.asset==='IRT' && r.operation==='withdrawal').daily,'50000000');
+  assert.equal(basic.rules.find(r=>r.operation==='credit').enabled,false);
+  const rates = {maker_fee_bps:12,taker_fee_bps:18,threshold_irt:'500'};
+  await put('/fee-groups/vip1',rates);
+  await put('/fee-groups/vip2',rates,409);
+  await put('/fee-groups/institutional',rates,400);
+  await pg.query("INSERT INTO exchange.wallets(user_id,asset,available) VALUES ($1,'USDT',5)",[user.id]);
+  await pg.query(`INSERT INTO exchange.trades(id,symbol,price,quantity,taker_side,buy_user_id,executed_at)
+    VALUES(gen_random_uuid(),'USDT_IRT',100,5,'buy',$1,now())`,[user.id]);
+  const promoted = await policy();
+  assert.equal(promoted.vip.volume_irt,'500');
+  assert.equal(promoted.trading.fee_group_code,'vip1');
+  assert.equal(promoted.trading.taker_fee_bps,18);
+  await assign('standard');
+  assert.equal((await policy()).trading.fee_group_code,'standard');
+  await assign(null);
+  assert.equal((await policy()).trading.fee_group_code,'vip1');
+  await pg.query("UPDATE exchange.trades SET executed_at=now()-interval '31 days'");
+  assert.equal((await policy()).trading.fee_group_code,'standard');
 });

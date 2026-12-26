@@ -16,7 +16,7 @@ test('payment creation, retries, verified recovery, provider selection and webho
     other = randomUUID();
   for (const id of [user, other])
     await pg.query(
-      'INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)',
+      'INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)',
       [id, id],
     );
   let timeout = true,

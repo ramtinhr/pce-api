@@ -32,7 +32,7 @@ test('real Postgres serializes duplicate requests, competing debits and reservat
   // This test deliberately leaves its isolated DB for failure inspection. CI
   // creates a fresh disposable database; never point it at an application DB.
   const id=randomUUID(),wallets=new WalletService(pool),actor='admin:integration';
-  await pool.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)',[id,id]);
+  await pool.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)',[id,id]);
   const duplicateKey=randomUUID();
   const duplicates=await Promise.all([1,2].map(()=>wallets.credit(id,'USDT',{amount:'100',reason:'seed'},actor,duplicateKey)));
   assert.deepEqual(duplicates.map(r=>r.replayed).sort(),[false,true]);

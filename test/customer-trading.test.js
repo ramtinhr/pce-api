@@ -42,7 +42,7 @@ test("customer orders use engine bridge and session identity; auction shares fun
     },
   });
   await pg.query(
-    `INSERT INTO exchange.users (id,username,display_name) VALUES ($1,'buyer','Buyer'),($2,'seller','Seller')`,
+    `INSERT INTO exchange.users (kyc_level,id,username,display_name) VALUES (2,$1,'buyer','Buyer'),(2,$2,'seller','Seller')`,
     [buyer, seller],
   );
   await pg.query(
@@ -144,7 +144,7 @@ test("customer orders use engine bridge and session identity; auction shares fun
         balances.find((b) => b.user_id === buyer && b.asset === "USDT")
           .available,
       ),
-      2,
+      1.995,
     );
     res = await request("POST", "/v1/auction/orders/cancel-all", "seller", {});
     assert.equal(res.statusCode, 200, res.body);

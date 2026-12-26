@@ -13,7 +13,7 @@ const iban = 'IR820540102680020817909002';
 test('customer fiat withdrawal lifecycle protects OTP, ownership and reserved funds', async t => {
   const pg = await exchangeDb(); t.after(() => pg.end());
   const customer = { id: randomUUID(), phone: '+989121234567' };
-  await pg.query("INSERT INTO exchange.users(id,username,display_name,phone) VALUES($1::uuid,$1::text,'Customer',$2)", [customer.id,customer.phone]);
+  await pg.query("INSERT INTO exchange.users(kyc_level,id,username,display_name,phone) VALUES(2,$1::uuid,$1::text,'Customer',$2)", [customer.id,customer.phone]);
   await pg.query("INSERT INTO exchange.wallets(user_id,asset,available) VALUES($1,'IRT',1000)", [customer.id]);
   let code;
   const auth = new CustomerAuth(pg, { secret: 'x'.repeat(32), resendSeconds: 0,

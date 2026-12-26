@@ -19,6 +19,7 @@ test('backoffice referral settings apply consistently to VIP spot and auction fi
     "INSERT INTO exchange.users(username, display_name) VALUES ('owner', 'Owner') RETURNING id",
   );
 
+  await call("PUT", "/fee-groups/standard", { maker_fee_bps: 0, taker_fee_bps: 0 });
   const input = { owner_id: owner.id, signup_goal: 5, fee_discount_bps: 2500 };
   assert.equal((await call('POST', '/referrals', { ...input, fee_discount_bps: 1.5 })).statusCode, 400);
   const created = await call('POST', '/referrals', input);

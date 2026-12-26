@@ -16,7 +16,7 @@ test('durable payouts reserve until independent confirmation and recover without
   const pg = await exchangeDb();
   t.after(() => pg.end());
   const user = randomUUID();
-  await pg.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)', [user, user]);
+  await pg.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)', [user, user]);
   await pg.query("INSERT INTO exchange.wallets(user_id,asset,available) VALUES($1,'USDT',100)", [user]);
   let verified = false, prepareCalls = 0, broadcastCalls = 0, intent;
   const verifier = { enabled: () => true, async verify() {
@@ -133,7 +133,7 @@ test('TRON resources and fee caps must be explicitly within the approved policy'
 test('policy failure quarantines the job without broadcasting or releasing funds', async t => {
   const pg = await exchangeDb(); t.after(() => pg.end());
   const user = randomUUID();
-  await pg.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)', [user, user]);
+  await pg.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)', [user, user]);
   await pg.query("INSERT INTO exchange.wallets(user_id,asset,available) VALUES($1,'USDT',10)", [user]);
   const funding = new CryptoFunding(pg, settings, {
     verifier: { enabled: () => true, verify: async () => assert.fail('must not verify before dispatch') },
@@ -158,7 +158,7 @@ test('leases fence stale workers and expired claims preserve the same intent', a
   const { CryptoPayoutRepository } = await import('../src/shared/repositories/cryptoPayouts.js');
   const pg = await exchangeDb(); t.after(() => pg.end());
   const user = randomUUID();
-  await pg.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)', [user, user]);
+  await pg.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)', [user, user]);
   await pg.query("INSERT INTO exchange.wallets(user_id,asset,available) VALUES($1,'USDT',10)", [user]);
   const funding = new CryptoFunding(pg, settings, { verifier: { enabled: () => true }, validateAddress: async () => true });
   const w = (await funding.withdraw(user, { asset: 'USDT', network: 'BEP20', amount: '1', destination }, randomUUID())).withdrawal;

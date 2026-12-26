@@ -14,7 +14,7 @@ const reviewBody = w => ({revision:w.revision,reason:'verified by operator'});
 test('customer crypto funding: exact credits, isolation, reservations, payout proof and rollback',async t => {
   const pg = await exchangeDb(); t.after(() => pg.end());
   const user = randomUUID(), other = randomUUID();
-  for (const id of [user,other]) await pg.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1::uuid,$1::text,$1::text)',[id]);
+  for (const id of [user,other]) await pg.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1::uuid,$1::text,$1::text)',[id]);
   await pg.query(`INSERT INTO marketbot_hd_wallets(id,scheme,identity_address,enabled) VALUES('beta','trust-core-mainnet-v1','identity',true)`);
   await pg.query(`INSERT INTO marketbot_hd_addresses(wallet_id,network,owner_id,child_index,derivation_path,address,created_at)
     VALUES('beta','BEP20',$1,0,'path',$2,now()-interval '1 day')`,[user,destination]);
