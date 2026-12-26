@@ -65,6 +65,15 @@ test('both wallets are available and approval and closure move collateral atomic
   const created = await submit();
   assert.equal(created.statusCode, 201, created.body);
   const { id } = created.json().request;
+  const adminWallets = () => app.inject({ url: `/backoffice/v1/users/${user.id}/wallets`, headers: admin });
+  const queued = await adminWallets();
+  assert.equal(queued.statusCode, 200, queued.body);
+  assert.equal(queued.json().secured_credit.request.id, id);
+  assert.equal(queued.json().secured_credit.request.status, 'pending');
+  assert.equal((await app.inject({
+    method: 'POST', url: '/backoffice' + requestUrl + '/' + id + '/approve',
+    headers: { ...admin, 'x-marketbot-intent': 'wallet-operation' },
+  })).statusCode, 403);
   const mutate = (action) => app.inject({
     method: 'POST', url: '/backoffice' + requestUrl + '/' + id + '/' + action, headers: admin,
   });
@@ -83,6 +92,14 @@ test('both wallets are available and approval and closure move collateral atomic
     collateral: [{ asset: 'USDT', locked: '10.25' }],
     credit: [{ asset: 'IRT', approved_limit: '500000' }],
   });
+  const customerWallets = await app.inject({ url: '/v1/wallet', headers: customer });
+  assert.equal(customerWallets.statusCode, 200, customerWallets.body);
+  assert.deepEqual(customerWallets.json().secured_credit, (await wallets()).json());
+  const backofficeWallets = (await adminWallets()).json();
+  assert.equal(backofficeWallets.wallets[0].available, '0.75');
+  assert.equal(backofficeWallets.secured_credit.request.status, 'approved');
+  assert.deepEqual(backofficeWallets.secured_credit.collateral, customerWallets.json().secured_credit.collateral);
+  assert.deepEqual(backofficeWallets.secured_credit.credit, customerWallets.json().secured_credit.credit);
   const cancel = await app.inject({ method: 'POST', url: requestUrl + '/' + id + '/cancel', headers: customer });
   assert.equal(cancel.statusCode, 409);
   await assert.rejects(pg.query("UPDATE exchange.wallets SET frozen=0 WHERE user_id=$1", [user.id]),

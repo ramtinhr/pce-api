@@ -73,19 +73,24 @@ export class SecuredCreditRequests {
     )).rows[0];
   }
 
-  async balances(userId) {
-    const { rows } = await this.pg.query(
-      `SELECT p.request_id, r.credit_asset, r.collateral_asset, trim_scale(r.requested_credit)::text AS requested_credit,
-              trim_scale(w.remaining_amount)::text AS remaining_amount
-       FROM public.marketbot_secured_credit_positions p
-       JOIN public.marketbot_secured_credit_requests r ON r.id=p.request_id
-       JOIN public.marketbot_wallet_reservations w ON w.id=p.reservation_id
-       WHERE r.user_id=$1 AND p.closed_at IS NULL`, [userId],
+  async balances(userId, { includeRequest = false } = {}) {
+    const { rows: [row] } = await this.pg.query(
+      `WITH current_request AS (
+         SELECT ${columns} FROM public.marketbot_secured_credit_requests r
+         WHERE user_id=$1 AND cancelled_at IS NULL AND closed_at IS NULL
+       )
+       SELECT r.*, trim_scale(w.remaining_amount)::text AS locked_collateral
+       FROM current_request r
+       LEFT JOIN public.marketbot_secured_credit_positions p ON p.request_id=r.id AND p.closed_at IS NULL
+       LEFT JOIN public.marketbot_wallet_reservations w ON w.id=p.reservation_id`, [userId],
     );
+    const { locked_collateral, ...request } = row ?? {};
+    const approved = locked_collateral != null;
     return {
-      request_id: rows[0]?.request_id ?? null,
-      collateral: rows.map((row) => ({ asset: row.collateral_asset, locked: row.remaining_amount })),
-      credit: rows.map((row) => ({ asset: row.credit_asset, approved_limit: row.requested_credit })),
+      request_id: approved ? request.id : null,
+      collateral: approved ? [{ asset: request.collateral_asset, locked: locked_collateral }] : [],
+      credit: approved ? [{ asset: request.credit_asset, approved_limit: request.requested_credit }] : [],
+      ...(includeRequest ? { request: row ? request : null } : {}),
     };
   }
 
