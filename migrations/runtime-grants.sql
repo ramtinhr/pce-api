@@ -10,8 +10,8 @@ DECLARE relation text; item text[]; permission text;
 BEGIN
   FOREACH item SLICE 1 IN ARRAY ARRAY[
     ARRAY['SELECT','public.accounts,public.arbitrage_executions,public.balance_snapshots,public.ledger_entries,public.manual_order_legs,public.manual_orders,public.opportunity_projections,public.provider_health_events,public.provider_request_logs,public.provider_symbol_map,public.ticker_snapshots,public.unresolved_orders,exchange.orders,exchange.trades,public.marketbot_hd_wallets'],
-    ARRAY['SELECT,INSERT,UPDATE','exchange.users,exchange.wallets,public.providers,public.marketbot_bank_accounts,public.marketbot_crypto_limits,public.marketbot_crypto_payouts,public.marketbot_crypto_withdrawals,public.marketbot_financial_requests,public.marketbot_hd_counters,public.marketbot_p2p_commands,public.marketbot_payments,public.marketbot_wallet_reservations,public.miniapp_auction_orders,public.miniapp_p2p_payments,public.miniapp_rial_offers,public.miniapp_withdrawals'],
-    ARRAY['SELECT,INSERT','exchange.wallet_entries,public.marketbot_crypto_deposits,public.marketbot_crypto_reviews,public.marketbot_crypto_transfers,public.marketbot_customer_audit,public.marketbot_hd_addresses,public.marketbot_withdrawal_reviews,public.miniapp_auction_trades'],
+    ARRAY['SELECT,INSERT,UPDATE','public.marketbot_secured_credit_requests,exchange.users,exchange.wallets,public.providers,public.marketbot_bank_accounts,public.marketbot_crypto_limits,public.marketbot_crypto_payouts,public.marketbot_crypto_withdrawals,public.marketbot_financial_requests,public.marketbot_hd_counters,public.marketbot_p2p_commands,public.marketbot_payments,public.marketbot_wallet_reservations,public.miniapp_auction_orders,public.miniapp_p2p_payments,public.miniapp_rial_offers,public.miniapp_withdrawals'],
+    ARRAY['SELECT,INSERT','public.marketbot_referral_codes,exchange.wallet_entries,public.marketbot_crypto_deposits,public.marketbot_crypto_reviews,public.marketbot_crypto_transfers,public.marketbot_customer_audit,public.marketbot_hd_addresses,public.marketbot_withdrawal_reviews,public.miniapp_auction_trades'],
     ARRAY['SELECT,INSERT,UPDATE,DELETE','public.dashboard_admins,public.dashboard_sessions,public.marketbot_customer_challenges,public.marketbot_customer_sessions,public.marketbot_withdrawal_challenges']
   ] LOOP
     permission:=item[1];
@@ -35,6 +35,10 @@ BEGIN
     END LOOP;
   END LOOP;
 END $$;
+
+GRANT SELECT ON public.marketbot_user_trading_fees TO marketbot_api_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.marketbot_fee_groups TO marketbot_api_runtime;
+GRANT UPDATE(fee_discount_bps) ON public.marketbot_referral_codes TO marketbot_api_runtime;
 
 -- SELECT FOR UPDATE needs UPDATE on at least one column. Permit locking via
 -- created_at only, then reject all runtime UPDATE statements in the trigger.

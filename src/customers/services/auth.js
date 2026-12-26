@@ -38,10 +38,9 @@ function signupEmail(rawEmail) {
 }
 
 export class CustomerAuth extends SmsChallenges {
-  constructor(pg, { withdrawalSms, email, ...options } = {}) {
+  constructor(pg, { withdrawalSms, ...options } = {}) {
     super(pg, options);
     this.withdrawalSms = withdrawalSms ?? this.sms;
-    this.email = email;
   }
 
   verify(id, rawCode) {
@@ -96,29 +95,6 @@ export class CustomerAuth extends SmsChallenges {
     return outcome.result;
   }
 
-  async sendSignupEmail(token, rawEmail, ip) {
-    this.requireConfigured();
-    if (!this.email?.configured) throw httpError(503, 'email_unavailable', 'email verification is unavailable');
-    const tokenHash = signupTokenHash(token);
-    const email = signupEmail(rawEmail);
-    if (!email) throw httpError(400, 'email_invalid', 'email is required');
-    const code = String(crypto.randomInt(1000000)).padStart(6, '0');
-    const id = await this.repository.transaction(async (transaction) => {
-      const signup = await this.#activeSignup(transaction, tokenHash);
-      if (signup.email_sent_at) throw httpError(409, 'email_already_requested', 'an email code was already requested for this signup');
-      if (!await transaction.reserveSignupEmail(signup.id, email, ip, this.signature(`signup-email:${signup.id}`, code)))
-        throw httpError(429, 'email_otp_limited', 'email verification limit reached', { retry_after: 3600 });
-      return signup.id;
-    });
-    try {
-      await this.email.sendCode(email, code);
-    } catch {
-      await this.repository.transaction((transaction) => transaction.consumeChallenge(id));
-      throw httpError(502, 'email_failed', 'email code could not be sent');
-    }
-    return { status: 'sent' };
-  }
-
   async completeSignup(body) {
     this.requireConfigured();
     const tokenHash = signupTokenHash(body?.signup_token);
@@ -126,25 +102,15 @@ export class CustomerAuth extends SmsChallenges {
     const email = signupEmail(body.email);
     const outcome = await this.repository.transaction(async (transaction) => {
       const signup = await this.#activeSignup(transaction, tokenHash);
-      if (email && email !== signup.signup_email)
-        throw httpError(400, 'email_verification_required', 'request a code for this email before completing signup');
-      if (signup.signup_email) {
-        if (signup.email_attempts >= this.maxAttempts) return { failure: 'email_otp_locked' };
-        const code = normalizeCode(body.email_code);
-        if (!/^\d{6}$/.test(code)) throw httpError(400, 'email_otp_invalid', 'enter the email code');
-        if (!matchesCode(signup.email_code_hash, this.signature(`signup-email:${signup.id}`, code))) {
-          await transaction.recordEmailFailure(signup.id);
-          return { failure: signup.email_attempts + 1 >= this.maxAttempts ? 'email_otp_locked' : 'email_otp_wrong' };
-        }
-      }
-      const user = await transaction.createSignupUser(signup.phone, `customer_${crypto.randomBytes(12).toString('hex')}`, profile, signup.signup_email);
+      const referral = profile.referralId ? await transaction.findReferral(profile.referralId) : null;
+      if (profile.referralId && !referral)
+        throw httpError(400, 'referral_invalid', 'referral code was not found');
+      const user = await transaction.createSignupUser(signup.phone, `customer_${crypto.randomBytes(12).toString('hex')}`, profile, email, referral);
       await transaction.consumeChallenge(signup.id);
       return user ? { result: await this.#createSession(transaction, user) } : { failure: 'signup_conflict' };
     });
-    if (outcome.failure) {
-      const conflict = outcome.failure === 'signup_conflict';
-      throw httpError(conflict ? 409 : 400, outcome.failure, conflict ? 'signup could not be completed with these details' : 'email code could not be verified');
-    }
+    if (outcome.failure)
+      throw httpError(409, outcome.failure, 'signup could not be completed with these details');
     return outcome.result;
   }
 

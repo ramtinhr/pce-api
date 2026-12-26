@@ -10,9 +10,6 @@ export default async function authRoutes(app, { auth, requireCustomer }) {
   app.post('/auth/signup/phone/verify', { bodyLimit: 4096 }, (req) =>
     auth.verifySignupPhone(req.body?.challenge_id, req.body?.code),
   );
-  app.post('/auth/signup/email/send', { bodyLimit: 4096 }, (req) =>
-    auth.sendSignupEmail(req.body?.signup_token, req.body?.email, req.ip),
-  );
   app.post('/auth/signup/complete', { bodyLimit: 4096 }, async (req, reply) =>
     reply.code(201).send(await auth.completeSignup(req.body)),
   );

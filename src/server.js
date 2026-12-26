@@ -2,7 +2,6 @@ import { loadPaymentSettings } from './shared/infrastructure/payments/providers.
 import { loadCryptoSettings } from './shared/infrastructure/blockchain/verifier.js';
 import { CustomerAuth } from './customers/services/auth.js';
 import { createSms } from './customers/infrastructure/sms.js';
-import { createSignupEmail } from './customers/infrastructure/signup-email.js';
 import { buildApp } from './app.js';
 import { config } from './config.js';
 import { AuthStore } from './backoffice/services/auth.js';
@@ -39,7 +38,6 @@ const customerAuth = new CustomerAuth(pg, {
   secret: process.env.CUSTOMER_AUTH_SECRET,
   sms: customerSms,
   withdrawalSms,
-  email: createSignupEmail({ url: process.env.CUSTOMER_EMAIL_OTP_URL, token: process.env.CUSTOMER_EMAIL_OTP_TOKEN }),
 });
 const app = await buildApp({
   customerAuth,

@@ -1,3 +1,4 @@
+import { customerReferrals } from "../shared/services/referrals.js";
 import { CustomerHub } from "../shared/infrastructure/customerHub.js";
 import tradingRoutes from "./http/routes/trading.js";
 import { Trading } from "../shared/services/trading.js";
@@ -10,6 +11,7 @@ import paymentRoutes from "./http/routes/payments.js";
 import p2pRoutes from "./http/routes/p2p.js";
 import cryptoRoutes from "./http/routes/crypto.js";
 import { requireCustomer as customerGuard } from "./http/authentication.js";
+import securedCreditRoutes from "./http/routes/secured-credit.js";
 import authRoutes from "./http/routes/auth.js";
 import walletRoutes from "./http/routes/wallet.js";
 import bankAccountRoutes from "./http/routes/bank-accounts.js";
@@ -32,6 +34,10 @@ export default async function customersModule(app, { auth }) {
   });
   const requireCustomer = customerGuard(auth);
   await app.register(authRoutes, { auth, requireCustomer });
+  await app.register(securedCreditRoutes, { requireCustomer });
+  app.get('/referrals', { preHandler: requireCustomer }, async (req) => ({
+    referrals: await customerReferrals(app.pg, req.customer.id),
+  }));
   await app.register(walletRoutes, {
     wallets: new CustomerWalletService({
       wallets: app.wallets,

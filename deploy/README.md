@@ -189,13 +189,17 @@ The portal ingress redirects its home URL to `/dashboard`. This also keeps
 older frontend images working behind TLS termination: their home rewrite
 can otherwise attempt HTTPS against the internal HTTP frontend listener.
 The frontend source uses an explicit redirect for the same route.
-### Signup email delivery
 
-Phone-only signup uses the existing customer SMS configuration. To enable the
-optional email step, set `CUSTOMER_EMAIL_OTP_URL` and `CUSTOMER_EMAIL_OTP_TOKEN`
-in the API runtime environment. The URL must point to an HTTPS mail relay
-controlled by your deployment. The API sends a bearer-authenticated JSON POST
-with `email`, `code` and `purpose` (`signup`). The relay must authenticate the
-request, send the code to that address and return a `2xx` response on acceptance.
-Keep the token and code out of relay logs. Existing customers still use the
-login endpoints. New customers use the signup endpoints in the OpenAPI contract.
+### Trading fee configuration
+
+Apply migration 022 and deploy the API before deploying the backoffice web
+changes for referral discounts. The standard group starts at zero maker and
+taker fees. Existing referral codes and newly generated default codes start
+with a zero discount.
+
+Use the backoffice fee-group endpoints to set maker and taker rates and assign
+customers to VIP groups. In the Referrals page, set the invitee discount when
+creating a code or edit the discount on an existing code. A discount of 2,500
+basis points reduces the applicable group fee by 25%. Changes apply to future
+spot and auction fills, including fills on already-open orders. The settlement
+transaction records the fee in the wallet ledger in the asset received.
