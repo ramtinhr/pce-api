@@ -1,4 +1,4 @@
-import { SecuredCreditRequests } from '../shared/services/securedCredit.js';
+import securedCreditRoutes from './http/routes/secured-credit.js';
 import operationRecords from './http/routes/operation-records.js';
 import p2pRoutes from './http/routes/p2p.js';
 import cryptoRoutes from './http/routes/crypto.js';
@@ -42,13 +42,7 @@ export default async function backofficeModule(app, { auth }) {
     await api.register(userRoutes);
     await api.register(referralRoutes);
     await api.register(feeGroupRoutes);
-    const creditRequests = new SecuredCreditRequests(api.pg);
-    api.get('/secured-credit/requests', async (req, reply) => {
-      const offset = Number(req.query.offset ?? 0);
-      if (!Number.isSafeInteger(offset) || offset < 0)
-        return reply.code(400).send({ error: 'invalid request offset' });
-      return creditRequests.list(null, offset);
-    });
+    await api.register(securedCreditRoutes);
     await api.register(withdrawalRoutes);
     await api.register(p2pRoutes);
     await api.register(cryptoRoutes);

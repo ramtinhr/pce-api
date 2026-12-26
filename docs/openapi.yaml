@@ -2989,6 +2989,48 @@ paths:
       responses:
         "200": { description: Pending requests. }
         "401": { description: Backoffice session required. }
+  /backoffice/v1/users/{id}/secured-credit/wallets:
+    get:
+      operationId: getCustomerSecuredCreditWalletsBackoffice
+      tags: [Users]
+      summary: View a customer's collateral and credit wallets
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Locked collateral and approved credit limits by asset. }
+        "401": { description: Backoffice session required. }
+  /backoffice/v1/secured-credit/requests/{id}/approve:
+    post:
+      operationId: approveSecuredCredit
+      tags: [Users]
+      summary: Approve credit and reserve the agreed collateral atomically
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/BackofficeIntent"
+      responses:
+        "200": { description: Updated credit agreement. }
+        "401": { description: Backoffice session required. }
+        "404": { description: Credit agreement not found. }
+        "409": { description: Agreement state or collateral balance prevents this operation. }
+  /backoffice/v1/secured-credit/requests/{id}/close:
+    post:
+      operationId: closeSecuredCredit
+      tags: [Users]
+      summary: Close the credit agreement and release its collateral
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/BackofficeIntent"
+      responses:
+        "200": { description: Updated credit agreement. }
+        "401": { description: Backoffice session required. }
+        "404": { description: Credit agreement not found. }
+        "409": { description: Agreement state or collateral balance prevents this operation. }
   /backoffice/v1/referrals:
     get:
       operationId: listBackofficeReferrals
@@ -5204,6 +5246,16 @@ paths:
           description: Customer session required
         "503":
           description: Service not configured or unavailable
+  /v1/secured-credit/wallets:
+    get:
+      operationId: getMySecuredCreditWallets
+      tags: [Customer]
+      summary: View the signed-in customer's collateral and credit wallets
+      security:
+        - customerBearer: []
+      responses:
+        "200": { description: Locked collateral and approved credit limits by asset. Both wallets are returned even when empty. }
+        "401": { description: Customer session required. }
   /v1/secured-credit/requests:
     get:
       operationId: listMySecuredCreditRequests
@@ -5254,6 +5306,7 @@ paths:
         "200": { description: Request cancelled. }
         "401": { description: Customer session required. }
         "404": { description: Request not found for this customer. }
+        "409": { description: An approved agreement cannot be cancelled by the customer. }
   /v1/referrals:
     get:
       operationId: listCustomerReferrals

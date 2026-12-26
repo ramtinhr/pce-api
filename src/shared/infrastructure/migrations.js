@@ -24,6 +24,7 @@ const migrations = [
   ['020_six_character_referral_codes', new URL('../../../migrations/020_six_character_referral_codes.sql', import.meta.url)],
   ['021_shorten_existing_referral_codes', new URL('../../../migrations/021_shorten_existing_referral_codes.sql', import.meta.url)],
   ['022_trading_fee_groups', new URL('../../../migrations/022_trading_fee_groups.sql', import.meta.url)],
+  ['023_secured_credit_wallets', new URL('../../../migrations/023_secured_credit_wallets.sql', import.meta.url)],
 ];
 export async function migrateFinancialSchema(pool) {
   return withTransaction(pool, async c => {

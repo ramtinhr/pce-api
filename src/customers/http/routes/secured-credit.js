@@ -6,6 +6,11 @@ export default async function securedCreditRoutes(app, { requireCustomer }) {
   const requests = new SecuredCreditRequests(app.pg);
   const guard = { preHandler: requireCustomer };
 
+  app.get('/secured-credit/wallets', guard, async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    return requests.balances(req.customer.id);
+  });
+
   app.get('/secured-credit/requests', guard, (req) => {
     const offset = Number(req.query.offset ?? 0);
     if (!Number.isSafeInteger(offset) || offset < 0)
