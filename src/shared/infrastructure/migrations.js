@@ -19,6 +19,11 @@ const migrations = [
   ['015_withdrawal_otp_intent', new URL('../../../migrations/015_withdrawal_otp_intent.sql', import.meta.url)],
   ['016_customer_signup', new URL('../../../migrations/016_customer_signup.sql', import.meta.url)],
   ['017_customer_signup_verification', new URL('../../../migrations/017_customer_signup_verification.sql', import.meta.url)],
+  ['018_customer_referrals', new URL('../../../migrations/018_customer_referrals.sql', import.meta.url)],
+  ['019_secured_credit_requests', new URL('../../../migrations/019_secured_credit_requests.sql', import.meta.url)],
+  ['020_six_character_referral_codes', new URL('../../../migrations/020_six_character_referral_codes.sql', import.meta.url)],
+  ['021_shorten_existing_referral_codes', new URL('../../../migrations/021_shorten_existing_referral_codes.sql', import.meta.url)],
+  ['022_trading_fee_groups', new URL('../../../migrations/022_trading_fee_groups.sql', import.meta.url)],
 ];
 export async function migrateFinancialSchema(pool) {
   return withTransaction(pool, async c => {

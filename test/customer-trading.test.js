@@ -51,7 +51,23 @@ test("customer orders use engine bridge and session identity; auction shares fun
   );
   const app = await buildApp({
     pg,
-    redis: {},
+    redis: {
+      async get(key) {
+        if (key === 'marketbot:bot:config')
+          return JSON.stringify({ default_fee_pct: 0, providers: [] });
+        if (key === 'marketbot:prices:USDT_IRT')
+          return JSON.stringify({ tickers: { fixture: {
+            BestAsk: 100, BestBid: 100, Timestamp: new Date().toISOString(),
+          } } });
+        return null;
+      },
+      async mget(keys) {
+        return keys.map(() => JSON.stringify({
+          provider: 'fixture', updated_at: new Date().toISOString(),
+          balances: [{ Asset: 'IRT', Free: 1000 }, { Asset: 'USDT', Free: 10 }],
+        }));
+      },
+    },
     exchange,
     logger: false,
     customerAuth: {

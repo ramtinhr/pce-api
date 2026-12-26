@@ -93,29 +93,6 @@ class AuthTransaction {
       [id, tokenHash],
     );
   }
-  async reserveSignupEmail(id, email, ip, codeHash) {
-    for (const key of [`signup-email-ip:${ip}`, `signup-email:${email}`]) {
-      await this.client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [key]);
-    }
-    const { rows: [usage] } = await this.client.query(
-      `SELECT count(*) FILTER (WHERE signup_email=$1)::int AS email_count,
-              count(*) FILTER (WHERE email_ip=$2)::int AS ip_count
-         FROM public.marketbot_customer_challenges
-        WHERE email_sent_at>clock_timestamp()-interval '1 hour' AND (signup_email=$1 OR email_ip=$2)`,
-      [email, ip],
-    );
-    if (usage.email_count >= 5 || usage.ip_count >= 20) return false;
-    const result = await this.client.query(
-      `UPDATE public.marketbot_customer_challenges
-          SET signup_email=$2,email_ip=$3,email_code_hash=$4,email_sent_at=clock_timestamp()
-        WHERE id=$1 AND expires_at>clock_timestamp()`,
-      [id, email, ip, codeHash],
-    );
-    return result.rowCount === 1;
-  }
-  async recordEmailFailure(id) {
-    await this.client.query('UPDATE public.marketbot_customer_challenges SET email_attempts=email_attempts+1 WHERE id=$1', [id]);
-  }
   async recordFailure(id) {
     await this.client.query(
       `UPDATE ${this.challenges} SET attempts=attempts+1 WHERE id=$1`,
@@ -129,11 +106,18 @@ class AuthTransaction {
     );
     return rows[0] ?? null;
   }
-  async createSignupUser(phone, username, profile, email) {
+  async findReferral(code) {
     const { rows } = await this.client.query(
-      `INSERT INTO exchange.users(username,display_name,phone,first_name,last_name,national_id,email,referral_id,signup_completed_at,status,is_demo,created_by)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,now(),'active',false,'customer') ON CONFLICT DO NOTHING RETURNING *`,
-      [username, `${profile.firstName} ${profile.lastName}`, phone, profile.firstName, profile.lastName, profile.nationalId, email, profile.referralId],
+      'SELECT id,code FROM public.marketbot_referral_codes WHERE code=$1',
+      [code.toUpperCase()],
+    );
+    return rows[0] ?? null;
+  }
+  async createSignupUser(phone, username, profile, email, referral) {
+    const { rows } = await this.client.query(
+      `INSERT INTO exchange.users(username,display_name,phone,first_name,last_name,national_id,email,referral_id,referred_by_code_id,signup_completed_at,status,is_demo,created_by)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,now(),'active',false,'customer') ON CONFLICT DO NOTHING RETURNING *`,
+      [username, `${profile.firstName} ${profile.lastName}`, phone, profile.firstName, profile.lastName, profile.nationalId, email, referral?.code ?? null, referral?.id ?? null],
     );
     return rows[0];
   }

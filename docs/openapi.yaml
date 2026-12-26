@@ -2979,6 +2979,149 @@ paths:
           $ref: "#/components/responses/MissingIntent"
         "404":
           $ref: "#/components/responses/NotFound"
+  /backoffice/v1/secured-credit/requests:
+    get:
+      operationId: listPendingSecuredCreditRequests
+      tags: [Users]
+      summary: List pending secured-credit requests
+      security:
+        - sessionCookie: []
+      responses:
+        "200": { description: Pending requests. }
+        "401": { description: Backoffice session required. }
+  /backoffice/v1/referrals:
+    get:
+      operationId: listBackofficeReferrals
+      tags: [Users]
+      summary: List referral codes and completed signup counts
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: owner_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "200": { description: Referral codes and whether another page exists. }
+        "400": { description: Invalid filter. }
+        "401": { description: Backoffice session required. }
+    post:
+      operationId: createBackofficeReferral
+      tags: [Users]
+      summary: Create another referral code for a customer
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [owner_id, signup_goal]
+              properties:
+                owner_id: { type: string, format: uuid }
+                label: { type: string, maxLength: 100 }
+                signup_goal: { type: integer, minimum: 1, maximum: 1000000 }
+                fee_discount_bps:
+                  type: integer
+                  minimum: 0
+                  maximum: 10000
+                  default: 0
+                  description: Invitee discount as basis points of the applicable trading fee.
+      responses:
+        "201": { description: Referral code created. }
+        "400": { description: Invalid goal or customer ID. }
+        "401": { description: Backoffice session required. }
+        "404": { description: Customer not found. }
+  /backoffice/v1/referrals/{id}:
+    patch:
+      operationId: updateBackofficeReferralDiscount
+      tags: [Users]
+      summary: Set the invitee trading fee discount for an existing code
+      description: Applies to future fills for customers signed up with the code.
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/BackofficeIntent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fee_discount_bps]
+              properties:
+                fee_discount_bps: { type: integer, minimum: 0, maximum: 10000 }
+      responses:
+        "200": { description: Updated referral including its discount and completed signup count. }
+        "400": { description: Invalid referral ID or discount. }
+        "401": { description: Backoffice session required. }
+        "404": { description: Referral code not found. }
+  /backoffice/v1/fee-groups:
+    get:
+      operationId: listBackofficeFeeGroups
+      tags: [Users]
+      summary: List trading fee groups and their maker and taker rates
+      security:
+        - sessionCookie: []
+      responses:
+        "200": { description: Fee group codes and rates in basis points. }
+        "401": { description: Backoffice session required. }
+  /backoffice/v1/fee-groups/{code}:
+    put:
+      operationId: putBackofficeFeeGroup
+      tags: [Users]
+      summary: Create or replace a trading fee group's rates
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: code, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9_-]{0,39}$" } }
+        - $ref: "#/components/parameters/BackofficeIntent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [maker_fee_bps, taker_fee_bps]
+              properties:
+                maker_fee_bps: { type: integer, minimum: 0, maximum: 10000 }
+                taker_fee_bps: { type: integer, minimum: 0, maximum: 10000 }
+      responses:
+        "200": { description: Saved trading fee group. }
+        "400": { description: Invalid group code or rates. }
+        "401": { description: Backoffice session required. }
+  /backoffice/v1/users/{id}/fee-group:
+    put:
+      operationId: setBackofficeUserFeeGroup
+      tags: [Users]
+      summary: Assign a customer to a trading fee group
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/BackofficeIntent"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fee_group_code]
+              properties:
+                fee_group_code:
+                  type: [string, "null"]
+                  description: Send null to return to the standard group.
+      responses:
+        "200": { description: Customer ID and assigned fee group code. }
+        "400": { description: Invalid customer ID or group code. }
+        "401": { description: Backoffice session required. }
+        "404": { description: Customer or fee group not found. }
   /backoffice/v1/users:
     get:
       operationId: listUsers
@@ -5020,36 +5163,12 @@ paths:
                   signup_token: { type: string }
                   expires_in: { type: integer }
         "400": { description: Code verification failed or an account already exists. }
-  /v1/auth/signup/email/send:
-    post:
-      operationId: sendSignupEmailCode
-      tags: [Customer]
-      summary: Request verification for an optional signup email
-      description: One email can be verified per signup token. To change it or request another code, restart phone verification.
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [signup_token, email]
-              properties:
-                signup_token: { type: string }
-                email: { type: string, maxLength: 254 }
-      responses:
-        "200": { description: Email code sent. }
-        "400": { description: Invalid email or signup token. }
-        "409": { description: An email code was already requested. }
-        "429": { description: Email send limit reached. }
-        "502": { description: Email delivery failed. Restart phone verification. }
-        "503": { description: Email delivery is unavailable. }
   /v1/auth/signup/complete:
     post:
       operationId: completeSignup
       tags: [Customer]
       summary: Create a verified-phone account and start a customer session
-      description: If an email code was requested, the code is required. The account uses the phone and email verified by the signup token.
+      description: The signup token binds the verified phone. Email is optional and is stored without verification.
       security: []
       requestBody:
         required: true
@@ -5065,10 +5184,9 @@ paths:
                 national_id: { type: string, description: Iranian national code. }
                 referral_id: { type: [string, "null"], maxLength: 128 }
                 email: { type: [string, "null"], maxLength: 254 }
-                email_code: { type: string, minLength: 6, maxLength: 6 }
       responses:
         "201": { description: Account created. Returns the customer user object and bearer session token. }
-        "400": { description: "Invalid profile, signup token or email code." }
+        "400": { description: Invalid profile or signup token. }
         "409": { description: Account details conflict with an existing user. }
   /v1/auth/logout:
     post:
@@ -5086,6 +5204,66 @@ paths:
           description: Customer session required
         "503":
           description: Service not configured or unavailable
+  /v1/secured-credit/requests:
+    get:
+      operationId: listMySecuredCreditRequests
+      tags: [Customer]
+      summary: List the customer's secured-credit requests
+      security:
+        - customerBearer: []
+      responses:
+        "200": { description: The customer's requests. }
+        "401": { description: Customer session required. }
+    post:
+      operationId: submitSecuredCreditRequest
+      tags: [Customer]
+      summary: Submit proposed credit and collateral for review
+      description: Creates a pending request and makes no wallet transfers or reservations.
+      security:
+        - customerBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credit_asset, requested_credit, collateral_asset, proposed_collateral]
+              properties:
+                credit_asset: { type: string }
+                requested_credit: { type: string }
+                collateral_asset: { type: string }
+                proposed_collateral: { type: string }
+      responses:
+        "201": { description: Request recorded. }
+        "400": { description: Invalid asset or amount. }
+        "401": { description: Customer session required. }
+        "409": { description: Account cannot submit another pending request. }
+  /v1/secured-credit/requests/{id}/cancel:
+    post:
+      operationId: cancelSecuredCreditRequest
+      tags: [Customer]
+      summary: Cancel the customer's secured-credit request
+      security:
+        - customerBearer: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Request cancelled. }
+        "401": { description: Customer session required. }
+        "404": { description: Request not found for this customer. }
+  /v1/referrals:
+    get:
+      operationId: listCustomerReferrals
+      tags: [Customer]
+      summary: List the signed-in customer’s referral codes and signup progress
+      security:
+        - customerBearer: []
+      responses:
+        "200": { description: Customer referral codes with their goals and completed signup counts. }
+        "401": { description: Customer session required. }
   /v1/me:
     get:
       operationId: customer_get__me
@@ -5199,6 +5377,95 @@ paths:
           required: true
           schema:
             type: string
+  /v1/trade/candles:
+    get:
+      operationId: customerMarketCandles
+      tags: [Customer]
+      summary: Get up to 500 midpoint candles with exchange volume and a 24-hour summary
+      security:
+        - customerBearer: []
+      parameters:
+        - in: query
+          name: symbol
+          required: true
+          schema: { type: string, pattern: '^[A-Z0-9]{2,15}_IRT$' }
+        - in: query
+          name: interval
+          schema: { type: string, default: 15m, enum: [1m, 5m, 15m, 1h, 4h, 1d] }
+      responses:
+        "200":
+          description: Chronological bars with UTC epoch seconds
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  symbol: { type: string }
+                  interval: { type: string }
+                  bucket_seconds: { type: integer }
+                  summary: { type: object, nullable: true }
+                  candles:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        time: { type: integer }
+                        open: { type: number }
+                        high: { type: number }
+                        low: { type: number }
+                        close: { type: number }
+                        volume: { type: number }
+                        quote_volume: { type: number }
+        "400":
+          description: Invalid symbol or interval
+        "401":
+          description: Customer session required
+  /v1/trade/fees:
+    get:
+      operationId: getCustomerTradingFees
+      tags: [Customer]
+      summary: Get the customer's trading fee group and effective rates
+      description: Effective rates are decimal strings in basis points after the referral discount. Fees apply at fill settlement and are withheld in the received asset.
+      security:
+        - customerBearer: []
+      responses:
+        "200": { description: "Fee group code, maker and taker rates, referral discount, and effective maker and taker rates." }
+        "401": { description: Customer session required. }
+        "404": { description: Trading fee profile not found. }
+  /v1/trade/pairs:
+    get:
+      operationId: customerPairAvailability
+      tags: [Customer]
+      summary: Check provider funding for each side of one market
+      security:
+        - customerBearer: []
+      parameters:
+        - in: query
+          name: symbol
+          required: true
+          schema: { type: string, pattern: '^[A-Z0-9]{2,15}_IRT$' }
+        - in: query
+          name: quantity
+          description: Optional base-asset quantity. Checks aggregate fee-inclusive funding across fresh quoting providers, including configured credit.
+          schema: { type: string, pattern: '^\d{1,15}(\.\d{1,8})?$' }
+      responses:
+        "200":
+          description: Provider funding availability. With quantity, checks the requested size; without it, checks positive free funds. Does not reserve funds or guarantee execution.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [symbol, can_buy, can_sell]
+                properties:
+                  symbol: { type: string }
+                  can_buy: { type: boolean }
+                  can_sell: { type: boolean }
+        "400":
+          description: Invalid symbol
+        "401":
+          description: Customer session required
+        "503":
+          description: Provider cache unavailable
   /v1/market/symbols:
     get:
       operationId: customer_get__market_symbols

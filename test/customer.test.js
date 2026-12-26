@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { buildApp } from "../src/app.js";
 import { CustomerAuth } from "../src/customers/services/auth.js";
 import { exchangeDb } from "./pglite.js";
+import { migrateFinancialSchema } from "../src/shared/infrastructure/migrations.js";
 
 test("customer and backoffice namespaces reject each other's credentials; old namespace is absent", async () => {
   const pg = await exchangeDb();
@@ -122,16 +123,16 @@ test("customer SMS configuration is required, without querying the database", as
   }
 });
 
-test('signup separates login and signup codes, binds verified contact details, and consumes proofs once', async (t) => {
+test('signup separates login and signup codes, binds the verified phone, and consumes proofs once', async (t) => {
   const pg = await exchangeDb();
   const sms = new Map();
-  const email = new Map();
   const auth = new CustomerAuth(pg, {
     secret: 'a'.repeat(32),
     sms: { configured: true, async sendCode(to, code) { sms.set(to, code); } },
-    email: { configured: true, async sendCode(to, code) { email.set(to, code); } },
   });
-  const app = await buildApp({ pg, redis: {}, customerAuth: auth, logger: false });
+  const app = await buildApp({ pg, redis: {}, customerAuth: auth, logger: false,
+    auth: { authenticate: async (token) => token === 'staff' ? { id: 1, username: 'ops' } : null },
+  });
   t.after(async () => { await app.close(); await pg.end(); });
   const post = (path, payload) => app.inject({ method: 'POST', url: `/v1/auth/${path}`, payload });
   const phone = '+989121234567';
@@ -156,27 +157,38 @@ test('signup separates login and signup codes, binds verified contact details, a
     return verified.json().signup_token;
   }
 
+  const { rows: [owner] } = await pg.query("INSERT INTO exchange.users(username,display_name) VALUES('inviter','Inviter') RETURNING id");
+  const staffHeaders = { cookie: 'mb_backoffice_session=staff', 'x-marketbot-intent': 'backoffice-operation' };
+  const created = await app.inject({
+    method: 'POST', url: '/backoffice/v1/referrals', headers: staffHeaders,
+    payload: { owner_id: owner.id, signup_goal: 3, label: 'Campaign' },
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  const campaign = created.json().referral;
+  assert.match(campaign.code, /^[A-Z0-9]{6}$/);
   const signup_token = await verifyPhone(phone);
   assert.equal((await app.inject({ url: '/v1/me', headers: { authorization: `Bearer ${signup_token}` } })).statusCode, 401);
   assert.equal((await post('signup/complete', { ...profile, signup_token, first_name: ' ' })).statusCode, 400);
-  assert.equal((await post('signup/complete', { ...profile, signup_token, email: 'sara@example.com' })).json().code, 'email_verification_required');
-  assert.equal((await post('signup/email/send', { signup_token, email: 'Sara@example.com' })).statusCode, 200);
-  assert.equal((await post('signup/email/send', { signup_token, email: 'another@example.com' })).statusCode, 409);
-  assert.equal((await post('signup/complete', { ...profile, signup_token })).json().code, 'email_otp_invalid');
-  const code = email.get('sara@example.com');
-  const wrong = code === '000000' ? '111111' : '000000';
-  assert.equal((await post('signup/complete', { ...profile, signup_token, email: 'another@example.com', email_code: code })).json().code, 'email_verification_required');
-  assert.equal((await post('signup/complete', { ...profile, signup_token, email_code: wrong })).json().code, 'email_otp_wrong');
-  const completed = await post('signup/complete', { ...profile, signup_token, email_code: code, referral_id: 'invite-42' });
+  assert.equal((await post('signup/email/send', { signup_token, email: 'sara@example.com' })).statusCode, 404);
+  assert.equal((await post('signup/complete', { ...profile, signup_token, referral_id: 'unknown' })).json().code, 'referral_invalid');
+  const completed = await post('signup/complete', { ...profile, signup_token, email: 'Sara@example.com', referral_id: campaign.code.toLowerCase() });
   assert.equal(completed.statusCode, 201, completed.body);
   const { token, user } = completed.json();
   const { rows: [stored] } = await pg.query('SELECT phone,email,referral_id,signup_completed_at FROM exchange.users WHERE id=$1', [user.id]);
   assert.equal(stored.phone, phone);
   assert.equal(stored.email, 'sara@example.com');
-  assert.equal(stored.referral_id, 'invite-42');
+  assert.equal(stored.referral_id, campaign.code);
+  const own = await app.inject({ url: '/v1/referrals', headers: { authorization: `Bearer ${token}` } });
+  assert.equal(own.statusCode, 200, own.body);
+  assert.match(own.json().referrals[0].code, /^[A-Z0-9]{6}$/);
+  assert.deepEqual(own.json().referrals.map(r => [r.is_default, r.signup_goal, r.completed_signups]), [[true, 5, 0]]);
+  const tracked = await app.inject({ url: `/backoffice/v1/referrals?owner_id=${owner.id}`, headers: staffHeaders });
+  assert.equal(tracked.statusCode, 200, tracked.body);
+  assert.equal(tracked.json().referrals.length, 2);
+  assert.equal(tracked.json().referrals.find(r => r.id === campaign.id).completed_signups, 1);
   assert.ok(stored.signup_completed_at);
   assert.equal((await app.inject({ url: '/v1/me', headers: { authorization: `Bearer ${token}` } })).statusCode, 200);
-  assert.equal((await post('signup/complete', { ...profile, signup_token, email_code: code })).json().code, 'signup_invalid');
+  assert.equal((await post('signup/complete', { ...profile, signup_token })).json().code, 'signup_invalid');
 
   const secondToken = await verifyPhone('+989121234568');
   const withoutEmail = await post('signup/complete', { ...profile, national_id: '0012345687', signup_token: secondToken });
@@ -185,17 +197,8 @@ test('signup separates login and signup codes, binds verified contact details, a
   assert.deepEqual(optional, { email: null, referral_id: null });
 
   const thirdToken = await verifyPhone('+989121234569');
-  assert.equal((await post('signup/email/send', { signup_token: thirdToken, email: 'third@example.com' })).statusCode, 200);
-  const thirdCode = email.get('third@example.com');
-  const thirdProfile = { ...profile, national_id: '0012345695', signup_token: thirdToken };
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const wrongCode = thirdCode === '000000' ? '111111' : '000000';
-    const response = await post('signup/complete', { ...thirdProfile, email_code: wrongCode });
-    assert.equal(response.json().code, attempt === 4 ? 'email_otp_locked' : 'email_otp_wrong');
-  }
-  assert.equal((await post('signup/complete', { ...thirdProfile, email_code: thirdCode })).json().code, 'email_otp_locked');
   await pg.query("UPDATE public.marketbot_customer_challenges SET expires_at=now()-interval '1 second' WHERE phone=$1", ['+989121234569']);
-  assert.equal((await post('signup/complete', { ...thirdProfile, email_code: thirdCode })).json().code, 'signup_invalid');
+  assert.equal((await post('signup/complete', { ...profile, signup_token: thirdToken })).json().code, 'signup_invalid');
 });
 
 test('failed delivery still counts toward signup throttles', async (t) => {
@@ -208,16 +211,27 @@ test('failed delivery still counts toward signup throttles', async (t) => {
   const auth = new CustomerAuth(pg, {
     secret: 'a'.repeat(32),
     sms: { configured: true, async sendCode(_to, value) { if (failSms) throw new Error('test delivery failed'); code = value; } },
-    email: { configured: true, async sendCode() { throw new Error('test delivery failed'); } },
   });
   await assert.rejects(auth.sendSignupPhone(phone, ip), { code: 'sms_failed' });
   await assert.rejects(auth.sendSignupPhone(phone, ip), { code: 'otp_too_soon' });
   await pg.query("UPDATE public.marketbot_customer_challenges SET created_at=now()-interval '61 seconds'");
   failSms = false;
   const { challenge_id } = await auth.sendSignupPhone(phone, ip);
-  const { signup_token } = await auth.verifySignupPhone(challenge_id, code);
-  await assert.rejects(auth.sendSignupEmail(signup_token, 'sara@example.com', ip), { code: 'email_failed' });
-  await assert.rejects(auth.sendSignupEmail(signup_token, 'sara@example.com', ip), { code: 'signup_invalid' });
-  const { rows: [attempt] } = await pg.query('SELECT email_sent_at,consumed_at FROM public.marketbot_customer_challenges WHERE id=$1', [challenge_id]);
-  assert.ok(attempt.email_sent_at && attempt.consumed_at);
+  const proof = await auth.verifySignupPhone(challenge_id, code);
+  assert.ok(proof.signup_token);
+});
+
+test('referral migration backfills one default code per existing user', async (t) => {
+  const pg = await exchangeDb({ migrate: false });
+  t.after(() => pg.end());
+  const { rows: [user] } = await pg.query(
+    "INSERT INTO exchange.users(username,display_name) VALUES('existing','Existing') RETURNING id",
+  );
+  await migrateFinancialSchema(pg);
+  await migrateFinancialSchema(pg);
+  const { rows } = await pg.query(
+    'SELECT is_default,signup_goal FROM public.marketbot_referral_codes WHERE owner_id=$1',
+    [user.id],
+  );
+  assert.deepEqual(rows, [{ is_default: true, signup_goal: 5 }]);
 });
