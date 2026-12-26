@@ -42,7 +42,7 @@ test('per-user daily budget is shared across networks/assets, survives retries a
   const db=await exchangeDb();t.after(()=>db.end());
   const user=randomUUID(),other=randomUUID();
   for(const id of [user,other]){
-    await db.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)',[id,id]);
+    await db.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)',[id,id]);
     for(const asset of ['USDT','USDC'])await db.query('INSERT INTO exchange.wallets(user_id,asset,available) VALUES($1,$2,10000)',[id,asset]);
   }
   const funding=new CryptoFunding(db,{}, {verifier:{enabled:()=>true},validateAddress:async()=>true,
@@ -72,7 +72,7 @@ test('per-user daily budget is shared across networks/assets, survives retries a
 
 test('missing non-USDT price refuses withdrawal without creating a hold',async t=>{
   const db=await exchangeDb();t.after(()=>db.end());const user=randomUUID();
-  await db.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)',[user,user]);
+  await db.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)',[user,user]);
   await db.query("INSERT INTO exchange.wallets(user_id,asset,available) VALUES($1,'ETH',1)",[user]);
   const funding=new CryptoFunding(db,{}, {verifier:{enabled:()=>true},validateAddress:async()=>true});
   await assert.rejects(funding.withdraw(user,{asset:'ETH',network:'ERC20',amount:'0.01',destination:'0x'+'a'.repeat(40)},randomUUID()),{statusCode:503});

@@ -3303,11 +3303,13 @@ paths:
               type: object
               required: [maker_fee_bps, taker_fee_bps]
               properties:
+                threshold_irt: { type: [string, "null"], description: "Rolling 30-day IRT volume. Null makes a group manual only. Omit to retain the current threshold." }
                 maker_fee_bps: { type: integer, minimum: 0, maximum: 10000 }
                 taker_fee_bps: { type: integer, minimum: 0, maximum: 10000 }
       responses:
         "200": { description: Saved trading fee group. }
         "400": { description: Invalid group code or rates. }
+        "409": { description: A different group already uses this volume threshold. }
         "401": { description: Backoffice session required. }
   /backoffice/v1/users/{id}/fee-group:
     put:
@@ -3329,7 +3331,7 @@ paths:
               properties:
                 fee_group_code:
                   type: [string, "null"]
-                  description: Send null to return to the standard group.
+                  description: Send null to resume automatic volume-based assignment.
       responses:
         "200": { description: Customer ID and assigned fee group code. }
         "400": { description: Invalid customer ID or group code. }

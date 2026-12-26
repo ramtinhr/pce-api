@@ -6,7 +6,7 @@ import { exchangeDb } from './pglite.js';
 test('secured-credit intake is owner-scoped and does not change wallets', async (t) => {
   const pg = await exchangeDb();
   const { rows: [owner, other] } = await pg.query(
-    "INSERT INTO exchange.users(username,display_name) VALUES('owner','Owner'),('other','Other') RETURNING id",
+    "INSERT INTO exchange.users(kyc_level,username,display_name) VALUES(2,'owner','Owner'),(2,'other','Other') RETURNING id",
   );
   const app = await buildApp({
     pg, redis: {}, logger: false,
@@ -44,7 +44,7 @@ test('secured-credit intake is owner-scoped and does not change wallets', async 
 test('both wallets are available and approval and closure move collateral atomically', async (t) => {
   const pg = await exchangeDb();
   const { rows: [user] } = await pg.query(
-    "INSERT INTO exchange.users(username,display_name) VALUES('borrower','Borrower') RETURNING id",
+    "INSERT INTO exchange.users(kyc_level,username,display_name) VALUES(2,'borrower','Borrower') RETURNING id",
   );
   const app = await buildApp({
     pg, redis: {}, logger: false,

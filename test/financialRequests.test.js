@@ -17,7 +17,7 @@ const body=amount=>({amount,reason:'financial regression'});
 async function setup(t,options) {
   const db=await exchangeDb(options);t.after(()=>db.end());
   const id=randomUUID();
-  await db.query('INSERT INTO exchange.users(id,username,display_name,is_demo) VALUES($1,$2,$2,true)',[id,id]);
+  await db.query('INSERT INTO exchange.users(kyc_level,id,username,display_name,is_demo) VALUES(2,$1,$2,$2,true)',[id,id]);
   return {db,id,wallets:new WalletService(db)};
 }
 const withdrawalSchema=`CREATE TABLE IF NOT EXISTS public.miniapp_withdrawals(id uuid PRIMARY KEY,exchange_user_id uuid,asset text,amount numeric(36,18),

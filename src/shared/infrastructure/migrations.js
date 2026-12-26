@@ -28,6 +28,7 @@ const migrations = [
   ['024_customer_kyc', new URL('../../../migrations/024_customer_kyc.sql', import.meta.url)],
   ['025_kyc_identity_image', new URL('../../../migrations/025_kyc_identity_image.sql', import.meta.url)],
   ['026_account_policy', new URL('../../../migrations/026_account_policy.sql', import.meta.url)],
+  ['027_vip_progression', new URL('../../../migrations/027_vip_progression.sql', import.meta.url)],
 ];
 export async function migrateFinancialSchema(pool) {
   return withTransaction(pool, async c => {

@@ -458,3 +458,41 @@ admin login and permissions. The frontend is deployed separately at
 `backoffice.parscryptoexchange.com`. Global customer record lists are exposed
 at `/backoffice/v1/records/{resource}` alongside the existing customer, wallet,
 bank-account, withdrawal and P2P endpoints.
+
+### KYC and automatic VIP groups
+
+Apply migration 027 and refresh the runtime grants before deploying the API and both web clients.
+Review the following editable starting values under backoffice `/account-policy` before opening access.
+Existing account rules and fee group codes take priority over seeded rows.
+
+| KYC | IRT daily deposit / withdrawal | USDT and USDC daily deposit / withdrawal, each | Trading | Secured credit |
+| --- | --- | --- | --- | --- |
+| 0 | Blocked | Blocked | Blocked | Blocked |
+| 1 | 100M / 50M | 2,500 / 500 | Allowed | Blocked |
+| 2 | 400M / 200M | 5,000 / 1,000 | Allowed | Allowed |
+| 3 | 2B / 1B | 10,000 / 2,000 | Allowed | Allowed |
+
+The 30-day caps are 30 times the rolling 24-hour caps. Other coins are blocked at level 0
+and have no seeded per-coin caps at verified levels. All crypto withdrawals still share
+the existing USDT-equivalent risk limits. Platform transfer fees default to zero.
+Review in-flight deposits before rollout since the policy can block credit for funds
+already sent to a blockchain address.
+
+| Group | Rolling 30-day executed volume (IRT) | Fresh install maker / taker (bps) |
+| --- | ---: | ---: |
+| standard | 0 | 20 / 25 |
+| vip1 | 100,000,000 | 15 / 20 |
+| vip2 | 1,000,000,000 | 10 / 15 |
+| vip3 | 10,000,000,000 | 5 / 10 |
+| institutional | Manual only | 5 / 10 |
+
+An existing Standard rate caps each newly seeded rate, including when Standard is free.
+Review each group separately when enabling fees later. Updating Standard does not change
+previously saved group rates. A blank threshold makes a non-standard group manual only.
+Thresholds are unique and the highest one met wins, regardless of group name.
+
+The database resolves the group on demand. Each side earns price times quantity on
+IRT spot and auction fills in the last 720 hours, excluding self-trades. The deferred
+fee trigger sees fills in the current transaction, including the qualifying fill.
+Backoffice Customers → Wallets can pin any group, including Standard. Select automatic
+assignment to clear the pin. VIP assignments cannot lift a KYC restriction.

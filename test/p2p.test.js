@@ -24,7 +24,7 @@ test('portal P2P shares escrow, deadlines and admin review with the Mini App tab
   };
   const service=new P2P(pg);
   const [receiver,payer,other]=[randomUUID(),randomUUID(),randomUUID()];
-  for(const id of [receiver,payer,other]) await pg.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)',[id,id]);
+  for(const id of [receiver,payer,other]) await pg.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)',[id,id]);
   await pg.query("INSERT INTO exchange.wallets(user_id,asset,available) VALUES($1,'IRT',10000000)",[receiver]);
   await pg.query(`INSERT INTO exchange.wallet_entries(wallet_id,user_id,asset,kind,amount,available_delta,available_after,frozen_after,locked_after,actor)
     SELECT id,user_id,asset,'opening',10000000,10000000,10000000,0,0,'test' FROM exchange.wallets WHERE user_id=$1`,[receiver]);
@@ -127,7 +127,7 @@ test('engine timeout cancels pending commands so a later worker cannot reserve f
   const pg=await exchangeDb(); t.after(()=>pg.end());
   await pg.query(readFileSync(new URL('./fixtures/p2p-engine.sql',import.meta.url),'utf8'));
   const payer=randomUUID();
-  await pg.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)',[payer,payer]);
+  await pg.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)',[payer,payer]);
   await assert.rejects(reserveWithEngine(pg,payer,'100',null,{timeoutMs:0}),{code:'p2p_engine_unavailable',statusCode:503});
   assert.equal((await pg.query('SELECT status FROM marketbot_p2p_commands')).rows[0].status,'failed');
   assert.equal((await pg.query('SELECT marketbot_p2p_process_next() AS processed')).rows[0].processed,false);
@@ -138,7 +138,7 @@ test('a committed engine allocation wins the caller timeout race',async t=>{
   const pg=await exchangeDb(); t.after(()=>pg.end());
   await pg.query(readFileSync(new URL('./fixtures/p2p-engine.sql',import.meta.url),'utf8'));
   const payer=randomUUID(),receiver=randomUUID();
-  for(const id of [payer,receiver]) await pg.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)',[id,id]);
+  for(const id of [payer,receiver]) await pg.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)',[id,id]);
   await pg.query(`INSERT INTO miniapp_rial_offers(exchange_user_id,side,amount,held,method,description)
     VALUES($1,'want',100,100,'p2p','bank')`,[receiver]);
   const query=pg.query;

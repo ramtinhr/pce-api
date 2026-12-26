@@ -13,7 +13,7 @@ import { fixtureHdAddress } from './hdFixture.js';
 test('restricted runtime supports readiness and withdrawals but cannot perform DDL or change wallet identity',async t=>{
   const pg=await exchangeDb();t.after(()=>pg.end());
   const user=randomUUID();
-  await pg.query('INSERT INTO exchange.users(id,username,display_name) VALUES($1,$2,$2)',[user,user]);
+  await pg.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)',[user,user]);
   await pg.query("INSERT INTO exchange.wallets(user_id,asset,available) VALUES($1,'USDT',1000)",[user]);
   await pg.query("INSERT INTO public.marketbot_hd_wallets(id,identity_address,enabled) VALUES('test-wallet','identity',true)");
   await pg.query('CREATE ROLE marketbot_api_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS');
