@@ -2682,7 +2682,15 @@ paths:
       description: Newest first, each with its per-venue legs. A `refused` order
         carries `venue_reasons`.
       parameters:
+        - name: page
+          in: query
+          description: One-based page, clamped to the last available page.
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: page_size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
         - name: limit
+          description: Legacy page size, used when page_size is absent.
           in: query
           schema:
             type: integer
@@ -2722,6 +2730,10 @@ paths:
                                     type: string
                                   reason:
                                     type: string
+                  page: { type: integer }
+                  page_size: { type: integer }
+                  total: { type: integer, description: All matching orders. }
+                  total_pages: { type: integer }
                   count:
                     type: integer
         "400":
