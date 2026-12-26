@@ -1,3 +1,4 @@
+import kycRoutes from './http/routes/kyc.js';
 import securedCreditRoutes from './http/routes/secured-credit.js';
 import operationRecords from './http/routes/operation-records.js';
 import p2pRoutes from './http/routes/p2p.js';
@@ -43,6 +44,7 @@ export default async function backofficeModule(app, { auth }) {
     await api.register(referralRoutes);
     await api.register(feeGroupRoutes);
     await api.register(securedCreditRoutes);
+    await api.register(kycRoutes);
     await api.register(withdrawalRoutes);
     await api.register(p2pRoutes);
     await api.register(cryptoRoutes);

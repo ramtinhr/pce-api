@@ -305,6 +305,76 @@ x-tagGroups:
     tags:
       - Compatibility
 paths:
+  /v1/kyc:
+    get:
+      operationId: getCustomerKyc
+      tags: [Customer]
+      summary: Get the current KYC level, verification requirements, and latest review status
+      security:
+        - customerBearer: []
+      responses:
+        "200": { description: Current level and verification progress. }
+        "401": { description: Customer session required. }
+  /v1/kyc/requests:
+    post:
+      operationId: requestCustomerKycReview
+      tags: [Customer]
+      summary: Request review for the next KYC level
+      security:
+        - customerBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_level]
+              properties:
+                target_level: { type: integer, minimum: 1, maximum: 3 }
+      responses:
+        "201": { description: Verification request created. }
+        "401": { description: Customer session required. }
+        "409": { description: Account is ineligible or already has a pending review. }
+  /backoffice/v1/kyc/reviews:
+    get:
+      operationId: listKycReviews
+      tags: [Users]
+      summary: List pending KYC reviews
+      security:
+        - sessionCookie: []
+      responses:
+        "200": { description: Pending reviews. }
+        "401": { description: Backoffice session required. }
+  /backoffice/v1/kyc/reviews/{id}/decision:
+    post:
+      operationId: decideKycReview
+      tags: [Users]
+      summary: Record an approval or rejection after reviewing identity evidence
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: x-marketbot-intent, in: header, required: true, schema: { type: string, const: kyc-review } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, reason]
+              properties:
+                decision: { type: string, enum: [approved, rejected] }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+                checks:
+                  type: array
+                  items: { type: string }
+                  description: Required checklist items confirmed by the reviewer for an approval.
+      responses:
+        "200": { description: Recorded decision. }
+        "400": { description: Invalid decision or missing checks. }
+        "401": { description: Backoffice session required. }
+        "403": { description: KYC review intent required. }
+        "409": { description: Review was decided or account is ineligible. }
   /v1/payments/config:
     get:
       operationId: customerPaymentConfig
@@ -3010,10 +3080,14 @@ paths:
         - sessionCookie: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-        - $ref: "#/components/parameters/BackofficeIntent"
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema: { type: string, const: secured-credit }
       responses:
         "200": { description: Updated credit agreement. }
         "401": { description: Backoffice session required. }
+        "403": { description: Secured credit intent header required. }
         "404": { description: Credit agreement not found. }
         "409": { description: Agreement state or collateral balance prevents this operation. }
   /backoffice/v1/secured-credit/requests/{id}/close:
@@ -3025,10 +3099,14 @@ paths:
         - sessionCookie: []
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
-        - $ref: "#/components/parameters/BackofficeIntent"
+        - name: x-marketbot-intent
+          in: header
+          required: true
+          schema: { type: string, const: secured-credit }
       responses:
         "200": { description: Updated credit agreement. }
         "401": { description: Backoffice session required. }
+        "403": { description: Secured credit intent header required. }
         "404": { description: Credit agreement not found. }
         "409": { description: Agreement state or collateral balance prevents this operation. }
   /backoffice/v1/referrals:
@@ -3413,7 +3491,7 @@ paths:
         - $ref: "#/components/parameters/UserId"
       responses:
         "200":
-          description: Wallets by asset.
+          description: Spot wallets plus collateral and credit wallets and the current credit request.
           content:
             application/json:
               schema:
@@ -3423,6 +3501,14 @@ paths:
                     type: array
                     items:
                       $ref: "#/components/schemas/Wallet"
+                  secured_credit:
+                    allOf:
+                      - $ref: "#/components/schemas/SecuredCreditWallets"
+                      - type: object
+                        properties:
+                          request:
+                            type: [object, "null"]
+                            description: The pending request or approved agreement for the wallet owner.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -5339,12 +5425,19 @@ paths:
       operationId: customer_get__wallet
       tags:
         - Customer
-      summary: GET customer /wallet
+      summary: View spot, collateral, and credit wallets
       security:
         - customerBearer: []
       responses:
         "200":
-          description: Successful response
+          description: Spot balances, assets, prices, and secured credit wallets.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secured_credit:
+                    $ref: "#/components/schemas/SecuredCreditWallets"
         "400":
           description: Invalid input
         "401":
@@ -8854,6 +8947,27 @@ components:
         updated_at:
           type: string
           format: date-time
+    SecuredCreditWallets:
+      type: object
+      required: [request_id, collateral, credit]
+      properties:
+        request_id: { type: [string, "null"], format: uuid }
+        collateral:
+          type: array
+          items:
+            type: object
+            required: [asset, locked]
+            properties:
+              asset: { type: string }
+              locked: { type: string }
+        credit:
+          type: array
+          items:
+            type: object
+            required: [asset, approved_limit]
+            properties:
+              asset: { type: string }
+              approved_limit: { type: string }
     Wallet:
       type: object
       properties:

@@ -13,11 +13,14 @@ export default async function securedCreditRoutes(app) {
   app.get('/users/:id/secured-credit/wallets', async (req, reply) => {
     if (!isUUID(req.params.id)) return reply.code(400).send({ error: 'invalid user ID' });
     reply.header('Cache-Control', 'private, no-store');
-    return requests.balances(req.params.id);
+    await app.users.get(req.params.id);
+    return requests.balances(req.params.id, { includeRequest: true });
   });
 
   for (const action of ['approve', 'close']) {
     app.post(`/secured-credit/requests/:id/${action}`, async (req, reply) => {
+      if (req.headers['x-marketbot-intent'] !== 'secured-credit')
+        return reply.code(403).send({ error: 'x-marketbot-intent must be secured-credit' });
       if (!isUUID(req.params.id)) return reply.code(400).send({ error: 'invalid request ID' });
       const actor = `admin:${req.admin.username}`;
       const request = await requests[action](req.params.id, actor);

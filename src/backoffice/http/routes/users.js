@@ -17,6 +17,7 @@
 //   GET    /users/:id/entries                    the ledger (asset, kind, before, limit)
 
 import { normalizeAsset } from '../../../shared/services/wallets.js';
+import { SecuredCreditRequests } from '../../../shared/services/securedCredit.js';
 import { listReservations } from '../../../shared/services/reservations.js';
 import { cancelOpenOrders } from '../../../shared/infrastructure/exchange.js';
 import { exchangeDbError } from '../../../shared/domain/errors.js';
@@ -40,6 +41,7 @@ const actorOf = (req) => `admin:${req.admin.username}`;
 /** @param {import('fastify').FastifyInstance} app */
 export default async function userRoutes(app) {
   const { users, wallets } = app;
+  const securedCredit = new SecuredCreditRequests(app.pg);
 
   app.addHook('onSend', async (req, reply) => {
     reply.header('cache-control', NO_CACHE);
@@ -141,7 +143,11 @@ export default async function userRoutes(app) {
     return {records:rows.slice(0,limit),next_offset:rows.length>limit?offset+limit:null};
   });
 
-  app.get('/users/:id/wallets', async (req) => ({ wallets: await wallets.list(req.params.id) }));
+  app.get('/users/:id/wallets', async (req) => {
+    const spotWallets = await wallets.list(req.params.id);
+    const secured = await securedCredit.balances(req.params.id, { includeRequest: true });
+    return { wallets: spotWallets, secured_credit: secured };
+  });
 
   app.post('/users/:id/wallets', async (req, reply) => {
     const { wallet, created } = await wallets.open(req.params.id, req.body?.asset);
