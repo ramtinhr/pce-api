@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { withTransaction } from '../infrastructure/db.js';
 import { httpError } from '../domain/errors.js';
 
@@ -8,6 +9,25 @@ const levels = [
   { level: 3, name: 'enhanced_review', checks: ['proof_of_address', 'source_of_funds'] },
 ];
 const fields = 'id, user_id, target_level, status, created_at, reviewed_at';
+
+async function identityImage(encoded) {
+  if (typeof encoded !== 'string' || !encoded || encoded.length > 960000)
+    throw httpError(400, 'a government ID image is required');
+  try {
+    const bytes = Buffer.from(encoded, 'base64');
+    if (bytes.toString('base64') !== encoded) throw new Error('invalid encoding');
+    const image = sharp(bytes, { limitInputPixels: 12000000, failOn: 'warning' });
+    const { format, width, height } = await image.metadata();
+    if (!['jpeg', 'png'].includes(format) || Math.min(width, height) < 300)
+      throw new Error('invalid image dimensions or format');
+    const jpeg = await image.rotate().resize(1800, 1800, { fit: 'inside', withoutEnlargement: true })
+      .jpeg({ quality: 90 }).toBuffer();
+    if (jpeg.length > 2097152) throw new Error('image too large');
+    return jpeg;
+  } catch {
+    throw httpError(400, 'invalid government ID image');
+  }
+}
 
 export class Kyc {
   constructor(pg) {
@@ -26,9 +46,10 @@ export class Kyc {
     return { ...user, levels };
   }
 
-  async request(userId, targetLevel) {
+  async request(userId, targetLevel, encoded) {
     if (!Number.isInteger(targetLevel) || targetLevel < 1 || targetLevel > 3)
       throw httpError(400, 'target_level must be 1, 2, or 3');
+    const document = targetLevel === 1 ? await identityImage(encoded) : null;
     return withTransaction(this.pg, async (c) => {
       const { rows: [user] } = await c.query(
         "SELECT kyc_level FROM exchange.users WHERE id=$1 AND status='active' AND NOT is_demo FOR UPDATE",
@@ -37,13 +58,22 @@ export class Kyc {
       if (!user || targetLevel !== user.kyc_level + 1)
         throw httpError(409, 'an active account can request only its next KYC level');
       const { rows: [review] } = await c.query(
-        `INSERT INTO public.marketbot_kyc_reviews (user_id, target_level) VALUES ($1,$2)
+        `INSERT INTO public.marketbot_kyc_reviews (user_id, target_level, identity_image) VALUES ($1,$2,$3)
          ON CONFLICT (user_id) WHERE status='pending' DO NOTHING RETURNING ${fields}`,
-        [userId, targetLevel],
+        [userId, targetLevel, document],
       );
       if (!review) throw httpError(409, 'a verification request is already pending');
       return review;
     });
+  }
+
+  async document(id) {
+    const { rows: [review] } = await this.pg.query(
+      `SELECT identity_image FROM public.marketbot_kyc_reviews
+       WHERE id=$1 AND status='pending' AND target_level=1`, [id],
+    );
+    if (!review?.identity_image) throw httpError(404, 'document unavailable');
+    return Buffer.from(review.identity_image);
   }
 
   async queue(offset) {
@@ -69,11 +99,12 @@ export class Kyc {
          JOIN public.marketbot_kyc_reviews r ON r.user_id=u.id WHERE r.id=$1 FOR UPDATE OF u`, [id],
       );
       const { rows: [review] } = await c.query(
-        `SELECT ${fields} FROM public.marketbot_kyc_reviews WHERE id=$1 FOR UPDATE`, [id],
+        `SELECT ${fields}, identity_image IS NOT NULL AS has_image FROM public.marketbot_kyc_reviews WHERE id=$1 FOR UPDATE`, [id],
       );
       if (!review) throw httpError(404, 'verification request not found');
       if (review.status !== 'pending') throw httpError(409, 'verification request has already been reviewed');
       if (decision === 'approved') {
+        if (review.target_level === 1 && !review.has_image) throw httpError(409, 'missing government ID');
         if (!Array.isArray(checks) || !levels[review.target_level].checks.every((check) => checks.includes(check)))
           throw httpError(400, 'all required checks must be confirmed');
         const result = await c.query(
@@ -84,7 +115,7 @@ export class Kyc {
         if (!result.rows.length) throw httpError(409, 'account is no longer eligible for this level');
       }
       const { rows: [updated] } = await c.query(
-        `UPDATE public.marketbot_kyc_reviews SET status=$2, reviewer=$3, reason=$4, reviewed_at=now()
+        `UPDATE public.marketbot_kyc_reviews SET identity_image=NULL, status=$2, reviewer=$3, reason=$4, reviewed_at=now()
          WHERE id=$1 RETURNING ${fields}`, [id, decision, actor, reason],
       );
       return updated;

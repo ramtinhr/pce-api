@@ -331,6 +331,16 @@ paths:
               required: [target_level]
               properties:
                 target_level: { type: integer, minimum: 1, maximum: 3 }
+                identity_image:
+                  type: string
+                  contentEncoding: base64
+                  maxLength: 960000
+                  description: Required for level 1. JPEG or PNG with each side at least 300 pixels.
+              if:
+                properties:
+                  target_level: { const: 1 }
+              then:
+                required: [identity_image]
       responses:
         "201": { description: Verification request created. }
         "401": { description: Customer session required. }
@@ -345,6 +355,23 @@ paths:
       responses:
         "200": { description: Pending reviews. }
         "401": { description: Backoffice session required. }
+  /backoffice/v1/kyc/reviews/{id}/document:
+    get:
+      operationId: getKycIdentityImage
+      tags: [Users]
+      summary: View a pending level 1 identity document
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Private identity image available until a decision.
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        "401": { description: Backoffice session required. }
+        "404": { description: Document unavailable. }
   /backoffice/v1/kyc/reviews/{id}/decision:
     post:
       operationId: decideKycReview
@@ -3397,7 +3424,6 @@ paths:
             schema:
               $ref: "#/components/schemas/UserProfile"
             example:
-              kyc_level: 1
               note: Verified by phone on 2026-10-01
       responses:
         "200":
@@ -8849,10 +8875,6 @@ components:
             - "null"
           format: date
           description: A past date.
-        kyc_level:
-          type: integer
-          minimum: 0
-          maximum: 3
         note:
           type:
             - string
