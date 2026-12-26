@@ -1,3 +1,4 @@
+import { requireAccess } from './accountPolicy.js';
 import { withTransaction } from '../infrastructure/db.js';
 import { Wallets } from './auction-wallets.js';
 import { httpError } from '../domain/errors.js';
@@ -31,6 +32,7 @@ export class SecuredCreditRequests {
   }
 
   async submit(userId, body) {
+    await requireAccess(this.pg, userId, 'credit');
     const requestedCredit = amountString(body?.requested_credit);
     const proposedCollateral = amountString(body?.proposed_collateral);
     if (!requestedCredit || !proposedCollateral)
@@ -105,6 +107,7 @@ export class SecuredCreditRequests {
         [user_id],
       );
       if (!active.rows.length) throw httpError(409, 'an active real account is required');
+      await requireAccess(c, user_id, 'credit');
       await this.wallets.move(c, 'freeze', user_id, collateral_asset, proposed_collateral, {
         referenceType: 'credit_collateral', referenceId: id, actor, reason: 'Collateral pledged for secured credit',
       });

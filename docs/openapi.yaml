@@ -305,6 +305,72 @@ x-tagGroups:
     tags:
       - Compatibility
 paths:
+  /v1/account-policy:
+    get:
+      operationId: customerAccountPolicy
+      tags: [Customer]
+      summary: View effective access, funding fees and remaining allowances
+      description: Asset amounts are decimal strings. Null limits are uncapped by tier. The VIP rate applies within KYC ceilings. Crypto withdrawals also have a shared USDT limit.
+      security:
+        - customerBearer: []
+      responses:
+        "200": { description: Effective trading rates and funding rules by asset. }
+        "401": { description: Customer session required. }
+  /backoffice/v1/users/{id}/account-policy:
+    get:
+      operationId: adminCustomerAccountPolicy
+      tags: [Users]
+      summary: Inspect a customer's effective limits and fees
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200": { description: Effective account rules and allowances. }
+        "401": { description: Backoffice session required. }
+        "404": { description: Unknown customer. }
+  /backoffice/v1/account-policy:
+    get:
+      operationId: listAccountPolicies
+      tags: [Users]
+      summary: List configured KYC and VIP rules and supported assets
+      security:
+        - sessionCookie: []
+      responses:
+        "200": { description: Supported assets and configured rules. }
+        "401": { description: Backoffice session required. }
+    put:
+      operationId: saveAccountPolicy
+      tags: [Users]
+      summary: Set permissions and limits for one tier and operation
+      description: Use an asset symbol for funding and * for trading or secured credit. Daily and monthly use rolling 24-hour and 30-day windows. VIP values inherit standard when null. Withdrawal fees are additional and refunded on cancellation or rejection. Deposit fees reduce the credit.
+      security:
+        - sessionCookie: []
+      parameters:
+        - { name: x-marketbot-intent, in: header, required: true, schema: { type: string, const: account-policy } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scope, tier, operation, asset, enabled, per_transaction, daily, monthly, fee_bps]
+              properties:
+                scope: { type: string, enum: [kyc, vip] }
+                tier: { type: string, description: KYC level or VIP group code. }
+                operation: { type: string, enum: [deposit, withdrawal, trade, credit] }
+                asset: { type: string }
+                enabled: { type: boolean }
+                per_transaction: { type: [string, "null"] }
+                daily: { type: [string, "null"] }
+                monthly: { type: [string, "null"] }
+                fee_bps: { type: [integer, "null"], minimum: 0, maximum: 9999 }
+      responses:
+        "200": { description: Updated rule. }
+        "400": { description: Invalid rule. }
+        "401": { description: Backoffice session required. }
+        "403": { description: Account policy intent required. }
+        "404": { description: Unknown group. }
   /v1/kyc:
     get:
       operationId: getCustomerKyc

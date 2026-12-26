@@ -38,6 +38,8 @@ END $$;
 
 GRANT SELECT, INSERT, UPDATE ON public.marketbot_kyc_reviews TO marketbot_api_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.marketbot_secured_credit_positions TO marketbot_api_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.marketbot_account_rules TO marketbot_api_runtime;
+GRANT SELECT ON public.marketbot_funding_history TO marketbot_api_runtime;
 GRANT SELECT ON public.marketbot_user_trading_fees TO marketbot_api_runtime;
 GRANT SELECT, INSERT, UPDATE ON public.marketbot_fee_groups TO marketbot_api_runtime;
 GRANT UPDATE(fee_discount_bps) ON public.marketbot_referral_codes TO marketbot_api_runtime;

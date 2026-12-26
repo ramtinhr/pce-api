@@ -74,7 +74,7 @@ export class CryptoFunding {
     return {asset:asset.asset,network:asset.network,address:address.address,contract:asset.contract ?? null,destination_tag:null};
   }
   async deposits(userId) {
-    return {deposits:(await this.pg.query(`SELECT id,asset,network,tx_id,address,trim_scale(amount)::text AS amount,status,created_at
+    return {deposits:(await this.pg.query(`SELECT id,asset,network,tx_id,address,trim_scale(amount)::text AS amount,trim_scale(platform_fee)::text AS platform_fee,trim_scale(amount-platform_fee)::text AS net_amount,status,created_at
       FROM public.marketbot_crypto_deposits WHERE user_id=$1 ORDER BY created_at DESC,id LIMIT 100`,[userId])).rows};
   }
   async deposit(userId,body,key) {
@@ -86,7 +86,7 @@ export class CryptoFunding {
       await c.query("SET LOCAL lock_timeout = '5s'");
       await this.active(c,userId);
       // Persisted successes are returned without depending on external nodes on retry.
-      const known = (await c.query(`SELECT id,asset,network,tx_id,address,trim_scale(amount)::text AS amount,status,created_at
+      const known = (await c.query(`SELECT id,asset,network,tx_id,address,trim_scale(amount)::text AS amount,trim_scale(platform_fee)::text AS platform_fee,trim_scale(amount-platform_fee)::text AS net_amount,status,created_at
         FROM public.marketbot_crypto_deposits WHERE user_id=$1 AND network=$2 AND asset=$3 AND tx_id=$4`,[userId,asset.network,asset.asset,txId])).rows[0];
       if (known) return {deposit:known};
       // Use this transaction's connection; do not acquire a second connection under load.
@@ -97,12 +97,12 @@ export class CryptoFunding {
       const evidence = await this.verifier.verify(asset,txId,address.address);
       if (evidence.timestamp < Math.floor(new Date(address.created_at).getTime()/1000)) throw httpError(422,'transaction predates your assigned deposit address');
       const id = randomUUID();
-      await c.query(`INSERT INTO public.marketbot_crypto_deposits(id,user_id,asset,network,tx_id,wallet_id,address,amount,evidence)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[id,userId,asset.asset,asset.network,txId,address.wallet_id,address.address,evidence.amount,JSON.stringify(evidence)]);
+      const { rows: [credited] } = await c.query(`INSERT INTO public.marketbot_crypto_deposits(id,user_id,asset,network,tx_id,wallet_id,address,amount,evidence)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING trim_scale(amount-platform_fee)::text AS net`,[id,userId,asset.asset,asset.network,txId,address.wallet_id,address.address,evidence.amount,JSON.stringify(evidence)]);
       await this.claimTransfers(c,asset.network,txId,evidence,id,'deposit_id');
       await c.query('INSERT INTO exchange.wallets(user_id,asset) VALUES($1,$2) ON CONFLICT DO NOTHING',[userId,asset.asset]);
-      await this.movement(c,{id,user_id:userId,asset:asset.asset,amount:evidence.amount},'credit','system:crypto-verifier','confirmed blockchain deposit');
-      const deposit = (await c.query(`SELECT id,asset,network,tx_id,address,trim_scale(amount)::text AS amount,status,created_at
+      await this.movement(c,{id,user_id:userId,asset:asset.asset,amount:credited.net},'credit','system:crypto-verifier','confirmed blockchain deposit');
+      const deposit = (await c.query(`SELECT id,asset,network,tx_id,address,trim_scale(amount)::text AS amount,trim_scale(platform_fee)::text AS platform_fee,trim_scale(amount-platform_fee)::text AS net_amount,status,created_at
         FROM public.marketbot_crypto_deposits WHERE id=$1`,[id])).rows[0];
       return {deposit};
     });
