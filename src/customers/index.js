@@ -36,8 +36,8 @@ export default async function customersModule(app, { auth }) {
   const requireCustomer = customerGuard(auth);
   const kyc = new Kyc(app.pg);
   app.get("/kyc", { preHandler: requireCustomer }, (req) => kyc.status(req.customer.id));
-  app.post("/kyc/requests", { preHandler: requireCustomer, bodyLimit: 4096 }, async (req, reply) =>
-    reply.code(201).send({ review: await kyc.request(req.customer.id, req.body?.target_level) }),
+  app.post("/kyc/requests", { preHandler: requireCustomer, bodyLimit: 1000000 }, async (req, reply) =>
+    reply.code(201).send({ review: await kyc.request(req.customer.id, req.body?.target_level, req.body?.identity_image) }),
   );
   await app.register(authRoutes, { auth, requireCustomer });
   await app.register(securedCreditRoutes, { requireCustomer });

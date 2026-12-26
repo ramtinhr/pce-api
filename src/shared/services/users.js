@@ -97,10 +97,6 @@ const FIELDS = {
     if (!isPastDate(s)) throw httpError(400, 'birth_date must be a past date as YYYY-MM-DD');
     return s;
   },
-  kyc_level: (v) => {
-    if (!Number.isInteger(v) || v < 0 || v > 3) throw httpError(400, 'kyc_level must be 0, 1, 2 or 3');
-    return v;
-  },
   note: (v) => text('note', v, NOTE_MAX),
 };
 

@@ -26,6 +26,7 @@ const migrations = [
   ['022_trading_fee_groups', new URL('../../../migrations/022_trading_fee_groups.sql', import.meta.url)],
   ['023_secured_credit_wallets', new URL('../../../migrations/023_secured_credit_wallets.sql', import.meta.url)],
   ['024_customer_kyc', new URL('../../../migrations/024_customer_kyc.sql', import.meta.url)],
+  ['025_kyc_identity_image', new URL('../../../migrations/025_kyc_identity_image.sql', import.meta.url)],
 ];
 export async function migrateFinancialSchema(pool) {
   return withTransaction(pool, async c => {

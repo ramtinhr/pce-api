@@ -120,9 +120,11 @@ test('users are created, found, edited, and their contact details stay unique', 
   assert.equal(res.body.total, 1);
   assert.equal(res.body.users[0].id, sara.id);
 
-  res = await call('PATCH', `/users/${sara.id}`, { kyc_level: 2, phone: null, birth_date: '1990-05-17' });
+  res = await call('PATCH', `/users/${sara.id}`, { kyc_level: 2 });
+  assert.equal(res.status, 400);
+  res = await call('PATCH', `/users/${sara.id}`, { phone: null, birth_date: '1990-05-17' });
   assert.equal(res.status, 200);
-  assert.equal(res.body.user.kyc_level, 2);
+  assert.equal(res.body.user.kyc_level, 0);
   assert.equal(res.body.user.phone, null);
   assert.equal(res.body.user.birth_date, '1990-05-17');
 

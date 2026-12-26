@@ -9,6 +9,13 @@ export default async function kycRoutes(app) {
       return reply.code(400).send({ error: 'invalid offset' });
     return kyc.queue(offset);
   });
+  app.get('/kyc/reviews/:id/document', async (req, reply) => {
+    if (!isUUID(req.params.id)) return reply.code(400).send({ error: 'invalid review ID' });
+    reply.header('Cache-Control', 'private, no-store');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Cross-Origin-Resource-Policy', 'same-site');
+    return reply.type('image/jpeg').send(await kyc.document(req.params.id));
+  });
   app.post('/kyc/reviews/:id/decision', { bodyLimit: 4096 }, async (req, reply) => {
     if (req.headers['x-marketbot-intent'] !== 'kyc-review')
       return reply.code(403).send({ error: 'KYC review intent required' });
