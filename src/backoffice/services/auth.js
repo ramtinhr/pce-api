@@ -1,3 +1,5 @@
+import { authenticatorSettings, verifyAuthenticator } from '../../shared/services/authenticator.js';
+import { withTransaction } from '../../shared/infrastructure/db.js';
 import { normalizeUsername, usernameProblem } from '../../shared/domain/identity.js';
 export { normalizeUsername, usernameProblem, USERNAME_RE } from '../../shared/domain/identity.js';
 // Dashboard login: admin accounts and their sessions, both in Postgres.
@@ -139,7 +141,7 @@ export class AuthStore {
   }
 
   /** A new session for a correct username and password, or null. */
-  async login(rawUsername, password, { ip = null, userAgent = null } = {}) {
+  async login(rawUsername, password, { ip = null, userAgent = null, authenticatorCode } = {}) {
     await this.ready();
     const username = normalizeUsername(rawUsername);
     const { rows } = await this.pg.query('SELECT id, username, password_hash FROM dashboard_admins WHERE username = $1', [username]);
@@ -147,19 +149,32 @@ export class AuthStore {
     const ok = await verifyPassword(String(password), admin ? admin.password_hash : await DUMMY_HASH);
     if (!admin || !ok) return null;
 
-    const token = crypto.randomBytes(32).toString('base64url');
-    await this.pg.query(
-      `INSERT INTO dashboard_sessions (token_hash, admin_id, expires_at, ip, user_agent)
-       VALUES ($1, $2, now() + ($3::float8 * interval '1 millisecond'), $4, $5)`,
-      [sha256(token), admin.id, this.ttlMs, ip, userAgent ? String(userAgent).slice(0, 300) : null],
-    );
-    await this.pg.query('UPDATE dashboard_admins SET last_login_at = now() WHERE id = $1', [admin.id]);
-    // Expired rows are only ever read past; clear them while here.
-    await this.pg.query(
-      `DELETE FROM dashboard_sessions WHERE expires_at < now() OR last_seen_at < now() - ($1::float8 * interval '1 millisecond')`,
-      [this.idleMs],
-    );
-    return { token, admin: { id: Number(admin.id), username: admin.username } };
+    return withTransaction(this.pg, async (db) => {
+      const factor = await verifyAuthenticator(db, 'admin', admin.id, authenticatorCode);
+      if (factor) return { factor };
+      const token = crypto.randomBytes(32).toString('base64url');
+      await db.query(
+        `INSERT INTO dashboard_sessions (token_hash, admin_id, expires_at, ip, user_agent)
+         VALUES ($1, $2, now() + ($3::float8 * interval '1 millisecond'), $4, $5)`,
+        [sha256(token), admin.id, this.ttlMs, ip, userAgent ? String(userAgent).slice(0, 300) : null],
+      );
+      await db.query('UPDATE dashboard_admins SET last_login_at = now() WHERE id = $1', [admin.id]);
+      // Expired rows are only ever read past; clear them while here.
+      await db.query(
+        `DELETE FROM dashboard_sessions WHERE expires_at < now() OR last_seen_at < now() - ($1::float8 * interval '1 millisecond')`,
+        [this.idleMs],
+      );
+      return { token, admin: { id: Number(admin.id), username: admin.username } };
+    });
+  }
+
+  async settings(admin, action, code, password) {
+    if (action) {
+      const { rows } = await this.pg.query('SELECT password_hash FROM dashboard_admins WHERE id=$1', [admin.id]);
+      if (typeof password !== 'string' || password.length > 1024 || !rows[0] || !await verifyPassword(password, rows[0].password_hash))
+        throw Object.assign(new Error('Current password is incorrect'), { statusCode: 400 });
+    }
+    return authenticatorSettings(this.pg, 'admin', admin.id, admin.username, action, code);
   }
 
   async logout(token) {

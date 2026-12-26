@@ -1103,6 +1103,93 @@ paths:
                   redis: connect ECONNREFUSED 127.0.0.1:6379
                   bot: not publishing
                   exchange: KAFKA_BROKERS is not set
+  /backoffice/v1/settings/security:
+    get:
+      operationId: adminAuthenticatorStatus
+      tags: [Authentication]
+      summary: Status Google Authenticator
+      responses:
+        "200":
+          description: Enrollment status and setup availability.
+        "401":
+          description: Session required.
+  /backoffice/v1/settings/security/setup:
+    post:
+      operationId: adminAuthenticatorSetup
+      tags: [Authentication]
+      summary: Setup Google Authenticator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string }
+      responses:
+        "200":
+          description: Temporary setup key and otpauth URI.
+        "401":
+          description: Session required.
+        "400":
+          description: Invalid password or authenticator code.
+        "409":
+          description: Enrollment state prevents this action.
+        "429":
+          description: Too many attempts.
+  /backoffice/v1/settings/security/enable:
+    post:
+      operationId: adminAuthenticatorEnable
+      tags: [Authentication]
+      summary: Enable Google Authenticator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, code]
+              properties:
+                password: { type: string }
+                code: { type: string }
+      responses:
+        "200":
+          description: Authenticator enabled.
+        "401":
+          description: Session required.
+        "400":
+          description: Invalid password or authenticator code.
+        "409":
+          description: Enrollment state prevents this action.
+        "429":
+          description: Too many attempts.
+  /backoffice/v1/settings/security/disable:
+    post:
+      operationId: adminAuthenticatorDisable
+      tags: [Authentication]
+      summary: Disable Google Authenticator
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, code]
+              properties:
+                password: { type: string }
+                code: { type: string }
+      responses:
+        "200":
+          description: Authenticator disabled.
+        "401":
+          description: Session required.
+        "400":
+          description: Invalid password or authenticator code.
+        "409":
+          description: Enrollment state prevents this action.
+        "429":
+          description: Too many attempts.
   /backoffice/v1/auth/login:
     post:
       operationId: login
@@ -1135,6 +1222,9 @@ paths:
                   type: string
                   format: password
                   example: correct horse battery staple
+                authenticator_code:
+                  type: string
+                  description: Required for enrolled administrators.
       responses:
         "200":
           description: Signed in.
@@ -5305,13 +5395,97 @@ paths:
           application/json:
             schema:
               type: object
+  /v1/settings/security:
+    get:
+      operationId: customerAuthenticatorStatus
+      tags: [Customer]
+      summary: Status Google Authenticator
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Enrollment status and setup availability.
+        "401":
+          description: Session required.
+  /v1/settings/security/setup:
+    post:
+      operationId: customerAuthenticatorSetup
+      tags: [Customer]
+      summary: Setup Google Authenticator
+      security:
+        - customerBearer: []
+      responses:
+        "200":
+          description: Temporary setup key and otpauth URI.
+        "401":
+          description: Session required.
+        "400":
+          description: Invalid password or authenticator code.
+        "409":
+          description: Enrollment state prevents this action.
+        "429":
+          description: Too many attempts.
+  /v1/settings/security/enable:
+    post:
+      operationId: customerAuthenticatorEnable
+      tags: [Customer]
+      summary: Enable Google Authenticator
+      security:
+        - customerBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "200":
+          description: Authenticator enabled.
+        "401":
+          description: Session required.
+        "400":
+          description: Invalid password or authenticator code.
+        "409":
+          description: Enrollment state prevents this action.
+        "429":
+          description: Too many attempts.
+  /v1/settings/security/disable:
+    post:
+      operationId: customerAuthenticatorDisable
+      tags: [Customer]
+      summary: Disable Google Authenticator
+      security:
+        - customerBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string }
+      responses:
+        "200":
+          description: Authenticator disabled.
+        "401":
+          description: Session required.
+        "400":
+          description: Invalid password or authenticator code.
+        "409":
+          description: Enrollment state prevents this action.
+        "429":
+          description: Too many attempts.
   /v1/auth/web/verify:
     post:
       operationId: customer_post__auth_web_verify
       tags:
         - Customer
       summary: Verify a login code for an existing customer
-      description: Returns signup_required after a valid code if the phone has no account.
+      description: Returns signup_required for an unregistered phone, or authenticator_required for an enrolled account when a second code is needed.
       security: []
       responses:
         "200":
@@ -5328,6 +5502,10 @@ paths:
           application/json:
             schema:
               type: object
+              properties:
+                challenge_id: { type: string }
+                code: { type: string }
+                authenticator_code: { type: string }
   /v1/auth/signup/phone/send:
     post:
       operationId: sendSignupPhoneCode

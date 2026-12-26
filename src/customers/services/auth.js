@@ -1,3 +1,4 @@
+import { authenticatorSettings, verifyAuthenticator } from '../../shared/services/authenticator.js';
 import { SmsChallenges } from './sms-challenges.js';
 import crypto from 'node:crypto';
 import { httpError } from '../domain/errors.js';
@@ -40,11 +41,12 @@ function signupEmail(rawEmail) {
 export class CustomerAuth extends SmsChallenges {
   constructor(pg, { withdrawalSms, ...options } = {}) {
     super(pg, options);
+    this.pg = pg;
     this.withdrawalSms = withdrawalSms ?? this.sms;
   }
 
-  verify(id, rawCode) {
-    return this.#verifyPhone(id, rawCode, 'login');
+  verify(id, rawCode, authenticatorCode) {
+    return this.#verifyPhone(id, rawCode, 'login', authenticatorCode);
   }
 
   sendSignupPhone(phone, ip) {
@@ -55,7 +57,7 @@ export class CustomerAuth extends SmsChallenges {
     return this.#verifyPhone(id, rawCode, 'signup');
   }
 
-  async #verifyPhone(id, rawCode, purpose) {
+  async #verifyPhone(id, rawCode, purpose, authenticatorCode) {
     this.requireConfigured();
     const code = normalizeCode(purpose === 'login' && Number.isInteger(rawCode) ? String(rawCode) : rawCode);
     if (
@@ -81,6 +83,13 @@ export class CustomerAuth extends SmsChallenges {
         await transaction.verifySignupPhone(otp.id, hash(token));
         return { result: { signup_token: token, expires_in: 600 } };
       }
+      if (purpose === 'login' && user?.status === 'active' && this.pg) {
+        const factor = await verifyAuthenticator(transaction.client, 'customer', user.id, authenticatorCode);
+        if (factor) {
+          if (authenticatorCode) await transaction.recordFailure(id);
+          return { failure: factor };
+        }
+      }
       await transaction.consumeChallenge(otp.id);
       if (purpose === 'signup' || !user)
         return { failure: purpose === 'signup' ? 'account_exists' : 'signup_required' };
@@ -93,6 +102,10 @@ export class CustomerAuth extends SmsChallenges {
     if (outcome.failure)
       throw httpError(400, outcome.failure, 'code could not be verified');
     return outcome.result;
+  }
+
+  settings(user, action, code) {
+    return authenticatorSettings(this.pg, 'customer', user.id, user.phone, action, code);
   }
 
   async completeSignup(body) {
