@@ -496,3 +496,25 @@ IRT spot and auction fills in the last 720 hours, excluding self-trades. The def
 fee trigger sees fills in the current transaction, including the qualifying fill.
 Backoffice Customers → Wallets can pin any group, including Standard. Select automatic
 assignment to clear the pin. VIP assignments cannot lift a KYC restriction.
+
+### Google Authenticator
+
+Run `npm run migrate` before deploying this API version. Configure
+`PCE_AUTHENTICATOR_KEY` as a stable, secret, 32-byte value encoded as 64 hex
+characters on every API instance. For deployment, generate it with
+`openssl rand -hex 32` and store it in the API secret manager. Keep a secure
+backup. Changing the key without migrating enrolled secrets prevents those
+accounts from using their authenticator.
+
+For GitHub Actions deployments, update the existing multiline `API_ENV`
+Actions secret in the API repository. Preserve every existing entry and add
+`PCE_AUTHENTICATOR_KEY=<your generated key>` as its own line. The deployment
+workflow already reads `API_ENV` and passes it to the API service. A separate
+Actions secret is unnecessary. Use the same key on subsequent deployments.
+
+
+Customers enroll from Account and Security, and administrators enroll from
+Account Security in the backoffice. The customer flow retains SMS verification.
+The admin flow retains password verification. Both require the authenticator
+before creating a new session when it is enabled. Keep the authenticator's
+account backup available. This release has no self-service recovery codes.

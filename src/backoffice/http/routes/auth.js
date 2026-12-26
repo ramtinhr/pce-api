@@ -22,7 +22,7 @@ export function publicAuthRoutes({ auth, throttle = new LoginThrottle() }) {
   return async (app) => {
     app.post('/auth/login', async (req, reply) => {
       reply.header('cache-control', NO_CACHE);
-      const { username, password } = req.body || {};
+      const { username, password, authenticator_code } = req.body || {};
       if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
         return reply.code(400).send({ error: 'username and password are required' });
       }
@@ -31,11 +31,15 @@ export function publicAuthRoutes({ auth, throttle = new LoginThrottle() }) {
         return reply.code(429).header('retry-after', String(wait))
           .send({ error: 'too many failed attempts - try again later', retry_after: wait });
       }
-      const session = await auth.login(username, password, { ip: req.ip, userAgent: req.headers['user-agent'] });
+      const session = await auth.login(username, password, { ip: req.ip, userAgent: req.headers['user-agent'], authenticatorCode: authenticator_code });
       if (!session) {
         throttle.fail(req.ip, username);
         req.log.warn({ username: String(username).slice(0, 64), ip: req.ip }, 'dashboard login failed');
         return reply.code(401).send({ error: INVALID });
+      }
+      if (session.factor) {
+        if (authenticator_code) throttle.fail(req.ip, username);
+        return reply.code(400).send({ error: session.factor, code: session.factor });
       }
       throttle.succeed(req.ip, username);
       req.log.info({ username: session.admin.username, ip: req.ip }, 'dashboard login');
@@ -60,6 +64,12 @@ export function authRoutes({ auth }) {
     });
 
     app.get('/auth/me', async (req) => ({ admin: { id: req.admin.id, username: req.admin.username } }));
+
+    app.get('/settings/security', (req) => auth.settings(req.admin));
+    for (const action of ['setup', 'enable', 'disable']) {
+      app.post('/settings/security/' + action, { bodyLimit: 4096 }, (req) =>
+        auth.settings(req.admin, action, req.body?.code, req.body?.password));
+    }
 
     app.post('/auth/password', async (req) => {
       const { current_password: current, new_password: next } = req.body || {};
