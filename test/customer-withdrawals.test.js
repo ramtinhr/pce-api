@@ -1,3 +1,4 @@
+import { enrollCustomer } from './customerFactor.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -102,5 +103,16 @@ test('customer fiat withdrawal lifecycle protects OTP, ownership and reserved fu
     const response = await app.inject({url:'/v1/wallet/withdrawals',headers:{authorization:`Bearer ${session.token}`}});
     assert.equal(response.statusCode,200);
     assert.equal(response.json().withdrawals.length,4);
+  });
+  await t.test('enrolled customers need both codes for the same withdrawal', async () => {
+    const nextCode = await enrollCustomer(t, pg, customer.id);
+    await pg.query("UPDATE marketbot_withdrawal_challenges SET created_at=now()-interval '2 hours'");
+    await service.sendCode(customer,'127.0.0.1',body());
+    const before = await balances();
+    await assert.rejects(service.create(customer,body()), {code:'authenticator_required'});
+    await assert.rejects(service.create(customer,{...body(),authenticator_code:'bad'}), {code:'authenticator_invalid'});
+    assert.deepEqual(await balances(),before);
+    const result = await service.create(customer,{...body(),authenticator_code:nextCode()});
+    assert.ok(result.withdrawal.id);
   });
 });

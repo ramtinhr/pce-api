@@ -1,3 +1,4 @@
+import { enrollCustomer } from './customerFactor.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -56,12 +57,21 @@ test('customer crypto funding: exact credits, isolation, reservations, payout pr
     assert.equal((await balance()).available,'1.000000000000000001');
     await pg.query('ALTER TABLE exchange.wallet_entries DROP CONSTRAINT test_credit_failure');
   });
-  let w;
+  let w, nextCode;
   await t.test('withdrawal reserves exact funds; users cannot cancel someone else',async()=>{
     await resetLimit();
     const body={asset:'USDT',network:'BEP20',amount:'0.500000000000000001',destination:'0x'+'d'.repeat(40)};
     const key=randomUUID();
-    w=(await service.withdraw(user,body,key)).withdrawal;
+    await assert.rejects(service.withdraw(user,body,key),{code:'authenticator_not_enabled'});
+    nextCode = await enrollCustomer(t, pg, user);
+    await assert.rejects(service.withdraw(user,body,key),{code:'authenticator_required'});
+    await assert.rejects(service.withdraw(user,{...body,authenticator_code:'bad'},key),{code:'authenticator_invalid'});
+    assert.equal((await balance()).frozen,'0.000000000000000000');
+    await resetLimit();
+    const authenticator_code = nextCode();
+    w=(await service.withdraw(user,{...body,authenticator_code},key)).withdrawal;
+    await assert.rejects(service.withdraw(user,{...body,authenticator_code},randomUUID()),{code:'authenticator_invalid'});
+    body.authenticator_code = nextCode();
     assert.deepEqual(await service.withdraw(user,body,key),wire({withdrawal:w}));
     assert.equal((await balance()).available,'0.500000000000000000');
     assert.equal((await balance()).frozen,'0.500000000000000001');
@@ -78,7 +88,7 @@ test('customer crypto funding: exact credits, isolation, reservations, payout pr
   });
   await t.test('processing cannot refund; paid requires exact payout and cannot reuse proof',async()=>{
     await resetLimit();
-    w=(await service.withdraw(user,{asset:'USDT',network:'BEP20',amount:'1.000000000000000001',destination:'0x'+'d'.repeat(40)},randomUUID())).withdrawal;
+    w=(await service.withdraw(user,{authenticator_code:nextCode(),asset:'USDT',network:'BEP20',amount:'1.000000000000000001',destination:'0x'+'d'.repeat(40)},randomUUID())).withdrawal;
     const before=w;
     await pg.query("UPDATE exchange.users SET status='suspended' WHERE id=$1",[user]);
     await assert.rejects(service.review(w.id,'approve',reviewBody(w),'admin:test',randomUUID()),{statusCode:403});

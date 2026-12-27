@@ -1,3 +1,4 @@
+import { verifyAuthenticator } from './authenticator.js';
 import { payoutIntent, validatePayoutSettings } from '../infrastructure/blockchain/payoutPolicy.js';
 import { CryptoPayoutRepository } from '../repositories/cryptoPayouts.js';
 import { lstat } from 'node:fs/promises';
@@ -145,7 +146,7 @@ export class CryptoFunding {
       ORDER BY w.created_at DESC,w.id LIMIT 100`,[userId ?? null,query.status ?? null])).rows};
   }
   async withdraw(userId,body,key) {
-    fields(body,['asset','network','amount','destination','destination_tag']);
+    fields(body,['asset','network','amount','destination','destination_tag','authenticator_code']);
     const asset = cryptoAsset(body.asset,body.network);
     if (!this.verifier.enabled(asset.network)) throw httpError(503,'withdrawals are not enabled for this network');
     amountToUnits(body.amount,asset.decimals);
@@ -159,12 +160,15 @@ export class CryptoFunding {
     const destination = ['ERC20','BEP20'].includes(asset.network) ? body.destination.toLowerCase() : body.destination;
     const tag = body.destination_tag;
     if (tag !== undefined && (asset.network !== 'XRP' || typeof tag !== 'string' || !/^\d{1,10}$/.test(tag) || BigInt(tag) > 4294967295n)) throw httpError(400,'destination_tag must be an XRP uint32 string');
-    const payload = {userId,...body,amount:canonicalAmount(body.amount),destination,destination_tag:tag === undefined ? null : BigInt(tag).toString()};
+    // A new code on retry must identify the same withdrawal.
+    const payload = {userId,asset:body.asset,network:body.network,amount:canonicalAmount(body.amount),destination,destination_tag:tag === undefined ? null : BigInt(tag).toString()};
     requestKey(key);
     await this.throttle(userId);
     const outcome = await this.requests.atomic(key,'crypto.withdraw',payload,async c => {
       await c.query("SET LOCAL lock_timeout = '5s'");
       await this.active(c,userId,true);
+      const factor = await verifyAuthenticator(c, 'customer', userId, body.authenticator_code, { required: true });
+      if (factor) throw httpError(400, factor, { code: factor });
       const valuation=await this.valuation.quote(asset,amountToUnits(payload.amount,asset.decimals));
       await enforceUserWithdrawalLimit(c,userId,valuation.value);
       // Custody-owned destinations are not withdrawals: prevent paying ourselves

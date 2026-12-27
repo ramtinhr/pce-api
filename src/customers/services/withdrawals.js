@@ -7,6 +7,7 @@ import { httpError } from '../domain/errors.js';
 
 function normalizeRequest(body, requireCode = true) {
   const allowed = ['asset','amount','network','code','destination','beneficiary_name','recipient_type','bank_account_id'];
+  if (requireCode) allowed.push('authenticator_code');
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => !allowed.includes(key)))
     throw httpError(400,'invalid_withdrawal','unknown withdrawal field');
   if (body.asset !== 'IRT' || body.network != null)
@@ -59,7 +60,7 @@ export class CustomerWithdrawals {
     const result = await this.repository.transaction(async client => {
       await this.repository.activeCustomer(client, customer);
       await this.resolveRecipient(client, customer, request);
-      const failure = await this.otp.verify(client, customer, body.code, request);
+      const failure = await this.otp.verify(client, customer, body.code, request, body.authenticator_code);
       if (failure) return { failure };
       const withdrawal = await this.repository.create(client, customer.id, randomUUID(), request);
       // Customer withdrawals require an active wallet; admin review can release
