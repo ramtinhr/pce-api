@@ -6202,7 +6202,12 @@ paths:
                 - network
                 - amount
                 - destination
+                - authenticator_code
               properties:
+                authenticator_code:
+                  type: string
+                  pattern: ^[0-9]{6}$
+                  description: Fresh authenticator code. Retry the same instruction with the same idempotency key.
                 asset: *a1
                 network: *a2
                 amount:
@@ -6513,6 +6518,10 @@ paths:
                 code:
                   type: string
                   pattern: ^[0-9]{6}$
+                authenticator_code:
+                  type: string
+                  pattern: ^[0-9]{6}$
+                  description: Required in addition to the SMS code when an authenticator is enabled.
                 network:
                   type: "null"
                 recipient_type:

@@ -1,3 +1,4 @@
+import { enrollCustomer } from './customerFactor.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -45,11 +46,12 @@ test('per-user daily budget is shared across networks/assets, survives retries a
     await db.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)',[id,id]);
     for(const asset of ['USDT','USDC'])await db.query('INSERT INTO exchange.wallets(user_id,asset,available) VALUES($1,$2,10000)',[id,asset]);
   }
+  const nextCode = await enrollCustomer(t, db, user);
   const funding=new CryptoFunding(db,{}, {verifier:{enabled:()=>true},validateAddress:async()=>true,
     valuation:new WithdrawalValuation({get:async()=>({venue:ticker('1')})},{clock:()=>now})});
   // Isolate financial limits from the independent six-attempts/minute abuse throttle.
   funding.throttle=async()=>{};
-  const body=i=>({asset:i%2?'USDC':'USDT',network:i%2?'ERC20':'BEP20',amount:'200',destination:'0x'+'a'.repeat(40)});
+  const body=i=>({authenticator_code:nextCode(),asset:i%2?'USDC':'USDT',network:i%2?'ERC20':'BEP20',amount:'200',destination:'0x'+'a'.repeat(40)});
   const withdrawals=[];
   for(let i=0;i<10;i++){
     const key=randomUUID(),w=(await funding.withdraw(user,body(i),key)).withdrawal;
@@ -61,7 +63,8 @@ test('per-user daily budget is shared across networks/assets, survives retries a
   await assert.rejects(funding.withdraw(user,{...body(0),amount:'0.000000000000000001'},randomUUID()),{statusCode:422});
   assert.equal(await frozen(),before);
   assert.equal((await db.query('SELECT count(*)::int AS n FROM marketbot_crypto_withdrawals WHERE user_id=$1',[user])).rows[0].n,10);
-  assert.ok((await funding.withdraw(other,body(0),randomUUID())).withdrawal.id);
+  const otherCode = await enrollCustomer(t, db, other);
+  assert.ok((await funding.withdraw(other,{...body(0),authenticator_code:otherCode()},randomUUID())).withdrawal.id);
   // Pending requests cannot be stockpiled by aging their creation timestamp.
   await db.query("UPDATE marketbot_crypto_withdrawals SET created_at=now()-interval '2 days' WHERE user_id=$1",[user]);
   await assert.rejects(funding.withdraw(user,body(0),randomUUID()),{statusCode:422});
@@ -74,7 +77,8 @@ test('missing non-USDT price refuses withdrawal without creating a hold',async t
   const db=await exchangeDb();t.after(()=>db.end());const user=randomUUID();
   await db.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)',[user,user]);
   await db.query("INSERT INTO exchange.wallets(user_id,asset,available) VALUES($1,'ETH',1)",[user]);
+  const nextCode = await enrollCustomer(t, db, user);
   const funding=new CryptoFunding(db,{}, {verifier:{enabled:()=>true},validateAddress:async()=>true});
-  await assert.rejects(funding.withdraw(user,{asset:'ETH',network:'ERC20',amount:'0.01',destination:'0x'+'a'.repeat(40)},randomUUID()),{statusCode:503});
+  await assert.rejects(funding.withdraw(user,{authenticator_code:nextCode(),asset:'ETH',network:'ERC20',amount:'0.01',destination:'0x'+'a'.repeat(40)},randomUUID()),{statusCode:503});
   assert.equal((await db.query('SELECT frozen::text FROM exchange.wallets WHERE user_id=$1',[user])).rows[0].frozen,'0.000000000000000000');
 });

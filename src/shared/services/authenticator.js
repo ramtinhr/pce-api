@@ -54,9 +54,9 @@ export async function lockedAuthenticator(db, realm, id) {
   return { identity, record: rows[0] };
 }
 
-export async function verifyAuthenticator(db, realm, id, code) {
+export async function verifyAuthenticator(db, realm, id, code, { required = false } = {}) {
   const { identity, record } = await lockedAuthenticator(db, realm, id);
-  if (!record?.secret) return null;
+  if (!record?.secret) return required ? 'authenticator_not_enabled' : null;
   if (!code) return 'authenticator_required';
   const step = matchingStep(open(record.secret, identity), code, record.last_step);
   if (step === null) return 'authenticator_invalid';

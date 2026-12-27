@@ -1,3 +1,4 @@
+import { enrollCustomer } from './customerFactor.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -26,8 +27,9 @@ test('restricted runtime supports readiness and withdrawals but cannot perform D
   await auth.logout(login.token);
   await new BankAccounts(pg).ready();
   await new Withdrawals(pg).ready();
+  const nextCode = await enrollCustomer(t, pg, user);
   const funding=new CryptoFunding(pg,{}, {verifier:{enabled:()=>true},validateAddress:async()=>true});
-  const w=(await funding.withdraw(user,{asset:'USDT',network:'BEP20',amount:'1',destination:'0x'+'a'.repeat(40)},randomUUID())).withdrawal;
+  const w=(await funding.withdraw(user,{authenticator_code:nextCode(),asset:'USDT',network:'BEP20',amount:'1',destination:'0x'+'a'.repeat(40)},randomUUID())).withdrawal;
   await funding.cancel(user,w.id,randomUUID());
   const allocation=await allocateHdAddress(pg,{walletId:'test-wallet',network:'BTC',ownerId:user},
     async({network,index})=>({...fixtureHdAddress({network,index}),walletId:'test-wallet',scheme:'trust-core-mainnet-v1',identityAddress:'identity'}));

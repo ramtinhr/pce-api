@@ -1,3 +1,4 @@
+import { verifyAuthenticator } from '../../shared/services/authenticator.js';
 import { WithdrawalOtpRepository } from '../repositories/withdrawal-otp.js';
 import crypto from 'node:crypto';
 import { SmsChallenges } from './sms-challenges.js';
@@ -27,7 +28,7 @@ export class WithdrawalOtp {
 
   // Failed guesses are committed by the caller; successful consumption commits
   // together with the withdrawal and its ledger reservation.
-  async verify(client, customer, code, request) {
+  async verify(client, customer, code, request, authenticatorCode) {
     this.sender.requireConfigured();
     const otp = await this.repository.latest(client, customer.phone);
     if (!otp || otp.consumed_at || otp.expired || otp.attempts >= this.sender.maxAttempts)
@@ -41,6 +42,11 @@ export class WithdrawalOtp {
     }
     if (!otp.intent_hash || otp.intent_hash !== this.intentHash(customer, request))
       return 'otp_intent_mismatch';
+    const factor = await verifyAuthenticator(client, 'customer', customer.id, authenticatorCode);
+    if (factor) {
+      if (factor === 'authenticator_invalid') await this.repository.fail(client, otp.id);
+      return factor;
+    }
     await this.repository.consume(client, otp.id);
     return null;
   }

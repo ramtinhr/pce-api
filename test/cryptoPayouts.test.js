@@ -1,3 +1,4 @@
+import { enrollCustomer } from './customerFactor.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
@@ -24,8 +25,9 @@ test('durable payouts reserve until independent confirmation and recover without
     return { amount: '1', units: '1000000000000000000', timestamp: Math.floor(Date.now()/1000),
       block_id: 'block', confirmations: 30, transfers: [{ index: 'log:0', units: '1000000000000000000' }] };
   } };
+  const nextCode = await enrollCustomer(t, pg, user);
   const funding = new CryptoFunding(pg, settings, { verifier, validateAddress: async () => true });
-  const create = async () => (await funding.withdraw(user, {
+  const create = async () => (await funding.withdraw(user, { authenticator_code: nextCode(),
     asset: 'USDT', network: 'BEP20', amount: '1', destination,
   }, randomUUID())).withdrawal;
   let w = await create();
@@ -135,11 +137,12 @@ test('policy failure quarantines the job without broadcasting or releasing funds
   const user = randomUUID();
   await pg.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)', [user, user]);
   await pg.query("INSERT INTO exchange.wallets(user_id,asset,available) VALUES($1,'USDT',10)", [user]);
+  const nextCode = await enrollCustomer(t, pg, user);
   const funding = new CryptoFunding(pg, settings, {
     verifier: { enabled: () => true, verify: async () => assert.fail('must not verify before dispatch') },
     validateAddress: async () => true,
   });
-  let w = (await funding.withdraw(user, { asset: 'USDT', network: 'BEP20', amount: '1', destination }, randomUUID())).withdrawal;
+  let w = (await funding.withdraw(user, { authenticator_code: nextCode(), asset: 'USDT', network: 'BEP20', amount: '1', destination }, randomUUID())).withdrawal;
   w = (await funding.review(w.id, 'approve', { revision: w.revision, reason: 'approved' }, 'admin:test', randomUUID())).withdrawal;
   const worker = new CryptoPayouts({ pg, funding, log: { warn() {} }, signer: {
     prepare: async intent => ({ intentId: intent.id, network: intent.network, txId, feeUnits: '9999999999999999' }),
@@ -160,8 +163,9 @@ test('leases fence stale workers and expired claims preserve the same intent', a
   const user = randomUUID();
   await pg.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1,$2,$2)', [user, user]);
   await pg.query("INSERT INTO exchange.wallets(user_id,asset,available) VALUES($1,'USDT',10)", [user]);
+  const nextCode = await enrollCustomer(t, pg, user);
   const funding = new CryptoFunding(pg, settings, { verifier: { enabled: () => true }, validateAddress: async () => true });
-  const w = (await funding.withdraw(user, { asset: 'USDT', network: 'BEP20', amount: '1', destination }, randomUUID())).withdrawal;
+  const w = (await funding.withdraw(user, { authenticator_code: nextCode(), asset: 'USDT', network: 'BEP20', amount: '1', destination }, randomUUID())).withdrawal;
   await funding.review(w.id, 'approve', { revision: w.revision, reason: 'approved' }, 'admin:test', randomUUID());
   const repo = new CryptoPayoutRepository(pg);
   const first = await repo.claim();
