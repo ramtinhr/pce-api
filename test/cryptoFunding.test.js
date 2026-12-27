@@ -89,6 +89,7 @@ test('customer crypto funding: exact credits, isolation, reservations, payout pr
   await t.test('processing cannot refund; paid requires exact payout and cannot reuse proof',async()=>{
     await resetLimit();
     w=(await service.withdraw(user,{authenticator_code:nextCode(),asset:'USDT',network:'BEP20',amount:'1.000000000000000001',destination:'0x'+'d'.repeat(40)},randomUUID())).withdrawal;
+    answer=evidence(); // Payout evidence must follow the new withdrawal's timestamp.
     const before=w;
     await pg.query("UPDATE exchange.users SET status='suspended' WHERE id=$1",[user]);
     await assert.rejects(service.review(w.id,'approve',reviewBody(w),'admin:test',randomUUID()),{statusCode:403});
