@@ -148,6 +148,21 @@ test('warehouse roles restrict sites, require independent approval and preserve 
   assert.equal((await call(all, path, { ...body, site_id: b, reference: 'forbidden' })).statusCode, 403);
   assert.equal((await call(all, path, { ...body, reference: 'admin-keeper' })).statusCode, 200);
   assert.equal((await call(all, path + '/' + another.id + '/decision', approval)).statusCode, 200);
+  const self = 'admins/' + root.id + '/access';
+  const selfGrants = { ...mixed, roles: ['admin', ...mixed.roles] };
+  assert.equal((await call(keeperB, self, selfGrants)).statusCode, 403);
+  assert.equal((await call(admin, self, selfGrants)).statusCode, 200);
+  assert.equal((await call(admin, 'auth/me')).statusCode, 401);
+  const updated = await login('root');
+  assert.equal((await call(updated, 'admins')).statusCode, 200);
+  assert.equal((await call(updated, self, mixed)).statusCode, 403);
+  const issued = await call(updated, path, { ...body, reference: 'self-assigned' });
+  assert.equal(issued.statusCode, 200);
+  const selfDecision = path + '/' + issued.json().id + '/decision';
+  assert.equal((await call(updated, selfDecision, approval)).statusCode, 403);
+  assert.equal((await call(all, selfDecision, approval)).statusCode, 200);
+  assert.equal((await call(updated, self, { roles: ['admin'] })).statusCode, 200);
+  assert.equal((await call(await login('root'), path, body)).statusCode, 403);
 });
 
 test('migration 034 preserves single-role accounts and warehouse assignments', async (t) => {

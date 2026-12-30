@@ -214,9 +214,11 @@ export class AuthStore {
   }
 
   async changeAccess(id,actor,access) {
-    if (id===actor.id) throw httpError(403,'cannot change your own access');
     return withTransaction(this.pg,async db=>{
       const grants=await validateAccess(db,access);
+      if (id === actor.id && !grants[0].includes('admin')) {
+        throw httpError(403, 'cannot remove your own administrator role');
+      }
       const locked=await db.query('SELECT id,roles FROM dashboard_admins WHERE id IN ($1,$2) ORDER BY id FOR UPDATE',[actor.id,id]);
       if(!locked.rows.some(a=>Number(a.id)===actor.id && a.roles.includes('admin')))throw httpError(403,'admin required');
       const changed=await db.query('UPDATE dashboard_admins SET roles=$2,keeper_site_ids=$3,manager_site_ids=$4 WHERE id=$1 RETURNING id,username,roles,keeper_site_ids,manager_site_ids',[id,...grants]);

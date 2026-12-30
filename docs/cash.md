@@ -28,7 +28,7 @@ Apply migrations through 034 and refresh runtime grants before deploying either 
 
 ## Receipt register and staff roles
 
-Deploy the API and dashboard together after applying migration 034 and refreshing runtime grants. Reload the API and web reverse proxies so the receipt endpoint accepts base64 uploads. Existing administrator accounts retain full permissions. In Admins, select one or more roles. For each warehouse role, assign at least one site independently. An administrator may review across sites but can submit receipts only with an explicit keeper assignment. Nobody can review their own receipt. Saving new access revokes the target account's existing sessions. Administrators cannot change their own role.
+Deploy the API and dashboard together after applying migration 034 and refreshing runtime grants. Reload the API and web reverse proxies so the receipt endpoint accepts base64 uploads. Existing administrator accounts retain full permissions. In Admins, select one or more roles. For each warehouse role, assign at least one site independently. An administrator may review across sites but can submit receipts only with an explicit keeper assignment. Nobody can review their own receipt. Saving new access revokes the target account's existing sessions. Administrators can edit their own warehouse roles and assignments but cannot remove their own Administrator role. Sign in again after saving.
 
 | Role | Access |
 | --- | --- |

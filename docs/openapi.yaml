@@ -1840,7 +1840,8 @@ paths:
     post:
       operationId: updateAdminAccess
       tags: [Admins]
-      summary: Change another account's permissions and revoke its sessions
+      summary: Change account permissions and revoke sessions
+      description: Administrators can edit their own warehouse access but must retain the administrator role.
       parameters:
         - $ref: "#/components/parameters/BackofficeIntent"
         - {in: path, name: id, required: true, schema: {type: integer}}
