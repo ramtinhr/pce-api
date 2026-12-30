@@ -30,6 +30,7 @@ const migrations = [
   ['026_account_policy', new URL('../../../migrations/026_account_policy.sql', import.meta.url)],
   ['027_vip_progression', new URL('../../../migrations/027_vip_progression.sql', import.meta.url)],
   ['028_authenticator', new URL('../../../migrations/028_authenticator.sql', import.meta.url)],
+  ['029_level_zero_crypto_deposits', new URL('../../../migrations/029_level_zero_crypto_deposits.sql', import.meta.url)],
 ];
 export async function migrateFinancialSchema(pool) {
   return withTransaction(pool, async c => {

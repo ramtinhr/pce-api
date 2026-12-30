@@ -73,12 +73,18 @@ test('default restrictions, rolling volume, manual override and automatic expiry
     assert.equal(res.statusCode,expected,res.body);
   };
   const assign = fee_group_code => put('/users/'+user.id+'/fee-group',{fee_group_code});
+  const checkLevelZeroRules = rules => {
+    assert.ok(rules.some(r => r.operation === 'deposit' && r.asset === 'USDT'));
+    for (const rule of rules) {
+      assert.equal(rule.enabled, rule.operation === 'deposit' && rule.asset !== 'IRT', `${rule.operation} ${rule.asset}`);
+    }
+  };
   const initial = await policy();
-  assert.ok(initial.rules.length && initial.rules.every(r => !r.enabled));
+  checkLevelZeroRules(initial.rules);
   assert.equal(initial.trading.maker_fee_bps,20);
   assert.equal(initial.vip.next_group,'vip1');
   await assign('institutional');
-  assert.ok((await policy()).rules.every(r => !r.enabled));
+  checkLevelZeroRules((await policy()).rules);
   await assign(null);
   await pg.query('UPDATE exchange.users SET kyc_level=1 WHERE id=$1',[user.id]);
   const basic = await policy();
