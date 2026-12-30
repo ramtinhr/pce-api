@@ -9,7 +9,7 @@
 name: marketbot-api
 
 services:
-  api:
+  api: &api-service
     image: ${MARKETBOT_API_IMAGE:?MARKETBOT_API_IMAGE must be set in .env}
     # This host has no route to a registry, so a pull would hang instead of
     # failing usefully.
@@ -47,6 +47,18 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+  worker:
+    <<: *api-service
+    container_name: marketbot-api-worker
+    command: ["node", "src/worker.js"]
+    stop_grace_period: 90s
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(Date.now()-Number(require('fs').readFileSync('/tmp/pce-worker-heartbeat','utf8'))<20000?0:1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 15s
 
   # TLS-terminating reverse proxy for the API on API_DOMAIN. Its
   # config lives in deploy/nginx/, which the deploy workflow ships to ./nginx

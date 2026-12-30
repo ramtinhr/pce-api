@@ -219,6 +219,23 @@ export class WalletService {
    * wallet if the user has none. With an idempotency key, a repeat of the same
    * request answers with the entry the first one made, and moves nothing.
    */
+  async queueCredit(jobs,userId,rawAsset,body,actor,key) {
+    requireUserId(userId);
+    const asset=normalizeAsset(rawAsset);
+    const movement=normalizeMovement('credit',body,key);
+    const payload={userId:userId.toLowerCase(),asset,actor,body:{
+      amount:movement.amount,reason:movement.reason,
+      reference_type:movement.referenceType,reference_id:movement.referenceId,
+    }};
+    const outcome=await this.requests.atomic(key,'wallet.queueCredit',payload,async db=>{
+      if(await this.#userStatus(db,userId,{lock:true})==='closed')throw httpError(409,'the user is closed');
+      const job_id=await jobs.enqueue(db,'credit',randomUUID(),{payload,actor});
+      if(!job_id)throw httpError(409,'credit already submitted');
+      return {job_id};
+    });
+    return {...outcome.result,replayed:outcome.replayed};
+  }
+
   async move(kind, userId, rawAsset, body, actor, idempotencyKey) {
     requireUserId(userId);
     userId=userId.toLowerCase();

@@ -24,6 +24,8 @@ It has **no exchange credentials and never talks to an exchange**. The manual tr
 
 ## Running
 
+The API requires its background worker. See [Jobs, retries and deployment](docs/jobs.md). Run `npm run worker` alongside the API.
+
 ```bash
 cp .env.example .env     # or point it at the bot's own .env - the variable names are the same
 npm install
@@ -37,7 +39,7 @@ The bot must be running (`marketbot serve`) for live prices, balances, and the e
 
 For local development, `docker compose up -d postgres redis` starts persistent
 PostgreSQL and Redis on localhost using the credentials in `.env`. Then use
-`npm run dev`, or run `docker compose up -d --build` to run the API in Docker too.
+`npm run dev` and `npm run worker` in separate terminals. Alternatively run the worker with `docker compose --profile jobs up -d --build worker` after migrating.
 The containerized API connects to the Compose service hostnames automatically.
 Set `KAFKA_BROKERS=` in `.env` when developing authentication without Kafka.
 `SMS_PROVIDER=console` logs OTP codes locally; it requires `CUSTOMER_AUTH_SECRET`
@@ -129,7 +131,7 @@ The code is layered: `src/backoffice/http/routes/users.js` is HTTP only, `src/sh
 - **A wallet** is one per user and asset, opened explicitly or by its first credit. Its money is in three places: `available` (free), `frozen` (held by an admin) and `locked` (held by open orders, moved only by the engine). A wallet's own status is `active`, `frozen` or `closed`: a frozen wallet still receives credits and trade proceeds, but cannot be debited or place orders (`wallet_inactive`). Closing a wallet needs it empty; it can be reopened.
 - **Movements**: `credit` adds to available; `debit` takes from available (or, with `"source": "frozen"`, from frozen - funds seized after a hold); `freeze` moves available to frozen; `unfreeze` moves it back. Each takes `amount` (at most 8 decimal places), a required `reason`, and optionally `reference_type` (`deposit`, `withdrawal`, `adjustment`, ...) and `reference_id`. Each is one conditional `UPDATE` - a balance can never go negative - and answers 409 with what the wallet has when it would.
 - **The ledger** (`exchange.wallet_entries`) gets one row per movement in the same transaction: kind, amount, the delta to each of available, frozen and locked, the balances after, the reference, the reason and the actor (`admin:<username>`, or `engine` for lock, unlock and trade). A wallet always equals the sum of its entries; the tests check exactly that against real Postgres. `GET /users/:id/entries` pages it newest first (`?before=<next_before>`).
-- **Idempotency.** Every financial movement requires an `Idempotency-Key` header (8-128 characters) with a movement, and a retry with the same key answers with the first entry (200, `"replayed": true`) instead of moving money again; the same key on a different request is a 409.
+- **Idempotency.** Every movement requires an `Idempotency-Key` header of 8–128 visible ASCII characters. A queued admin credit returns HTTP 202 and its `job_id`. Reusing the key returns the original job. Other movements return their original entry on replay. A different request with the same key returns 409.
 - **Test funds** on the market page are two credits with `reference_type: faucet`, so they are in the ledger too.
 
 ## Market
@@ -188,8 +190,7 @@ first (including bank destination snapshot columns); otherwise listing returns
   destination, network, beneficiary name and note. Asset and user stay fixed.
 - `POST /backoffice/v1/withdrawals/:id/approve`: pending → processing; funds stay held.
 - `POST /backoffice/v1/withdrawals/:id/reject`: pending/processing → rejected; release funds.
-- `POST /backoffice/v1/withdrawals/:id/paid`: processing → paid; debit held funds after
-  an operator completes the external payout. This API does not send payouts.
+- `POST /backoffice/v1/withdrawals/:id/paid`: after the external bank transfer, queue settlement and return HTTP 202 with `withdrawal.job_id`. Funds stay reserved and rejection is blocked until the worker records the debit and marks the withdrawal paid. The worker does not initiate a bank transfer.
 
 Writes require the admin session, `x-marketbot-intent: withdrawal-review`,
 `revision` from the listed record, and a nonempty `reason` (the payout reference
@@ -359,7 +360,7 @@ Before enabling customer login:
 SMS delivery uses a factory (`createSms`) that selects a provider strategy with
 `configured` and `sendCode(phone, code)`. Login and withdrawal OTP flows share
 this interface but use separate provider instances and templates. Kavenegar remains the default; switching providers requires only
-configuration and an API restart.
+configuration and a restart of both API and worker.
 
 - Kavenegar: set `SMS_PROVIDER=kavenegar`, `KAVENEGAR_API_KEY`, and
   `KAVENEGAR_OTP_TEMPLATE` for login and
@@ -376,18 +377,14 @@ configuration and an API restart.
 The sms.ir adapter uses `POST https://api.sms.ir/v1/send/verify` with an
 `X-API-KEY` header and JSON `mobile`, `templateId`, and `parameters`, following
 [the official Node SDK](https://github.com/IPeCompany/SmsPanelV2.nodejs).
-Missing template settings disable OTP delivery for that flow; withdrawals never
-fall back to the login template. Requests time out after ten
-seconds; HTTP errors and unsuccessful provider responses become `sms_failed`
-(502). Sends are not automatically retried to avoid duplicate OTP messages.
+Configure the same login and financial templates on each enabled provider. Optionally set `SMS_FALLBACK_PROVIDER` to the secondary provider. The worker sends codes asynchronously with bounded retries and a ten-second provider timeout. A queued response confirms acceptance. See [job operations](docs/jobs.md) for retry behavior and provider monitoring.
 
 Implemented customer routes: SMS send/verify/logout, `/me`, wallet balances and
 ledger reads, saved bank destinations, and market symbols/depth/recent trades.
 The market response currently returns `summary: null`; historical/24-hour
 aggregates are not inferred from a short trade sample.
 
-Customer order submission/cancellation, auctions and fiat deposit gateway
-integration still require customer-specific core API handlers. Crypto deposit
+Gateway deposits use queued verification and wallet credit. Crypto deposit
 claims and manual withdrawal requests are implemented separately under
 `/v1/crypto`; see [customer crypto funding](docs/customer-crypto.md) for supported
 networks, node configuration, API examples and activation requirements. Set

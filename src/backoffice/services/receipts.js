@@ -1,35 +1,11 @@
 import { rolesOf } from './access.js';
-import sharp from 'sharp';
+import { evidence } from '../../shared/services/cashImage.js';
 import { withTransaction } from '../../shared/infrastructure/db.js';
 import { amount, label, uuid, requireValue } from '../../shared/services/cash.js';
 import { httpError } from '../../shared/domain/errors.js';
 
 const columns = `r.id,r.serial,r.reference,r.site_id,r.sale_id,r.amount,r.status,r.keeper,r.created_at,
  r.reviewer,r.reviewed_at,r.reason,r.document IS NOT NULL AS has_document`;
-
-async function evidence(encoded) {
-  requireValue(
-    typeof encoded === 'string' && encoded.length > 0 && encoded.length <= 4194304,
-    'receipt image required',
-  );
-  try {
-    const bytes = Buffer.from(encoded, 'base64');
-    if (bytes.toString('base64') !== encoded) throw Error();
-    const image = sharp(bytes, { limitInputPixels: 24000000, failOn: 'warning' });
-    const { format, width, height, pages } = await image.metadata();
-    if (!['jpeg', 'png'].includes(format) || Math.min(width, height) < 200 || pages > 1) throw Error();
-    const jpeg = await image
-      .rotate()
-      .resize(2400, 2400, { fit: 'inside', withoutEnlargement: true })
-      .flatten({ background: 'white' })
-      .jpeg({ quality: 90 })
-      .toBuffer();
-    if (jpeg.length > 3145728) throw Error();
-    return jpeg;
-  } catch {
-    throw httpError(400, 'upload a valid JPEG or PNG receipt up to 3 MB');
-  }
-}
 
 function scope(actor) {
   const roles = rolesOf(actor);

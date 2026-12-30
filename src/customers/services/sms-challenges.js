@@ -1,3 +1,4 @@
+import { seal } from '../../shared/jobs/store.js';
 import crypto from 'node:crypto';
 import { CustomerAuthRepository } from '../repositories/auth.js';
 import { normalizePhone } from '../../shared/domain/identity.js';
@@ -15,11 +16,15 @@ export class SmsChallenges {
       maxAttempts = 5,
       maxPerHour = 6,
       repository,
+      jobs,
+      jobKind,
     } = {},
   ) {
     this.repository = repository ?? new CustomerAuthRepository(pg);
     Object.assign(this, {
       secret,
+      jobs,
+      jobKind,
       sms,
       ttlSeconds,
       resendSeconds,
@@ -32,27 +37,16 @@ export class SmsChallenges {
   }
   requireConfigured() {
     if (!this.configured)
-      throw httpError(
-        503,
-        'not_configured',
-        'customer SMS authentication is not configured',
-      );
+      throw httpError(503, 'not_configured', 'customer SMS authentication is not configured');
   }
   signature(id, code) {
-    return crypto
-      .createHmac('sha256', this.secret)
-      .update(`${id}:${code}`)
-      .digest('hex');
+    return crypto.createHmac('sha256', this.secret).update(`${id}:${code}`).digest('hex');
   }
   async send(rawPhone, ip, { intentHash = null, purpose = 'login' } = {}) {
     this.requireConfigured();
     const phone = normalizePhone(rawPhone);
     if (!phone || !/^\+989\d{9}$/.test(phone))
-      throw httpError(
-        400,
-        'phone_not_iranian',
-        'enter an Iranian mobile number',
-      );
+      throw httpError(400, 'phone_not_iranian', 'enter an Iranian mobile number');
     const id = crypto.randomUUID();
     const code = String(crypto.randomInt(1000000)).padStart(6, '0');
     await this.repository.transaction(async (transaction) => {
@@ -75,14 +69,20 @@ export class SmsChallenges {
         intentHash,
         purpose,
       });
-      await transaction.purgeChallenges();
+      if (this.jobs) {
+        await this.jobs.enqueue(transaction.client, this.jobKind ?? purpose, id, {
+          payload: seal(code, this.secret, id),
+          ttl: this.ttlSeconds,
+        });
+      } else await transaction.purgeChallenges();
     });
-    try {
-      await this.sms.sendCode(phone, code);
-    } catch {
-      await this.repository.transaction((transaction) => transaction.consumeChallenge(id));
-      throw httpError(502, 'sms_failed', 'SMS code could not be sent');
-    }
+    if (!this.jobs)
+      try {
+        await this.sms.sendCode(phone, code);
+      } catch {
+        await this.repository.transaction((transaction) => transaction.consumeChallenge(id));
+        throw httpError(502, 'sms_failed', 'SMS code could not be sent');
+      }
     return {
       challenge_id: id,
       expires_in: this.ttlSeconds,

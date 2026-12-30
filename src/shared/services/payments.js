@@ -11,14 +11,14 @@ const MIN = 10000n,
   MAX = 100000000n;
 export class Payments {
   constructor({
-    pg,
+    pg, jobs,
     wallets,
     providers = new PaymentProviders(),
     returnUrl = '',
     log,
   }) {
     this.repository = new PaymentRepository(pg);
-    Object.assign(this, { wallets, providers, returnUrl, log });
+    Object.assign(this, { jobs, wallets, providers, returnUrl, log });
   }
   config() {
     return {
@@ -78,6 +78,11 @@ export class Payments {
   }
   async confirm(userId, id) {
     this.validateId(id);
+    if (this.jobs) {
+      const row = await this.repository.get(id, userId);
+      if (['creating', 'pending', 'verified'].includes(row.status)) await this.jobs.payment(id);
+      return { payment: paymentView(row) };
+    }
     let row = await this.checkout(await this.repository.get(id, userId));
     if (row.status === 'pending') {
       const result = await this.providers
@@ -134,6 +139,10 @@ export class Payments {
       throw httpError(400, 'invalid payment reference');
     const row = await this.repository.byReference(provider, ref);
     if (!row) throw httpError(404, 'payment not found');
+    if (this.jobs) {
+      if (['creating', 'pending', 'verified'].includes(row.status)) await this.jobs.payment(row.id, true);
+      return { ok: true };
+    }
     const result = await this.confirm(null, row.id);
     if (['creating', 'pending', 'verified'].includes(result.payment.status))
       throw httpError(503, 'payment verification pending');

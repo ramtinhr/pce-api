@@ -32,8 +32,8 @@ export async function paymentWebhook(app, { secret = '' }) {
       }, 'payment webhook received');
       try {
         const result = await app.payments.notify('payment_intents', event.data.id);
-        req.log.info({ event: 'payment.webhook', phase: 'completed', eventId: event.id },
-          'payment webhook reconciled');
+        req.log.info({ event: 'payment.webhook', phase: 'accepted', eventId: event.id },
+          'payment webhook accepted');
         return result;
       } catch (err) {
         req.log.warn({ event: 'payment.webhook', phase: 'deferred', eventId: event.id,

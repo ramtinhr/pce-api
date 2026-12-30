@@ -29,7 +29,7 @@ test('cash reservations, dual confirmation and single-use handoff', async (t) =>
  CREATE TABLE exchange.users(id uuid PRIMARY KEY,phone text,national_id text,kyc_level int,status text,is_demo boolean,first_name text,last_name text);
  INSERT INTO exchange.users VALUES ('${buyer}','+989121234567','123',1,'active',false),('${receiver}','+989121234568','456',1,'active',false);
  CREATE TABLE marketbot_withdrawal_challenges(id uuid,phone text,ip text,code_hash text,intent_hash text,created_at timestamptz DEFAULT now(),expires_at timestamptz,consumed_at timestamptz, attempts int DEFAULT 0);`);
-  for (const name of ['028_authenticator', '030_cash', '031_cash_transfers'])
+  for (const name of ['028_authenticator', '030_cash', '031_cash_transfers', '035_cash_guests'])
     await db.exec(readFileSync(new URL('../migrations/' + name + '.sql', import.meta.url), 'utf8'));
   const cash = new Cash(pool);
   let code;
@@ -111,13 +111,73 @@ test('cash reservations, dual confirmation and single-use handoff', async (t) =>
   const verified = { ...approval, payment_reference: 'verified' };
   assert.equal((await automated.autoApproveVerified(boundary.id, verified)).status, 'pending');
   assert.equal((await automated.autoApproveVerified(small.id, verified)).status, 'approved');
+  const { GuestOtp } = await import('../src/customers/services/guestOtp.js');
+  const sharp = (await import('sharp')).default;
+  const card = (
+    await sharp({ create: { width: 400, height: 260, channels: 3, background: 'white' } })
+      .png()
+      .toBuffer()
+  ).toString('base64');
+  const guest = { full_name: 'سارا احمدی', national_id: '۰۰۸۴۵۷۵۹۴۸', phone: '۰۹۱۲۳۴۵۶۷۸۹', card };
+  let message;
+  const guestOtp = new GuestOtp(pool, {
+    secret: 's'.repeat(32),
+    resendSeconds: 0,
+    sms: {
+      configured: true,
+      sendCode: async (phone, code) => {
+        message = { phone, code };
+      },
+    },
+  });
+  const request = { ...location, amount: 10, guest };
+  for (const invalid of [
+    { phone: '123' },
+    { national_id: '0000000000' },
+    { card: 'bad' },
+    { phone: '+989121234567' },
+  ])
+    await assert.rejects(cash.request(buyer, { ...request, guest: { ...guest, ...invalid } }));
+  await assert.rejects(cash.request(buyer, { ...request, receiver_id: receiver }));
+  const rejected = await cash.request(buyer, request);
+  await cash.decide(rejected.id, { action: 'reject' }, 'a');
+  await assert.rejects(cash.guestCard(rejected.id));
+  const pending = await cash.request(buyer, request);
+  assert.equal(pending.receiver, null);
+  assert.equal(pending.phone_suffix, '6789');
+  assert.equal((await cash.guestCard(pending.id))[0], 255);
+  const review = { ...approval, payment_reference: 'guest' };
+  await assert.rejects(cash.decide(pending.id, review, 'a'), /card/);
+  await cash.decide(pending.id, { ...review, card_checked: true }, 'a');
+  const guestRow = (await cash.queue()).orders.find((o) => o.id === pending.id);
+  assert.equal(guestRow.first_name, guest.full_name);
+  assert(!JSON.stringify(guestRow).includes('0084575948'));
+  const guestId = guestRow.pickups[0].id;
+  const send = (operator) => cash.guestCode(guestId, operator, '127.0.0.1', guestOtp);
+  await assert.rejects(send('b'), /buyer/);
+  await cash.challenge(guestId, buyer, '127.0.0.1', otp);
+  await cash.confirm(guestId, buyer, { code }, otp);
+  await assert.rejects(send('a'), /operator/);
+  await send('b');
+  assert.equal(message.phone, '+989123456789');
+  const release = { ...handoff, national_id: '0084575948', guest_code: message.code };
+  await assert.rejects(cash.release(guestId, release, 'c', guestOtp), /code/);
+  await assert.rejects(cash.release(guestId, { ...release, guest_code: 'wrong' }, 'b', guestOtp), /code/);
+  assert.equal((await pool.query('SELECT attempts FROM cash_guest_challenges')).rows[0].attempts, 1);
+  await assert.rejects(cash.release(guestId, { ...release, national_id: '123' }, 'b', guestOtp), /identity/);
+  await cash.release(guestId, release, 'b', guestOtp);
+  await assert.rejects(cash.release(guestId, release, 'b', guestOtp), /unavailable/);
+  await assert.rejects(cash.guestCard(pending.id));
 });
 
 test('cash endpoints enforce customer sessions, admin sessions and cash intent', async (t) => {
   const { buildApp } = await import('../src/app.js');
   const { ALLOW_ALL } = await import('./allowAll.js');
   let signedIn = false;
-  const auth = { ...ALLOW_ALL, authenticate: async () => (signedIn ? { role: 'admin', username: 'operator' } : null) };
+  const auth = {
+    ...ALLOW_ALL,
+    authenticate: async () => (signedIn ? { role: 'admin', username: 'operator' } : null),
+  };
   const pg = { query: async () => ({ rows: [] }) };
   const app = await buildApp({ pg, redis: {}, logger: false, auth, docs: false });
   t.after(() => app.close());

@@ -159,6 +159,8 @@ servers:
 security:
   - sessionCookie: []
 tags:
+  - name: Jobs
+    description: Background jobs, worker health and safe retries
   - name: Cash
   - name: Health
     description: Liveness and readiness. Public, outside `/backoffice/v1`.
@@ -306,6 +308,70 @@ x-tagGroups:
     tags:
       - Compatibility
 paths:
+  /backoffice/v1/jobs:
+    get:
+      operationId: listJobs
+      tags: [Jobs]
+      summary: List job states, queue counts, hourly outcomes and live worker count
+      parameters:
+        - {in: query, name: queue, schema: {type: string, enum: [finance, sms, crypto, maintenance]}}
+        - {in: query, name: state, schema: {type: string}}
+        - {in: query, name: q, schema: {type: string, description: Job or reference UUID prefix}}
+        - {in: query, name: offset, schema: {type: integer, minimum: 0, maximum: 100000}}
+      responses:
+        "200": {description: Up to 25 sanitized jobs plus global statistics}
+        "401": {description: Session required}
+        "403": {description: Administrator required}
+  /backoffice/v1/jobs/{id}:
+    get:
+      operationId: traceJob
+      tags: [Jobs]
+      summary: Most recent 100 execution or custody events
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: Sanitized job events}
+        "401": {description: Session required}
+        "403": {description: Administrator required}
+        "404": {description: Unknown job}
+  /backoffice/v1/jobs/{id}/retry:
+    post:
+      operationId: retryJob
+      tags: [Jobs]
+      summary: Requeue a failed finance or maintenance job with its original instruction
+      parameters:
+        - {in: header, name: x-marketbot-intent, required: true, schema: {type: string, const: retry-job}}
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: Job queued}
+        "401": {description: Session required}
+        "403": {description: Administrator and intent required}
+        "409": {description: Not eligible for retry}
+  /backoffice/v1/cash/orders/{id}/card:
+    get:
+      operationId: guestIdentityImage
+      tags: [Cash]
+      summary: View a pending or approved guest pickup card as administrator
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: Private JPEG, content: {image/jpeg: {schema: {type: string, format: binary}}}}
+        "401": {description: Session required}
+        "403": {description: Administrator required}
+        "404": {description: Image unavailable}
+  /backoffice/v1/cash/pickups/{id}/guest-code:
+    post:
+      operationId: guestPickupCode
+      tags: [Cash]
+      summary: Queue a guest code after buyer confirmation
+      parameters:
+        - {in: header, name: x-marketbot-intent, required: true, schema: {type: string, const: cash}}
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: SMS queued}
+        "401": {description: Session required}
+        "403": {description: Independent administrator required}
+        "409": {description: Buyer confirmation missing or expired}
   /v1/cash/sales:
     get:
       tags: [Cash]
@@ -453,7 +519,7 @@ paths:
     post:
       tags: [Cash]
       operationId: buyCash
-      summary: "Request whole USD for self or a verified receiver"
+      summary: "Request USD for self, a verified account or a guest"
       security: [{customerBearer: []}]
       requestBody:
         required: true
@@ -467,6 +533,15 @@ paths:
                 latitude: {type: number, minimum: -90, maximum: 90}
                 longitude: {type: number, minimum: -180, maximum: 180}
                 receiver_id: {type: string, format: uuid}
+                guest:
+                  type: object
+                  required: [full_name, phone, national_id, card]
+                  properties:
+                    full_name: {type: string, maxLength: 100}
+                    phone: {type: string, description: Iranian mobile}
+                    national_id: {type: string, description: Iranian national ID}
+                    card: {type: string, contentEncoding: base64, description: JPEG or PNG up to 3 MiB}
+              not: {required: [guest, receiver_id]}
       responses:
         "200": {description: Success}
         "401": {description: Session required}
@@ -675,6 +750,7 @@ paths:
                 action: {type: string, enum: [approve, reject, cancel]}
                 site_id: {type: string, format: uuid, description: Required for approval}
                 identity_checked: {type: boolean}
+                card_checked: {type: boolean, description: Required for guest approval}
                 payment_checked: {type: boolean}
                 payment_reference: {type: string}
       responses:
@@ -700,6 +776,7 @@ paths:
               properties:
                 identity_checked: {type: boolean}
                 site_id: {type: string, format: uuid}
+                guest_code: {type: string, description: Six digits required for guest handover}
                 national_id: {type: string}
       responses:
         "200": {description: Success}
@@ -1056,7 +1133,7 @@ paths:
       operationId: confirmCustomerPayment
       tags:
         - Customer
-      summary: Verify with the recorded gateway and finish wallet credit
+      summary: Queue gateway verification and return the current payment state
       security:
         - customerBearer: []
       responses:
@@ -1074,8 +1151,7 @@ paths:
         "503": *a7
       parameters:
         - *a10
-      description: Browser return status is never trusted. Unknown gateway outcomes
-        remain pending; verified wallet credit is idempotent.
+      description: Poll GET /v1/payments/{id} for settlement. Browser return status is never trusted.
   /v1/payments/webhook/payment_intents:
     post:
       operationId: paymentHubWebhook
@@ -1085,25 +1161,31 @@ paths:
       security: []
       parameters:
         - in: header
-          name: x-payment-webhook-secret
+          name: x-hub-timestamp
           required: true
-          schema:
-            type: string
+          schema: {type: string}
+        - in: header
+          name: x-hub-signature
+          required: true
+          schema: {type: string}
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required:
-                - paymentIntentId
+              required: [id, type, data]
               properties:
-                paymentIntentId:
-                  type: string
-                  maxLength: 256
+                id: {type: string}
+                type: {type: string}
+                data:
+                  type: object
+                  required: [id]
+                  properties:
+                    id: {type: string, maxLength: 256}
       responses:
         "200":
-          description: Terminal outcome recorded
+          description: Event accepted for reconciliation. This does not establish payment success.
         "400":
           description: Invalid reference
         "401":
@@ -4291,6 +4373,7 @@ paths:
       requestBody:
         $ref: "#/components/requestBodies/Movement"
       responses:
+        "202": {description: Wallet credit queued. Returns job_id and replayed.}
         "200":
           $ref: "#/components/responses/MovementReplayed"
         "201":
@@ -5731,6 +5814,7 @@ paths:
                   maxLength: 1000
                   description: External payout reference / transaction ID
       responses:
+        "202": {description: Settlement queued. The withdrawal stays processing with a job_id until the ledger commits.}
         "200":
           description: Updated withdrawal
           content:

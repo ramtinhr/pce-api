@@ -1,3 +1,5 @@
+import { asciiDigits, normalizePhone, isNationalId } from './users.js';
+import { evidence } from './cashImage.js';
 import { withTransaction } from '../infrastructure/db.js';
 import { httpError } from '../domain/errors.js';
 import { isUUID } from '../infrastructure/exchange.js';
@@ -62,6 +64,37 @@ export async function participants(db, buyer, receiver) {
   return rows;
 }
 
+async function guestInput(guest) {
+  const name = label(guest?.full_name).replace(/ +/g, ' ');
+  const phone = normalizePhone(guest.phone);
+  const national = asciiDigits(String(guest.national_id ?? '').trim());
+  requireValue(
+    name.length <= 100 &&
+      /^[\p{L}\p{M}‌' -]+$/u.test(name) &&
+      /\p{L}.* \p{L}/u.test(name) &&
+      typeof guest.phone === 'string' &&
+      /^\+989\d{9}$/.test(phone) &&
+      typeof guest.national_id === 'string' &&
+      isNationalId(national),
+    'invalid guest identity',
+  );
+  return { full_name: name, phone, national_id: national, card: await evidence(guest.card) };
+}
+
+async function checkGuest(db, guest) {
+  requireValue(guest?.national_id && guest.phone, 'guest unavailable', 409);
+  const known = await db.query('SELECT 1 FROM exchange.users WHERE phone=$1 OR national_id=$2 LIMIT 1', [
+    guest.phone,
+    guest.national_id,
+  ]);
+  requireValue(!known.rows.length, 'guest identity unavailable', 409);
+}
+
+async function removeGuest(db, order) {
+  if (order.receiver === null)
+    await db.query('DELETE FROM public.cash_guests WHERE order_id=$1', [order.order_id ?? order.id]);
+}
+
 export class Cash {
   constructor(pg, { autoApproveBelow = 2000, autoApprovalEnabled = false } = {}) {
     this.autoApprovalLimit = autoApprovalEnabled === true ? amount(autoApproveBelow) : 0;
@@ -90,8 +123,8 @@ export class Cash {
         [from, to],
       );
       requireValue(rows.length === 2, 'unknown warehouse', 404);
-      requireValue(rows.find(s => s.id === from).available >= value, 'insufficient USD stock', 409);
-      requireValue(rows.find(s => s.id === to).available <= 2147483647 - value, 'capacity exceeded', 409);
+      requireValue(rows.find((s) => s.id === from).available >= value, 'insufficient USD stock', 409);
+      requireValue(rows.find((s) => s.id === to).available <= 2147483647 - value, 'capacity exceeded', 409);
       const receipt = await db.query(
         `INSERT INTO public.cash_transfers(reference,from_site_id,to_site_id,amount,recorded_by)
          VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING *`,
@@ -107,23 +140,59 @@ export class Cash {
     });
   }
 
-  request(buyer, body) {
-    const receiver = body.receiver_id === undefined ? buyer : uuid(body.receiver_id);
+  async request(buyer, body) {
+    requireValue(body.guest === undefined || body.receiver_id === undefined);
+    const values = [amount(body.amount), ...location(body)];
+    const guest = body.guest === undefined ? null : await guestInput(body.guest);
+    const receiver = guest ? null : body.receiver_id === undefined ? buyer : uuid(body.receiver_id);
     return withTransaction(this.pg, async (db) => {
-      await participants(db, buyer, receiver);
-      return (
+      const people = await participants(db, buyer, receiver ?? buyer);
+      // Do not reveal whether someone else's phone or ID belongs to an account.
+      // Recheck all registered identities privately during manual review.
+      if (guest)
+        requireValue(
+          people[0].phone !== guest.phone && people[0].national_id !== guest.national_id,
+          'choose self pickup',
+          409,
+        );
+      const order = (
         await db.query(
           `INSERT INTO public.cash_orders(buyer,receiver,amount,latitude,longitude)
         VALUES($1,$2,$3,$4,$5) RETURNING *`,
-          [buyer, receiver, amount(body.amount), ...location(body)],
+          [buyer, receiver, ...values],
         )
       ).rows[0];
+      if (guest) {
+        await db.query(
+          'INSERT INTO public.cash_guests(order_id,full_name,phone,national_id,card) VALUES($1,$2,$3,$4,$5)',
+          [order.id, guest.full_name, guest.phone, guest.national_id, guest.card],
+        );
+        order.guest_name = guest.full_name;
+        order.phone_suffix = guest.phone.slice(-4);
+      }
+      return order;
     });
   }
 
-  list(user, offset) { return this.#orders(uuid(user), offset); }
+  async guestCard(id) {
+    const {
+      rows: [row],
+    } = await this.pg.query(
+      `SELECT card FROM public.cash_guests g
+      JOIN public.cash_orders o ON o.id=g.order_id WHERE o.id=$1 AND o.status IN ('pending','approved')`,
+      [uuid(id)],
+    );
+    requireValue(row, 'card unavailable', 404);
+    return Buffer.from(row.card);
+  }
 
-  queue(offset) { return this.#orders(null, offset); }
+  list(user, offset) {
+    return this.#orders(uuid(user), offset);
+  }
+
+  queue(offset) {
+    return this.#orders(null, offset);
+  }
 
   async #orders(user, offset = 0) {
     requireValue(Number.isSafeInteger(offset) && offset >= 0);
@@ -131,16 +200,17 @@ export class Cash {
     const { rows } = await this.pg.query(
       `SELECT ${
         admin
-          ? 'o.*, u.first_name,u.last_name,right(u.national_id,4) AS id_suffix'
+          ? 'o.*, coalesce(g.full_name,u.first_name) AS first_name,u.last_name,right(coalesce(g.national_id,u.national_id),4) AS id_suffix'
           : 'o.id,o.buyer,o.receiver,o.amount,o.status,o.created_at'
       },
+      g.full_name AS guest_name,right(g.phone,4) AS phone_suffix,
       (SELECT coalesce(json_agg(json_build_object('id',p.id,'address',s.address,'site_id',s.id,
         'amount',p.amount,'released_at',p.released_at,'buyer_verified',p.buyer_verified,
         'receiver_verified',p.receiver_verified)), '[]') FROM public.cash_pickups p
         JOIN public.cash_sites s ON s.id=p.site_id WHERE p.order_id=o.id) AS pickups
-      FROM public.cash_orders o ${
+      FROM public.cash_orders o LEFT JOIN public.cash_guests g ON g.order_id=o.id ${
         admin
-          ? 'JOIN exchange.users u ON u.id=o.receiver'
+          ? 'LEFT JOIN exchange.users u ON u.id=o.receiver'
           : "WHERE o.buyer=$2 OR (o.receiver=$2 AND o.decided_by IS NOT NULL AND o.status<>'rejected')"
       }
       ORDER BY o.created_at DESC,o.id LIMIT 50 OFFSET $1`,
@@ -183,6 +253,7 @@ export class Cash {
             p.site_id,
             p.amount,
           ]);
+        await removeGuest(db, order);
         return (
           await db.query(
             `UPDATE public.cash_orders SET status='cancelled',cancelled_by=$2,
@@ -194,12 +265,22 @@ export class Cash {
       requireValue(order.status === 'pending', 'order already reviewed', 409);
       const approve = body.action === 'approve';
       requireValue(approve || body.action === 'reject');
+      if (!approve) await removeGuest(db, order);
       if (approve) {
         requireValue(body.identity_checked === true && body.payment_checked === true);
-        await participants(db, order.buyer, order.receiver);
+        await participants(db, order.buyer, order.receiver ?? order.buyer);
+        if (!order.receiver) {
+          requireValue(!automatic && body.card_checked === true, 'manual card review required');
+          await checkGuest(
+            db,
+            (await db.query('SELECT phone,national_id FROM public.cash_guests WHERE order_id=$1', [id]))
+              .rows[0],
+          );
+        }
         if (automatic && order.amount >= this.autoApprovalLimit) return order;
         const site = automatic
-          ? allocate(order, (await db.query('SELECT * FROM public.cash_sites ORDER BY id FOR UPDATE')).rows)?.site_id
+          ? allocate(order, (await db.query('SELECT * FROM public.cash_sites ORDER BY id FOR UPDATE')).rows)
+              ?.site_id
           : uuid(body.site_id);
         const reserved = await db.query(
           `UPDATE public.cash_sites SET available=available-$2
@@ -209,7 +290,9 @@ export class Cash {
         if (automatic && !reserved.rows.length) return order;
         requireValue(reserved.rows.length, 'insufficient USD stock at selected warehouse', 409);
         await db.query('INSERT INTO public.cash_pickups(order_id,site_id,amount) VALUES($1,$2,$3)', [
-          id, site, order.amount,
+          id,
+          site,
+          order.amount,
         ]);
       }
       return (
@@ -229,14 +312,16 @@ export class Cash {
     const {
       rows: [p],
     } = await db.query(
-      `SELECT p.*,o.buyer,o.receiver,o.decided_by
+      `SELECT p.*,o.buyer,o.receiver,o.decided_by,g.phone,g.national_id, buyer_verified > clock_timestamp()-interval '5 minutes' AS buyer_fresh
       FROM public.cash_orders o JOIN public.cash_pickups p ON p.order_id=o.id
+      LEFT JOIN public.cash_guests g ON g.order_id=o.id
       WHERE p.id=$1 AND o.status='approved' AND p.released_at IS NULL
       FOR UPDATE OF o,p`,
       [uuid(id)],
     );
     requireValue(p && (!user || [p.buyer, p.receiver].includes(user)), 'pickup unavailable', 404);
-    const people = await participants(db, p.buyer, p.receiver);
+    const people = await participants(db, p.buyer, p.receiver ?? p.buyer);
+    if (!p.receiver) await checkGuest(db, p);
     return { p, people };
   }
 
@@ -267,17 +352,32 @@ export class Cash {
     return { verified: true };
   }
 
-  release(id, body, admin) {
-    return withTransaction(this.pg, async (db) => {
+  async guestCode(id, admin, ip, otp) {
+    const { p } = await withTransaction(this.pg, (db) => this.pickup(db, id));
+    requireValue(!p.receiver && admin !== p.decided_by, 'guest handover operator required', 403);
+    requireValue(p.buyer_fresh, 'buyer confirmation required', 409);
+    return otp.challenge(p, admin, ip);
+  }
+
+  async release(id, body, admin, otp) {
+    const result = await withTransaction(this.pg, async (db) => {
       const { p, people } = await this.pickup(db, id);
       requireValue(admin !== p.decided_by, 'a second operator is required', 403);
       requireValue(
         body.identity_checked === true &&
           uuid(body.site_id) === p.site_id &&
-          body.national_id === people.find((r) => r.id === p.receiver).national_id,
+          body.national_id ===
+            (p.receiver ? people.find((r) => r.id === p.receiver).national_id : p.national_id),
         'pickup location or identity mismatch',
         403,
       );
+      if (!p.receiver) {
+        requireValue(p.buyer_fresh, 'buyer confirmation required', 409);
+        if (!(await otp.verify(db, p, admin, body.guest_code))) return null;
+        await db.query('UPDATE public.cash_pickups SET receiver_verified=clock_timestamp() WHERE id=$1', [
+          id,
+        ]);
+      }
       const result = await db.query(
         `UPDATE public.cash_pickups SET released_by=$2,released_at=clock_timestamp()
         WHERE id=$1 AND buyer_verified > clock_timestamp()-interval '5 minutes'
@@ -290,7 +390,10 @@ export class Cash {
         (SELECT FROM public.cash_pickups WHERE order_id=$1 AND released_at IS NULL)`,
         [p.order_id],
       );
+      await removeGuest(db, p);
       return result.rows[0];
     });
+    requireValue(result, 'invalid or expired guest code', 400);
+    return result;
   }
 }

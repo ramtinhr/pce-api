@@ -36,6 +36,8 @@ const migrations = [
   ['032_cash_sales', new URL('../../../migrations/032_cash_sales.sql', import.meta.url)],
   ['033_warehouse_access', new URL('../../../migrations/033_warehouse_access.sql', import.meta.url)],
   ['034_multiple_roles', new URL('../../../migrations/034_multiple_roles.sql', import.meta.url)],
+  ['035_cash_guests', new URL('../../../migrations/035_cash_guests.sql', import.meta.url)],
+  ['036_jobs', new URL('../../../migrations/036_jobs.sql', import.meta.url)],
 ];
 export async function migrateFinancialSchema(pool) {
   return withTransaction(pool, async c => {
