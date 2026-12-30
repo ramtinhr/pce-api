@@ -159,6 +159,7 @@ servers:
 security:
   - sessionCookie: []
 tags:
+  - name: Cash
   - name: Health
     description: Liveness and readiness. Public, outside `/backoffice/v1`.
   - name: Authentication
@@ -305,6 +306,406 @@ x-tagGroups:
     tags:
       - Compatibility
 paths:
+  /v1/cash/sales:
+    get:
+      tags: [Cash]
+      operationId: myCashSales
+      summary: "List my physical USD sales and exact wallet quotes"
+      security: [{customerBearer: []}]
+      parameters:
+        - {in: query, name: offset, schema: {type: integer, minimum: 0}}
+      responses:
+        "200": {description: Success}
+        "400": {description: Invalid request or code}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Quote or settlement conflict}
+    post:
+      tags: [Cash]
+      operationId: sellCash
+      summary: "Offer whole USD for manual review and wallet credit"
+      security: [{customerBearer: []}]
+      parameters:
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, asset, latitude, longitude]
+              properties:
+                amount: {type: integer, minimum: 1}
+                asset: {type: string, enum: [IRT, USD, USDT]}
+                latitude: {type: number, minimum: -90, maximum: 90}
+                longitude: {type: number, minimum: -180, maximum: 180}
+      responses:
+        "200": {description: Success}
+        "400": {description: Invalid request or code}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Quote or settlement conflict}
+  /v1/cash/sales/{id}/cancel:
+    post:
+      tags: [Cash]
+      operationId: cancelCashSale
+      summary: "Cancel an unsettled sale"
+      security: [{customerBearer: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: Success}
+        "400": {description: Invalid request or code}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Quote or settlement conflict}
+  /v1/cash/sales/{id}/code:
+    post:
+      tags: [Cash]
+      operationId: sendCashSaleCode
+      summary: "Send an SMS bound to the sale quote"
+      security: [{customerBearer: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: Success}
+        "400": {description: Invalid request or code}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Quote or settlement conflict}
+  /v1/cash/sales/{id}/confirm:
+    post:
+      tags: [Cash]
+      operationId: confirmCashSale
+      summary: "Accept the quoted net credit at the warehouse for five minutes"
+      security: [{customerBearer: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accept_quote, code]
+              properties:
+                accept_quote: {type: boolean, const: true}
+                code: {type: string}
+                authenticator_code: {type: string}
+      responses:
+        "200": {description: Success}
+        "400": {description: Invalid request or code}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Quote or settlement conflict}
+  /backoffice/v1/cash/sales:
+    get:
+      tags: [Cash]
+      operationId: cashSalesQueue
+      summary: "List USD sales with suggested receiving sites"
+      parameters:
+        - {in: query, name: offset, schema: {type: integer, minimum: 0}}
+      responses:
+        "200": {description: Success}
+        "400": {description: Invalid request or code}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Quote or settlement conflict}
+  /backoffice/v1/cash/sales/{id}/review:
+    post:
+      tags: [Cash]
+      operationId: reviewCashSale
+      summary: "Reject or quote with site, identity check and rate in payout units per USD for 24 hours"
+      parameters:
+        - {in: header, name: x-marketbot-intent, required: true, schema: {type: string, const: cash}}
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [quote, reject]}
+                site_id: {type: string, format: uuid}
+                rate: {type: string, description: "Whole IRT, exactly 1 for USD, up to 4 decimals for USDT"}
+                identity_checked: {type: boolean, const: true}
+      responses:
+        "200": {description: Success}
+        "400": {description: Invalid request or code}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Quote or settlement conflict}
+  /v1/cash/orders:
+    get:
+      tags: [Cash]
+      operationId: myCashOrders
+      summary: "List own purchases and assigned pickups"
+      security: [{customerBearer: []}]
+      parameters:
+        - {in: query, name: offset, schema: {type: integer, minimum: 0}}
+      responses:
+        "200": {description: Success}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Stock or workflow conflict}
+    post:
+      tags: [Cash]
+      operationId: buyCash
+      summary: "Request whole USD for self or a verified receiver"
+      security: [{customerBearer: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, latitude, longitude]
+              properties:
+                amount: {type: integer, minimum: 1}
+                latitude: {type: number, minimum: -90, maximum: 90}
+                longitude: {type: number, minimum: -180, maximum: 180}
+                receiver_id: {type: string, format: uuid}
+      responses:
+        "200": {description: Success}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Stock or workflow conflict}
+  /v1/cash/pickups/{id}/code:
+    post:
+      tags: [Cash]
+      operationId: sendPickupCode
+      summary: "Send an SMS for this pickup"
+      security: [{customerBearer: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200": {description: Success}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Stock or workflow conflict}
+  /v1/cash/pickups/{id}/confirm:
+    post:
+      tags: [Cash]
+      operationId: confirmPickup
+      summary: "Confirm pickup for five minutes with SMS and any enabled authenticator"
+      security: [{customerBearer: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: {type: string}
+                authenticator_code: {type: string}
+      responses:
+        "200": {description: Success}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Stock or workflow conflict}
+  /backoffice/v1/cash/orders:
+    get:
+      tags: [Cash]
+      operationId: cashQueue
+      summary: "List balances and one suggested warehouse per order with its USD shortfall"
+      parameters:
+        - {in: query, name: offset, schema: {type: integer, minimum: 0}}
+      responses:
+        "200": {description: Success}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Stock or workflow conflict}
+  /backoffice/v1/cash/sites:
+    get:
+      operationId: listWarehouseSites
+      tags: [Cash]
+      summary: List warehouse choices for assigning operators
+      responses:
+        "200": {description: Site identifiers and addresses}
+        "401": {description: Session required}
+        "403": {description: Administrator required}
+    post:
+      tags: [Cash]
+      operationId: createCashSite
+      summary: "Register an empty warehouse"
+      parameters:
+        - {in: header, name: x-marketbot-intent, required: true, schema: {type: string, const: cash}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [address, latitude, longitude]
+              properties:
+                address: {type: string}
+                latitude: {type: number, minimum: -90, maximum: 90}
+                longitude: {type: number, minimum: -180, maximum: 180}
+      responses:
+        "200": {description: Success}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Stock or workflow conflict}
+  /backoffice/v1/cash/receipts:
+    get:
+      operationId: warehouseReceipts
+      tags: [Cash]
+      summary: Search the receipt register and see assigned stock and eligible sales
+      parameters:
+        - {in: query, name: offset, schema: {type: integer, minimum: 0}}
+        - {in: query, name: search, schema: {type: string}}
+        - {in: query, name: site_id, schema: {type: string, format: uuid}}
+        - {in: query, name: status, schema: {type: string, enum: [pending, approved, rejected, legacy]}}
+      responses:
+        "200": {description: Up to 50 receipts plus sites and eligible seller quotes for keepers}
+        "401": {description: Session required}
+        "403": {description: Warehouse access required}
+    post:
+      operationId: submitWarehouseReceipt
+      tags: [Cash]
+      summary: Assigned keeper submits a pending receipt with supporting evidence
+      parameters:
+        - {in: header, name: x-marketbot-intent, required: true, schema: {type: string, const: cash}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [site_id, amount, reference, cash_checked, document]
+              dependentRequired:
+                sale_id: [identity_checked, national_id]
+              properties:
+                site_id: {type: string, format: uuid}
+                sale_id: {type: string, format: uuid}
+                national_id: {type: string}
+                cash_checked: {type: boolean, const: true}
+                identity_checked: {type: boolean, const: true}
+                amount: {type: integer, minimum: 1}
+                reference: {type: string, maxLength: 250}
+                document: {type: string, contentEncoding: base64, description: JPEG or PNG up to 3 MiB}
+      responses:
+        "200": {description: Pending receipt with generated serial}
+        "401": {description: Session required}
+        "403": {description: Assigned keeper required}
+        "409": {description: Receipt or sale conflict}
+  /backoffice/v1/cash/receipts/{id}/document:
+    get:
+      operationId: viewWarehouseReceipt
+      tags: [Cash]
+      summary: View the supporting image for an accessible warehouse
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: Sanitized receipt image
+          content:
+            image/jpeg: {}
+        "401": {description: Session required}
+        "404": {description: Document unavailable}
+  /backoffice/v1/cash/receipts/{id}/decision:
+    post:
+      operationId: decideWarehouseReceipt
+      tags: [Cash]
+      summary: Independent manager approves a deposit atomically or rejects it with a reason
+      parameters:
+        - {in: header, name: x-marketbot-intent, required: true, schema: {type: string, const: cash}}
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [approve, reject]}
+                document_checked: {type: boolean, const: true, description: Required for approval}
+                reason: {type: string, description: Required for rejection}
+      responses:
+        "200": {description: Decision recorded}
+        "401": {description: Session required}
+        "403": {description: Independent approval required}
+        "409": {description: Receipt or sale conflict}
+  /backoffice/v1/cash/transfers:
+    post:
+      tags: [Cash]
+      operationId: transferCash
+      summary: "Record a completed transfer between warehouses"
+      parameters:
+        - {in: header, name: x-marketbot-intent, required: true, schema: {type: string, const: cash}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [from_site_id, to_site_id, amount, reference]
+              properties:
+                from_site_id: {type: string, format: uuid}
+                to_site_id: {type: string, format: uuid}
+                amount: {type: integer, minimum: 1}
+                reference: {type: string}
+      responses:
+        "200": {description: Success}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Stock or workflow conflict}
+  /backoffice/v1/cash/orders/{id}/decision:
+    post:
+      tags: [Cash]
+      operationId: decideCash
+      summary: "Approve at one selected site with identity and payment checks and a unique payment reference, reject or cancel before release"
+      parameters:
+        - {in: header, name: x-marketbot-intent, required: true, schema: {type: string, const: cash}}
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [approve, reject, cancel]}
+                site_id: {type: string, format: uuid, description: Required for approval}
+                identity_checked: {type: boolean}
+                payment_checked: {type: boolean}
+                payment_reference: {type: string}
+      responses:
+        "200": {description: Success}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Stock or workflow conflict}
+  /backoffice/v1/cash/pickups/{id}/release:
+    post:
+      tags: [Cash]
+      operationId: releaseCash
+      summary: "Second operator checks original ID and releases a confirmed pickup"
+      parameters:
+        - {in: header, name: x-marketbot-intent, required: true, schema: {type: string, const: cash}}
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [identity_checked, site_id, national_id]
+              properties:
+                identity_checked: {type: boolean}
+                site_id: {type: string, format: uuid}
+                national_id: {type: string}
+      responses:
+        "200": {description: Success}
+        "401": {description: Session required}
+        "403": {description: Authorization or identity check failed}
+        "409": {description: Stock or workflow conflict}
   /v1/account-policy:
     get:
       operationId: customerAccountPolicy
@@ -1385,10 +1786,18 @@ paths:
           application/json:
             schema:
               type: object
+              oneOf:
+                - required: [roles]
+                - required: [role]
               required:
                 - username
                 - password
               properties:
+                roles: {type: array, items: {type: string, enum: [admin, warehouse_admin, warehouse_keeper]}, minItems: 1, uniqueItems: true}
+                keeper_site_ids: {type: array, items: {type: string, format: uuid}, uniqueItems: true, description: Required for warehouse_keeper only}
+                manager_site_ids: {type: array, items: {type: string, format: uuid}, uniqueItems: true, description: Required for warehouse_admin only}
+                role: {type: string, enum: [admin, warehouse_admin, warehouse_keeper], deprecated: true}
+                site_ids: {type: array, items: {type: string, format: uuid}, uniqueItems: true}
                 username:
                   $ref: "#/components/schemas/Username"
                 password:
@@ -1427,6 +1836,33 @@ paths:
                 $ref: "#/components/schemas/Error"
               example:
                 error: an admin named ops already exists
+  /backoffice/v1/admins/{id}/access:
+    post:
+      operationId: updateAdminAccess
+      tags: [Admins]
+      summary: Change another account's permissions and revoke its sessions
+      parameters:
+        - $ref: "#/components/parameters/BackofficeIntent"
+        - {in: path, name: id, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              oneOf:
+                - required: [roles]
+                - required: [role]
+              properties:
+                roles: {type: array, items: {type: string, enum: [admin, warehouse_admin, warehouse_keeper]}, minItems: 1, uniqueItems: true}
+                keeper_site_ids: {type: array, items: {type: string, format: uuid}, uniqueItems: true, description: Required for warehouse_keeper only}
+                manager_site_ids: {type: array, items: {type: string, format: uuid}, uniqueItems: true, description: Required for warehouse_admin only}
+                role: {type: string, enum: [admin, warehouse_admin, warehouse_keeper], deprecated: true}
+                site_ids: {type: array, items: {type: string, format: uuid}, uniqueItems: true}
+      responses:
+        "200": {description: Access updated}
+        "401": {description: Session required}
+        "403": {description: Administrator required}
   /backoffice/v1/admins/{id}/password:
     post:
       operationId: resetAdminPassword
@@ -7717,6 +8153,11 @@ components:
     Admin:
       type: object
       properties:
+        roles: {type: array, items: {type: string, enum: [admin, warehouse_admin, warehouse_keeper]}, minItems: 1, uniqueItems: true}
+        keeper_site_ids: {type: array, items: {type: string, format: uuid}, uniqueItems: true, description: Required for warehouse_keeper only}
+        manager_site_ids: {type: array, items: {type: string, format: uuid}, uniqueItems: true, description: Required for warehouse_admin only}
+        role: {type: string, enum: [admin, warehouse_admin, warehouse_keeper], deprecated: true}
+        site_ids: {type: array, items: {type: string, format: uuid}, uniqueItems: true}
         id:
           type: integer
         username:

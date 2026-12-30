@@ -31,6 +31,11 @@ const migrations = [
   ['027_vip_progression', new URL('../../../migrations/027_vip_progression.sql', import.meta.url)],
   ['028_authenticator', new URL('../../../migrations/028_authenticator.sql', import.meta.url)],
   ['029_level_zero_crypto_deposits', new URL('../../../migrations/029_level_zero_crypto_deposits.sql', import.meta.url)],
+  ['030_cash', new URL('../../../migrations/030_cash.sql', import.meta.url)],
+  ['031_cash_transfers', new URL('../../../migrations/031_cash_transfers.sql', import.meta.url)],
+  ['032_cash_sales', new URL('../../../migrations/032_cash_sales.sql', import.meta.url)],
+  ['033_warehouse_access', new URL('../../../migrations/033_warehouse_access.sql', import.meta.url)],
+  ['034_multiple_roles', new URL('../../../migrations/034_multiple_roles.sql', import.meta.url)],
 ];
 export async function migrateFinancialSchema(pool) {
   return withTransaction(pool, async c => {

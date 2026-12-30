@@ -2,7 +2,7 @@ import { CRYPTO_ASSETS } from '../infrastructure/blockchain/assets.js';
 import { httpError } from '../domain/errors.js';
 import { customerTradingFees } from './tradingFees.js';
 
-export const policyAssets = [...new Set(['IRT', ...CRYPTO_ASSETS.map(({ asset }) => asset)])];
+export const policyAssets = [...new Set(['IRT', 'USD', ...CRYPTO_ASSETS.map(({ asset }) => asset)])];
 
 export async function accountPolicy(pg, userId) {
   const { rows } = await pg.query(

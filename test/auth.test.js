@@ -25,7 +25,7 @@ function fakeAuth() {
     async login(username, password) {
       if (username.trim().toLowerCase() !== 'root' || password !== 'correct horse battery') return null;
       const token = `t${sessions.size + 1}`;
-      sessions.set(token, { id: 1, username: 'root', sessionHash: token });
+      sessions.set(token, { id: 1, role: 'admin', username: 'root', sessionHash: token });
       return { token, admin: { id: 1, username: 'root' } };
     },
     async authenticate(token) { return sessions.get(token) ?? null; },
@@ -59,7 +59,7 @@ test('all authenticated backoffice mutations require an intent header before sid
   assert.equal(changes, 0);
   const res = await a.inject({ method: 'POST', url: '/backoffice/v1/admins',
     headers: { cookie, 'x-marketbot-intent': 'backoffice-operation' },
-    payload: { username: 'operator', password: 'correct horse battery' } });
+    payload: { username: 'operator', role:'admin', password: 'correct horse battery' } });
   assert.equal(res.statusCode, 201, res.body);
   assert.equal(changes, 1);
   assert.equal((await a.inject({url:'/backoffice/v1/admins',headers:{cookie}})).statusCode,200);

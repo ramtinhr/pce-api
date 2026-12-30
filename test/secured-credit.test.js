@@ -11,7 +11,7 @@ test('secured-credit intake is owner-scoped and does not change wallets', async 
   const app = await buildApp({
     pg, redis: {}, logger: false,
     customerAuth: { authenticate: async (token) => ({ owner, other })[token] ?? null },
-    auth: { authenticate: async (token) => token === 'staff' ? { username: 'staff' } : null },
+    auth: { authenticate: async (token) => token === 'staff' ? { role: 'admin', username: 'staff' } : null },
   });
   t.after(async () => { await app.close(); await pg.end(); });
   const url = '/v1/secured-credit/requests';
@@ -49,7 +49,7 @@ test('both wallets are available and approval and closure move collateral atomic
   const app = await buildApp({
     pg, redis: {}, logger: false,
     customerAuth: { authenticate: async (token) => token === 'borrower' ? user : null },
-    auth: { authenticate: async (token) => token === 'staff' ? { username: 'staff' } : null },
+    auth: { authenticate: async (token) => token === 'staff' ? { role: 'admin', username: 'staff' } : null },
   });
   t.after(async () => { await app.close(); await pg.end(); });
   const customer = { authorization: 'Bearer borrower' };

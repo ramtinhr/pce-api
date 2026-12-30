@@ -6,7 +6,7 @@ import { buildApp } from '../src/app.js';
 test('VIP allowance respects KYC, fees are snapshotted and cancelled withdrawals refund once', async t => {
   const pg = await exchangeDb();
   const { rows: [user] } = await pg.query("INSERT INTO exchange.users(username,display_name) VALUES('rules','Rules') RETURNING id");
-  const app = await buildApp({ pg, redis: {}, logger: false, auth: { authenticate: async () => ({ username: 'staff' }) },
+  const app = await buildApp({ pg, redis: {}, logger: false, auth: { authenticate: async () => ({ role: 'admin', username: 'staff' }) },
     customerAuth: { authenticate: async () => user } });
   t.after(async () => { await app.close(); await pg.end(); });
   const put = async (url, payload) => {
@@ -63,7 +63,7 @@ test('VIP allowance respects KYC, fees are snapshotted and cancelled withdrawals
 test('default restrictions, rolling volume, manual override and automatic expiry', async t => {
   const pg = await exchangeDb();
   const { rows: [user] } = await pg.query("INSERT INTO exchange.users(username,display_name) VALUES('auto','Auto') RETURNING id");
-  const app = await buildApp({ pg, redis: {}, logger:false, auth:{authenticate:async()=>({username:'admin'})},
+  const app = await buildApp({ pg, redis: {}, logger:false, auth:{authenticate:async()=>({role: 'admin', username:'admin'})},
     customerAuth:{authenticate:async()=>user} });
   t.after(async () => { await app.close(); await pg.end(); });
   const policy = async () => (await app.inject({url:'/v1/account-policy',headers:{authorization:'Bearer test'}})).json();

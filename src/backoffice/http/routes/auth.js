@@ -1,3 +1,4 @@
+import { accountAccess } from '../../services/access.js';
 // Sign-in, sign-out and admin accounts for the dashboard. The session check
 // every other route sits behind is `requireAdmin`, installed in app.js.
 
@@ -63,7 +64,7 @@ export function authRoutes({ auth }) {
       reply.header('cache-control', NO_CACHE);
     });
 
-    app.get('/auth/me', async (req) => ({ admin: { id: req.admin.id, username: req.admin.username } }));
+    app.get('/auth/me', async (req) => ({ admin: { id: req.admin.id, username: req.admin.username, ...accountAccess(req.admin) } }));
 
     app.get('/settings/security', (req) => auth.settings(req.admin));
     for (const action of ['setup', 'enable', 'disable']) {
@@ -82,9 +83,16 @@ export function authRoutes({ auth }) {
 
     app.post('/admins', async (req, reply) => {
       const { username, password } = req.body || {};
-      const admin = await auth.createAdmin(username, password, req.admin.id);
+      if (!req.body?.role && !req.body?.roles) return reply.code(400).send({error:'choose an account role'});
+      const admin = await auth.createAdmin(username, password, req.admin.id, req.body);
       req.log.info({ by: req.admin.username, username: admin.username }, 'dashboard admin created');
       return reply.code(201).send({ admin });
+    });
+
+    app.post('/admins/:id/access', async req => {
+      const admin=await auth.changeAccess(parseId(req.params.id),req.admin,req.body ?? {});
+      req.log.info({by:req.admin.username,admin},'dashboard permissions changed');
+      return {admin};
     });
 
     app.post('/admins/:id/password', async (req) => {
