@@ -53,6 +53,13 @@ test('warehouse roles restrict sites, require independent approval and preserve 
       .statusCode,
     403,
   );
+  for (const token of [keeper,manager]){
+    assert.equal((await call(token,'jobs')).statusCode,403);
+    assert.equal((await call(token,'jobs/'+crypto.randomUUID()+'/retry',{})).statusCode,403);
+    assert.equal((await call(token,'cash/orders/'+crypto.randomUUID()+'/card')).statusCode,403);
+  }
+  assert.equal((await call(admin,'jobs')).statusCode,200);
+  assert.equal((await call(admin,'jobs/'+crypto.randomUUID()+'/retry',{})).statusCode,403);
   const path = 'cash/receipts';
   const document = (
     await sharp({ create: { width: 300, height: 300, channels: 3, background: 'white' } })

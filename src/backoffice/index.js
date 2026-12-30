@@ -1,3 +1,4 @@
+import jobsRoutes from './http/routes/jobs.js';
 import cashRoutes from './http/routes/cash.js';
 import kycRoutes from './http/routes/kyc.js';
 import securedCreditRoutes from './http/routes/secured-credit.js';
@@ -22,7 +23,7 @@ import userRoutes from './http/routes/users.js';
 import withdrawalRoutes from './http/routes/withdrawals.js';
 
 /** Backoffice composition root: cookie-authenticated operations only. */
-export default async function backofficeModule(app, { auth }) {
+export default async function backofficeModule(app, { auth, guestOtp }) {
   auth.log ??= app.log;
   app.decorate('auth', auth);
   await app.register(publicAuthRoutes({ auth }), {});
@@ -48,8 +49,9 @@ export default async function backofficeModule(app, { auth }) {
     await api.register(policyRoutes);
     await api.register(securedCreditRoutes);
     await api.register(kycRoutes);
-    await api.register(cashRoutes);
+    await api.register(cashRoutes, { guestOtp });
     await api.register(withdrawalRoutes);
+    await api.register(jobsRoutes);
     await api.register(p2pRoutes);
     await api.register(cryptoRoutes);
   }, {});

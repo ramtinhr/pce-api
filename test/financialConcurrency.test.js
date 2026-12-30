@@ -1,3 +1,4 @@
+import {Jobs} from '../src/shared/jobs/store.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -19,6 +20,11 @@ test('real Postgres serializes duplicate requests, competing debits and reservat
   assert.equal(existing.rows[0].requests,null,'integration test requires an empty dedicated database');
   await pool.query(readFileSync(new URL('./fixtures/exchange-schema.sql',import.meta.url),'utf8'));
   await migrateFinancialSchema(pool);
+  const jobs=new Jobs(pool);
+  const cleanupId=await jobs.enqueue(pool,'cleanup',randomUUID());
+  const owners=await Promise.all(Array.from({length:6},()=>jobs.claim(cleanupId,'maintenance')));
+  assert.equal(owners.filter(Boolean).length,1);
+  assert.equal(await jobs.finish(owners.find(Boolean),'completed'),true);
   const identity=(await fixtureHdAddress({network:'BTC'})).address;
   await pool.query('INSERT INTO marketbot_hd_wallets(id,identity_address,enabled) VALUES($1,$2,true)',['concurrency-wallet',identity]);
   let derivations=0;

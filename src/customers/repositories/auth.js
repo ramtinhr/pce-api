@@ -3,7 +3,7 @@ import { withTransaction } from '../../shared/infrastructure/db.js';
 /** Database access for customer identity; it knows nothing about HTTP or SMS. */
 export class CustomerAuthRepository {
   constructor(pg, { challenges = 'marketbot_customer_challenges' } = {}) {
-    if (!['marketbot_customer_challenges', 'marketbot_withdrawal_challenges'].includes(challenges)) throw new Error('invalid challenge table');
+    if (!['marketbot_customer_challenges', 'marketbot_withdrawal_challenges', 'cash_guest_challenges'].includes(challenges)) throw new Error('invalid challenge table');
     this.challenges = challenges;
     this.pg = pg;
   }
@@ -60,8 +60,8 @@ class AuthTransaction {
       `INSERT INTO ${this.challenges}(id,phone,ip,code_hash,expires_at) VALUES($1,$2,$3,$4,now()+($5::int*interval '1 second'))`,
       [id, phone, ip, codeHash, ttlSeconds],
     );
-    if (this.challenges === 'marketbot_withdrawal_challenges')
-      await this.client.query('UPDATE public.marketbot_withdrawal_challenges SET intent_hash=$2 WHERE id=$1', [id, intentHash]);
+    if (this.challenges !== 'marketbot_customer_challenges')
+      await this.client.query(`UPDATE public.${this.challenges} SET intent_hash=$2 WHERE id=$1`, [id, intentHash]);
     else if (purpose === 'signup')
       await this.client.query("UPDATE public.marketbot_customer_challenges SET purpose='signup' WHERE id=$1", [id]);
   }

@@ -4,6 +4,7 @@ import { Cash } from '../../../shared/services/cash.js';
 import { WithdrawalOtp } from '../../services/withdrawal-otp.js';
 
 export class SaleOtp extends WithdrawalOtp {
+  static jobKind = 'sale_otp';
   intentHash(customer, sale) {
     return createHmac('sha256', this.sender.secret)
       .update(
@@ -26,6 +27,7 @@ export class SaleOtp extends WithdrawalOtp {
 }
 
 export class PickupOtp extends WithdrawalOtp {
+  static jobKind = 'pickup_otp';
   intentHash(customer, p) {
     return createHmac('sha256', this.sender.secret)
       .update(
@@ -61,7 +63,7 @@ export default async function cashRoutes(app, { requireCustomer, auth }) {
     sales.confirm(req.params.id, req.customer.id, req.body ?? {}, saleOtp),
   );
   app.get('/cash/orders', (req) => cash.list(req.customer.id, Number(req.query.offset ?? 0)));
-  app.post('/cash/orders', (req) => cash.request(req.customer.id, req.body ?? {}));
+  app.post('/cash/orders', { bodyLimit: 4250000 }, (req) => cash.request(req.customer.id, req.body ?? {}));
   app.post('/cash/pickups/:id/code', (req) => cash.challenge(req.params.id, req.customer.id, req.ip, otp));
   app.post('/cash/pickups/:id/confirm', (req) =>
     cash.confirm(req.params.id, req.customer.id, req.body ?? {}, otp),

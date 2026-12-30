@@ -175,6 +175,10 @@ export default async function userRoutes(app) {
   for (const kind of MOVEMENTS) {
     app.post(`/users/:id/wallets/:asset/${kind}`, async (req, reply) => {
       if (!requireIntent(req, reply)) return reply;
+      if(kind==='credit' && app.jobs){
+        const job=await wallets.queueCredit(app.jobs,req.params.id,req.params.asset,req.body,actorOf(req),req.headers[IDEMPOTENCY_HEADER]);
+        return reply.code(202).send(job);
+      }
       const result = await wallets.move(kind, req.params.id, req.params.asset, req.body, actorOf(req), req.headers[IDEMPOTENCY_HEADER]);
       if (!result.replayed) {
         const e = result.entry;

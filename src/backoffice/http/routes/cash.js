@@ -2,7 +2,7 @@ import { WarehouseReceipts } from '../../services/receipts.js';
 import { CashSales } from '../../../shared/services/cashSales.js';
 import { Cash } from '../../../shared/services/cash.js';
 
-export default async function cashRoutes(app) {
+export default async function cashRoutes(app, { guestOtp }) {
   const cash = new Cash(app.pg);
   app.addHook('onRequest', async (req, reply) => {
     reply.header('Cache-Control', 'private, no-store');
@@ -33,10 +33,22 @@ export default async function cashRoutes(app) {
   }));
   app.post('/cash/sites', (req) => cash.site(req.body ?? {}));
   app.post('/cash/transfers', (req) => cash.transfer(req.body ?? {}, req.admin.username));
+  app.get('/cash/orders/:id/card', async (req, reply) => {
+    const image = await cash.guestCard(req.params.id);
+    req.log.info({ operator: req.admin.username, orderId: req.params.id }, 'guest identity card viewed');
+    return reply
+      .header('X-Content-Type-Options', 'nosniff')
+      .header('Cross-Origin-Resource-Policy', 'same-origin')
+      .type('image/jpeg')
+      .send(image);
+  });
+  app.post('/cash/pickups/:id/guest-code', (req) =>
+    cash.guestCode(req.params.id, req.admin.username, req.ip, guestOtp),
+  );
   app.post('/cash/orders/:id/decision', (req) =>
     cash.decide(req.params.id, req.body ?? {}, req.admin.username),
   );
   app.post('/cash/pickups/:id/release', (req) =>
-    cash.release(req.params.id, req.body ?? {}, req.admin.username),
+    cash.release(req.params.id, req.body ?? {}, req.admin.username, guestOtp),
   );
 }

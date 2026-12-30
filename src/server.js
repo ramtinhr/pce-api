@@ -1,7 +1,8 @@
 import { loadPaymentSettings } from './shared/infrastructure/payments/providers.js';
 import { loadCryptoSettings } from './shared/infrastructure/blockchain/verifier.js';
 import { CustomerAuth } from './customers/services/auth.js';
-import { createSms } from './customers/infrastructure/sms.js';
+import { senders } from './customers/infrastructure/senders.js';
+import { Jobs } from './shared/jobs/store.js';
 import { buildApp } from './app.js';
 import { config } from './config.js';
 import { AuthStore } from './backoffice/services/auth.js';
@@ -21,26 +22,17 @@ const exchange = new ExchangeBridge({
 
 const auth = new AuthStore(pg, config.auth);
 
-const smsSettings = {
-  provider: process.env.SMS_PROVIDER || 'kavenegar',
-  kavenegarApiKey: process.env.KAVENEGAR_API_KEY,
-  kavenegarTemplate: process.env.KAVENEGAR_OTP_TEMPLATE,
-  kavenegarWithdrawalTemplate: process.env.KAVENEGAR_WITHDRAWAL_OTP_TEMPLATE,
-  smsirApiKey: process.env.SMSIR_API_KEY,
-  smsirTemplateId: process.env.SMSIR_OTP_TEMPLATE_ID,
-  smsirWithdrawalTemplateId: process.env.SMSIR_WITHDRAWAL_OTP_TEMPLATE_ID,
-  smsirParameterName: process.env.SMSIR_OTP_PARAMETER,
-};
-const smsDependencies = { production: process.env.NODE_ENV === 'production', log: console };
-const customerSms = createSms(smsSettings, smsDependencies);
-const withdrawalSms = createSms(smsSettings, { ...smsDependencies, purpose: 'withdrawal' });
+const { customerSms, withdrawalSms } = senders();
+const jobs = new Jobs(pg);
 const customerAuth = new CustomerAuth(pg, {
   secret: process.env.CUSTOMER_AUTH_SECRET,
   sms: customerSms,
   withdrawalSms,
+  jobs,
 });
 const app = await buildApp({
   customerAuth,
+  jobs,
   paymentSettings: loadPaymentSettings(),
   cryptoSettings: loadCryptoSettings(),
   pg,

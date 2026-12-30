@@ -22,6 +22,15 @@ jobs:
     name: Test
     runs-on: ubuntu-latest
     services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
       postgres:
         image: postgres:17-alpine
         env:
@@ -36,6 +45,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      TEST_REDIS_PORT: 6379
       TEST_DATABASE_URL: postgresql://marketbot_test:test-only-password@127.0.0.1:5432/marketbot_test
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -73,7 +83,7 @@ jobs:
           # supplies placeholders - this checks the file's shape, not the values.
           touch .env
           MARKETBOT_API_IMAGE=ci REDIS_PASSWORD=ci docker compose -f docker-compose.prod.yml config -q
-          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml --profile jobs config -q
 
   image:
     name: Build and verify container
@@ -108,6 +118,7 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm --entrypoint node "$IMAGE" --check src/server.js
+          docker run --rm --entrypoint node "$IMAGE" --check src/worker.js
       - name: Log in to GHCR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3

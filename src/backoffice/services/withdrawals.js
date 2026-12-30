@@ -16,7 +16,7 @@ const text = (value, max, required = false) => {
 };
 
 export class Withdrawals {
-  constructor(pg) { this.pg = pg; this.requests=new FinancialRequests(pg); }
+  constructor(pg, jobs = null) { this.pg = pg; this.jobs=jobs; this.requests=new FinancialRequests(pg); }
   async ready() {
     const { rows } = await this.pg.query("SELECT to_regclass('public.miniapp_withdrawals') AS withdrawals");
     if (!rows[0]?.withdrawals) throw httpError(503, 'Mini App withdrawals are not initialized');
@@ -37,10 +37,10 @@ export class Withdrawals {
     if (q.q) where.add('(w.id::text ILIKE ? OR w.exchange_user_id::text ILIKE ? OR w.destination ILIKE ? OR w.beneficiary_name ILIKE ?)', ...Array(4).fill(`%${text(q.q, 128)}%`));
     const count = await this.pg.query(`SELECT count(*)::int AS total FROM public.miniapp_withdrawals w ${where.sql}`, where.params);
     const total = count.rows[0].total;
-    const { rows } = await this.pg.query(`SELECT ${columns} FROM public.miniapp_withdrawals w ${where.sql} ORDER BY w.created_at DESC, w.id LIMIT ${where.bind(pageSize)} OFFSET ${where.bind((page - 1) * pageSize)}`, where.params);
+    const { rows } = await this.pg.query(`SELECT ${columns}${this.jobs ? ",(SELECT id FROM public.api_jobs j WHERE j.kind='withdrawal' AND j.reference=w.id) AS job_id" : ''} FROM public.miniapp_withdrawals w ${where.sql} ORDER BY w.created_at DESC, w.id LIMIT ${where.bind(pageSize)} OFFSET ${where.bind((page - 1) * pageSize)}`, where.params);
     return { withdrawals: rows, networks: NETWORKS, page, page_size: pageSize, total, total_pages: Math.ceil(total / pageSize) };
   }
-  async review(id, action, body, actor, key) {
+  async review(id, action, body, actor, key, settlement = null) {
     requestKey(key);
     if (!isUUID(id)) throw httpError(400, 'invalid withdrawal id');
     if (!['edit', 'approve', 'reject', 'paid'].includes(action)) throw httpError(400, 'invalid review action');
@@ -49,7 +49,7 @@ export class Withdrawals {
     const revision = text(body.revision, 100, true);
     const reason = text(body.reason, 1000, true);
     await this.ready();
-    const outcome=await this.requests.atomic(key,'withdrawal.review',{id,action,body,actor},async c => {
+    const outcome=await this.requests.atomic(key,this.jobs && action==='paid' && !settlement ? 'withdrawal.queue' : 'withdrawal.review',{id,action,body,actor},async c => {
       const { rows } = await c.query(`SELECT ${columns} FROM public.miniapp_withdrawals w WHERE id = $1 FOR UPDATE`, [id]);
       const w = rows[0];
       if (!w) throw httpError(404, 'withdrawal not found');
@@ -59,6 +59,20 @@ export class Withdrawals {
       if(!hold && ['pending','processing'].includes(w.status)) throw httpError(409,'withdrawal reservation missing or inconsistent; reconcile before review');
       if (w.revision !== revision) throw httpError(409, 'withdrawal changed; refresh and review it again');
       if (action === 'paid' ? w.status !== 'processing' : action === 'reject' ? !['pending', 'processing'].includes(w.status) : w.status !== 'pending') throw httpError(409, 'withdrawal is no longer eligible for this action');
+      if (this.jobs && w.status==='processing') {
+        const queued=(await c.query("SELECT id,state,lease FROM public.api_jobs WHERE kind='withdrawal' AND reference=$1",[id])).rows[0];
+        if (settlement) {
+          if (action!=='paid' || queued?.state!=='active' || queued.lease!==settlement.lease || queued.id!==settlement.id)
+            throw httpError(409,'settlement lease lost');
+        } else {
+          if (queued) throw httpError(409,'settlement already submitted, check Jobs before taking further action');
+          if (action==='paid') {
+            const job_id=await this.jobs.enqueue(c,'withdrawal',id,{payload:{revision,reason,actor},actor});
+            if(!job_id) throw httpError(409,'settlement already submitted');
+            return {...w,job_id};
+          }
+        }
+      }
       if (action === 'edit') {
         const amount = body.amount === undefined ? w.amount : text(body.amount, 24, true);
         if (!/^\d{1,15}(\.\d{1,8})?$/.test(amount) || !/[1-9]/.test(amount) || (w.asset === 'IRT' && !/^\d+$/.test(amount))) throw httpError(400, 'invalid amount');

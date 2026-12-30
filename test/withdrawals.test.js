@@ -48,6 +48,23 @@ test('withdrawal review keeps requests, reservations and audit history atomic', 
     await assert.rejects(service.review(w.id, 'reject', body(paid), actor), { statusCode: 409 });
     assert.equal((await pg.query('SELECT count(*)::int AS n FROM exchange.wallet_entries WHERE reference_id=$1', [w.id])).rows[0].n, 2);
   });
+  await t.test('queued settlement holds the reservation and replays after a lost worker acknowledgement',async()=>{
+    const {Jobs}=await import('../src/shared/jobs/store.js');
+    const jobs=new Jobs(pg);
+    const queued=new Withdrawals(pg,jobs);
+    const w=await seed();
+    const approved=await queued.review(w.id,'approve',body(w),actor,randomUUID());
+    const key=randomUUID();
+    const submitted=await queued.review(w.id,'paid',body(approved),actor,key);
+    assert.equal(submitted.status,'processing');
+    assert.equal((await queued.review(w.id,'paid',body(approved),actor,key)).job_id,submitted.job_id);
+    await assert.rejects(queued.review(w.id,'reject',body(approved),actor,randomUUID()),/settlement/);
+    const job=await jobs.claim(submitted.job_id,'finance');
+    for(let i=0;i<2;i++)assert.equal((await queued.review(w.id,'paid',body(approved),actor,'settle:'+job.id,job)).status,'paid');
+    await jobs.finish(job,'completed');
+    assert.equal(Number((await wallet(w)).frozen),0);
+    assert.equal((await pg.query("SELECT count(*)::int AS n FROM exchange.wallet_entries WHERE reference_id=$1 AND kind='debit'",[w.id])).rows[0].n,1);
+  });
   await t.test('rejection releases pending and processing reservations', async () => {
     for (const approve of [false, true]) {
       let w = await seed();

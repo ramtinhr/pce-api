@@ -64,4 +64,8 @@ GRANT SELECT, INSERT, UPDATE ON public.cash_sales, public.cash_sites, public.cas
 GRANT SELECT, INSERT ON public.cash_receipts, public.cash_transfers TO marketbot_api_runtime;
 GRANT SELECT, INSERT, UPDATE(status,reviewer_id,reviewer,reviewed_at,reason) ON public.cash_intakes TO marketbot_api_runtime;
 GRANT USAGE, SELECT ON SEQUENCE public.cash_intakes_serial_seq TO marketbot_api_runtime;
+GRANT SELECT, INSERT, DELETE ON public.cash_guests TO marketbot_api_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.cash_guest_challenges TO marketbot_api_runtime;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.api_jobs, public.api_job_workers TO marketbot_api_runtime;
+GRANT SELECT, INSERT ON public.api_job_events,public.api_payout_events TO marketbot_api_runtime;
 COMMIT;

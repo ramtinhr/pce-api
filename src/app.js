@@ -1,3 +1,4 @@
+import { GuestOtp } from './customers/services/guestOtp.js';
 import { CryptoPayouts } from './shared/services/cryptoPayouts.js';
 import { PayoutClient } from './shared/infrastructure/hd-wallet/payoutClient.js';
 import { Payments } from './shared/services/payments.js';
@@ -42,6 +43,7 @@ export async function buildApp({
   docs = false,
   financialRequests = new FinancialRequests(pg),
   customerAuth = new CustomerAuth(pg),
+  jobs,
   paymentSettings = {},
   payments,
   cryptoSettings = {},
@@ -60,8 +62,9 @@ export async function buildApp({
     logController: new LogController({ disableRequestLogging: true }),
   });
 
+  app.decorate('jobs', jobs ?? null);
   app.decorate('cryptoFunding', cryptoFunding);
-  if (cryptoSettings.payouts) {
+  if (cryptoSettings.payouts && !jobs) {
     const payouts = new CryptoPayouts({ pg, funding: cryptoFunding,
       signer: new PayoutClient(cryptoSettings.payouts.socketPath), log: app.log });
     let running;
@@ -83,16 +86,18 @@ export async function buildApp({
     financialRequests,
   });
 
-  app.decorate('payments', payments ?? new Payments({ pg, wallets: app.wallets, ...paymentSettings, log: app.log }));
-  let reconciliation;
-  const paymentTimer = setInterval(() => {
-    if (reconciliation || !paymentSettings.providers?.available().length) return;
-    reconciliation = app.payments.reconcile(app.log)
-      .catch(() => app.log.error('payment reconciliation failed'))
-      .finally(() => { reconciliation = null; });
-  }, 60000);
-  paymentTimer.unref();
-  app.addHook('onClose', async () => { clearInterval(paymentTimer); await reconciliation; });
+  app.decorate('payments', payments ?? new Payments({ pg, jobs, wallets: app.wallets, ...paymentSettings, log: app.log }));
+  if (!jobs) {
+    let reconciliation;
+    const paymentTimer = setInterval(() => {
+      if (reconciliation || !paymentSettings.providers?.available().length) return;
+      reconciliation = app.payments.reconcile(app.log)
+        .catch(() => app.log.error('payment reconciliation failed'))
+        .finally(() => { reconciliation = null; });
+    }, 60000);
+    paymentTimer.unref();
+    app.addHook('onClose', async () => { clearInterval(paymentTimer); await reconciliation; });
+  }
   await app.register(paymentWebhook, { prefix: '/v1', secret: paymentSettings.webhookSecret });
 
   await app.register(websocket, { options: { maxPayload: 16 * 1024 } });
@@ -126,7 +131,7 @@ export async function buildApp({
 
   if (docs) await app.register(docsRoutes);
 
-  await app.register(backofficeModule, { prefix: '/backoffice/v1', auth });
+  await app.register(backofficeModule, { prefix: '/backoffice/v1', auth, guestOtp: new GuestOtp(pg, customerAuth) });
 
   await app.register(customersModule, { prefix: '/v1', auth: customerAuth });
   return app;

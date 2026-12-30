@@ -74,6 +74,12 @@ server {
         include /etc/nginx/snippets/marketbot-proxy.conf;
     }
 
+    location = /v1/cash/orders {
+        client_max_body_size 5m;
+        proxy_pass http://marketbot;
+        include /etc/nginx/snippets/marketbot-proxy.conf;
+    }
+
     location / {
         proxy_pass http://marketbot;
         include /etc/nginx/snippets/marketbot-proxy.conf;

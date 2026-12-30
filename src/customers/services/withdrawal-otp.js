@@ -10,7 +10,7 @@ export class WithdrawalOtp {
   constructor(pg, auth) {
     this.repository = new WithdrawalOtpRepository();
     this.sender = new SmsChallenges(pg, {
-      secret: auth.secret, sms: auth.withdrawalSms ?? auth.sms, ttlSeconds: auth.ttlSeconds,
+      secret: auth.secret, jobs: auth.jobs, jobKind: this.constructor.jobKind ?? 'withdrawal_otp', sms: auth.withdrawalSms ?? auth.sms, ttlSeconds: auth.ttlSeconds,
       resendSeconds: auth.resendSeconds, maxAttempts: auth.maxAttempts,
       maxPerHour: auth.maxPerHour,
       repository: new CustomerAuthRepository(pg, { challenges: 'marketbot_withdrawal_challenges' }),

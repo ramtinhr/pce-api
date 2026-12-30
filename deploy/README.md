@@ -203,3 +203,7 @@ creating a code or edit the discount on an existing code. A discount of 2,500
 basis points reduces the applicable group fee by 25%. Changes apply to future
 spot and auction fills, including fills on already-open orders. The settlement
 transaction records the fee in the wallet ledger in the asset received.
+
+## Background workers
+
+See [queue deployment and rollback](../docs/jobs.md). The API image also runs the worker service.
