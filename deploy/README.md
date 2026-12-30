@@ -117,6 +117,12 @@ separately; other independently deployed applications may still use it.
 The deployment runs `node src/migrate.js` before replacing the API container,
 then checks `/health/ready` for Postgres/Redis and tests nginx configuration.
 Keep migrations compatible with the previous release for application rollback.
+Production Payment Hub settings can be stored in
+`<API_DEPLOY_PATH>/payment.env` with mode `0600`. Set `PAYMENT_PROVIDER`,
+`PAYMENT_API_URL`, `PAYMENT_API_KEY`, and `PAYMENT_API_SECRET` there. These
+settings override values in `API_ENV` and persist across CI/CD releases.
+Keep the customer-facing `PAYMENT_RETURN_URL` in `API_ENV`.
+
 Operator-managed config remains at `<API_DEPLOY_PATH>/config`; nginx assets are
 versioned with each release. Existing named certificate volumes are retained.
 Pinned nginx/certbot images are transferred by the runner when missing on the host.
@@ -131,11 +137,13 @@ certificate issuance, then enable the proxy with Full (strict) TLS mode.
 
 ## Backoffice hostname
 
-The shared nginx ingress includes `backoffice.parscryptoexchange.com`, forwarding
-HTTPS to the separate backoffice frontend at `127.0.0.1:8083`. Override through
-`BACKOFFICE_DOMAIN` and `BACKOFFICE_PORT` in `API_ENV` if needed. Deploy the
-matching marketbot-web backoffice container separately. Before a certificate
-exists, the hostname serves HTTP ACME challenges and returns 503 otherwise.
+The shared nginx ingress serves the unified trading and backoffice app at
+`backoffice.parscryptoexchange.com`. It forwards to the pce-web loopback
+listener (default `127.0.0.1:8083`), including the market WebSocket. Deploy the
+single pce-web service to make both sets of pages available on this hostname.
+Keep `BACKOFFICE_PORT` in `API_ENV` matched to the listener in `WEB_ENV`.
+Before a certificate exists, HTTP serves ACME challenges and returns 503
+otherwise.
 From the deployed API `current` directory, issue the initial certificate:
 
 ```sh

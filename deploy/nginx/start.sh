@@ -63,7 +63,7 @@ LANDING_PORT=${LANDING_PORT:-3002}
 export LANDING_DOMAIN
 landing_cert=/etc/letsencrypt/live/$LANDING_DOMAIN/fullchain.pem
 
-# Separate customer operations panel, with its own host-only session cookie.
+# The backoffice hostname serves the unified web app via its loopback compatibility listener.
 BACKOFFICE_DOMAIN=${BACKOFFICE_DOMAIN:-backoffice.parscryptoexchange.com}
 BACKOFFICE_PORT=${BACKOFFICE_PORT:-8083}
 export BACKOFFICE_DOMAIN

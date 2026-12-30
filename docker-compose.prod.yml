@@ -21,6 +21,9 @@ services:
       # contains operator credentials and is not mounted into the container.
       - path: ${API_DATABASE_ENV_FILE:-/etc/marketbot-api/runtime.env}
         required: false
+      # Host-managed Payment Hub settings take precedence over CI release values.
+      - path: ${DEPLOY_ROOT:-.}/payment.env
+        required: false
     environment:
       DB_HOST: localhost
       REDIS_HOST: localhost
