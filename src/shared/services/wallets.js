@@ -240,6 +240,16 @@ export class WalletService {
     }
   }
 
+  // The caller holds the sale lock and commits its stock receipt in this transaction.
+  async creditCashSale(client, sale, operator) {
+    const movement = normalizeMovement('credit', {
+      amount: sale.net, reference_type: 'cash_sale', reference_id: sale.id,
+      reason: 'Physical USD received',
+    }, 'cash-sale:' + sale.id);
+    const result = await this.#apply(client, 'credit', sale.user_id, sale.asset, movement, 'admin:' + operator);
+    if (result.replayed) throw httpError(409, 'cash sale already credited');
+  }
+
   async #apply(c,kind,userId,asset,m,actor) {
     const move=MOVES[kind==='debit' && m.source==='frozen'?'debitFrozen':kind];
     // Honor old committed ledger keys when upgrading, with full semantic comparison.

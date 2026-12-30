@@ -1,3 +1,4 @@
+import { accountAccess, validateAccess } from './access.js';
 import { authenticatorSettings, verifyAuthenticator } from '../../shared/services/authenticator.js';
 import { withTransaction } from '../../shared/infrastructure/db.js';
 import { normalizeUsername, usernameProblem } from '../../shared/domain/identity.js';
@@ -127,7 +128,7 @@ export class AuthStore {
     await this.ready();
     const hash = sha256(token);
     const { rows } = await this.pg.query(
-      `SELECT a.id, a.username, s.last_seen_at
+      `SELECT a.id, a.username, a.roles, a.keeper_site_ids, a.manager_site_ids, s.last_seen_at
          FROM dashboard_sessions s JOIN dashboard_admins a ON a.id = s.admin_id
         WHERE s.token_hash = $1 AND s.expires_at > now() AND s.last_seen_at > now() - ($2::float8 * interval '1 millisecond')`,
       [hash, this.idleMs],
@@ -137,14 +138,14 @@ export class AuthStore {
     if (Date.now() - new Date(row.last_seen_at).getTime() > TOUCH_EVERY_MS) {
       await this.pg.query('UPDATE dashboard_sessions SET last_seen_at = now() WHERE token_hash = $1', [hash]);
     }
-    return { id: Number(row.id), username: row.username, sessionHash: hash };
+    return { id: Number(row.id), username: row.username, ...accountAccess(row), sessionHash: hash };
   }
 
   /** A new session for a correct username and password, or null. */
   async login(rawUsername, password, { ip = null, userAgent = null, authenticatorCode } = {}) {
     await this.ready();
     const username = normalizeUsername(rawUsername);
-    const { rows } = await this.pg.query('SELECT id, username, password_hash FROM dashboard_admins WHERE username = $1', [username]);
+    const { rows } = await this.pg.query('SELECT id, username, password_hash, roles, keeper_site_ids, manager_site_ids FROM dashboard_admins WHERE username = $1', [username]);
     const admin = rows[0];
     const ok = await verifyPassword(String(password), admin ? admin.password_hash : await DUMMY_HASH);
     if (!admin || !ok) return null;
@@ -164,7 +165,7 @@ export class AuthStore {
         `DELETE FROM dashboard_sessions WHERE expires_at < now() OR last_seen_at < now() - ($1::float8 * interval '1 millisecond')`,
         [this.idleMs],
       );
-      return { token, admin: { id: Number(admin.id), username: admin.username } };
+      return { token, admin: { id: Number(admin.id), username: admin.username, ...accountAccess(admin) } };
     });
   }
 
@@ -186,7 +187,7 @@ export class AuthStore {
   async listAdmins() {
     await this.ready();
     const { rows } = await this.pg.query(
-      `SELECT a.id, a.username, a.created_at, a.last_login_at, a.password_changed_at, c.username AS created_by,
+      `SELECT a.id, a.username, a.roles, a.keeper_site_ids, a.manager_site_ids, a.created_at, a.last_login_at, a.password_changed_at, c.username AS created_by,
               (SELECT count(*)::int FROM dashboard_sessions s
                 WHERE s.admin_id = a.id AND s.expires_at > now()
                   AND s.last_seen_at > now() - ($1::float8 * interval '1 millisecond')) AS active_sessions
@@ -194,21 +195,35 @@ export class AuthStore {
         ORDER BY a.created_at, a.id`,
       [this.idleMs],
     );
-    return rows.map((r) => ({ ...r, id: Number(r.id) }));
+    return rows.map((r) => ({ ...r, ...accountAccess(r), id: Number(r.id) }));
   }
 
-  async createAdmin(rawUsername, password, createdBy) {
+  async createAdmin(rawUsername, password, createdBy, access = {roles:['admin']}, sites) {
+    const grants = await validateAccess(this.pg,typeof access==='string'?{role:access,site_ids:sites}:access);
     await this.ready();
     const username = normalizeUsername(rawUsername);
     const problem = usernameProblem(username) || passwordProblem(password);
     if (problem) throw httpError(400, problem);
     const { rows } = await this.pg.query(
-      `INSERT INTO dashboard_admins (username, password_hash, created_by) VALUES ($1, $2, $3)
-       ON CONFLICT (username) DO NOTHING RETURNING id, username, created_at`,
-      [username, await hashPassword(password), createdBy],
+      `INSERT INTO dashboard_admins (username, password_hash, created_by, roles, keeper_site_ids, manager_site_ids) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (username) DO NOTHING RETURNING id, username, roles, keeper_site_ids, manager_site_ids, created_at`,
+      [username, await hashPassword(password), createdBy, ...grants],
     );
     if (!rows.length) throw httpError(409, `an admin named ${username} already exists`);
-    return { ...rows[0], id: Number(rows[0].id) };
+    return { ...rows[0], ...accountAccess(rows[0]), id: Number(rows[0].id) };
+  }
+
+  async changeAccess(id,actor,access) {
+    if (id===actor.id) throw httpError(403,'cannot change your own access');
+    return withTransaction(this.pg,async db=>{
+      const grants=await validateAccess(db,access);
+      const locked=await db.query('SELECT id,roles FROM dashboard_admins WHERE id IN ($1,$2) ORDER BY id FOR UPDATE',[actor.id,id]);
+      if(!locked.rows.some(a=>Number(a.id)===actor.id && a.roles.includes('admin')))throw httpError(403,'admin required');
+      const changed=await db.query('UPDATE dashboard_admins SET roles=$2,keeper_site_ids=$3,manager_site_ids=$4 WHERE id=$1 RETURNING id,username,roles,keeper_site_ids,manager_site_ids',[id,...grants]);
+      if(!changed.rows.length)throw httpError(404,'no such admin');
+      await db.query('DELETE FROM dashboard_sessions WHERE admin_id=$1',[id]);
+      return {...changed.rows[0],...accountAccess(changed.rows[0])};
+    });
   }
 
   async deleteAdmin(id, actor) {

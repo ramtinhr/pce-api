@@ -4,6 +4,6 @@ export const ALLOW_ALL = {
   ttlSeconds: 3600,
   async ready() {},
   async authenticate() {
-    return { id: 1, username: 'test', sessionHash: 'test' };
+    return { id: 1, role: 'admin', username: 'test', sessionHash: 'test' };
   },
 };

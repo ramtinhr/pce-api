@@ -37,6 +37,12 @@ server {
         return 404;
     }
 
+    location = /backoffice/v1/cash/receipts {
+        client_max_body_size 5m;
+        proxy_pass http://marketbot_backoffice;
+        include /etc/nginx/snippets/marketbot-proxy.conf;
+    }
+
     location / {
         proxy_pass http://marketbot_backoffice;
         include /etc/nginx/snippets/marketbot-proxy.conf;

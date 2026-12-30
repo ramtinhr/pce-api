@@ -60,4 +60,8 @@ DROP TRIGGER IF EXISTS hd_runtime_readonly ON public.marketbot_hd_wallets;
 CREATE TRIGGER hd_runtime_readonly BEFORE UPDATE ON public.marketbot_hd_wallets
   FOR EACH ROW EXECUTE FUNCTION public.marketbot_hd_runtime_readonly();
 GRANT SELECT, INSERT, UPDATE ON public.marketbot_authenticators TO marketbot_api_runtime;
+GRANT SELECT, INSERT, UPDATE ON public.cash_sales, public.cash_sites, public.cash_orders, public.cash_pickups TO marketbot_api_runtime;
+GRANT SELECT, INSERT ON public.cash_receipts, public.cash_transfers TO marketbot_api_runtime;
+GRANT SELECT, INSERT, UPDATE(status,reviewer_id,reviewer,reviewed_at,reason) ON public.cash_intakes TO marketbot_api_runtime;
+GRANT USAGE, SELECT ON SEQUENCE public.cash_intakes_serial_seq TO marketbot_api_runtime;
 COMMIT;

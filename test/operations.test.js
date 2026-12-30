@@ -45,7 +45,7 @@ test('invalid queries never reach the database; missing optional modules return 
 });
 
 test('existing admin login cookie restores the customer panel session', async t => {
-  const auth = { ttlSeconds: 60, login: async () => ({ token: 'test-token', admin: { id: 1, username: 'operator' } }), authenticate: async token => token === 'test-token' ? { id: 1, username: 'operator' } : null };
+  const auth = { ttlSeconds: 60, login: async () => ({ token: 'test-token', admin: { id: 1, role: 'admin', username: 'operator' } }), authenticate: async token => token === 'test-token' ? { id: 1, role: 'admin', username: 'operator' } : null };
   const app = await buildApp({ pg: {}, redis: {}, auth, logger: false });
   t.after(() => app.close());
   const login = await app.inject({ method: 'POST', url: prefix + '/auth/login', payload: { username: 'operator', password: 'example' } });

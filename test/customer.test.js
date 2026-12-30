@@ -131,7 +131,7 @@ test('signup separates login and signup codes, binds the verified phone, and con
     sms: { configured: true, async sendCode(to, code) { sms.set(to, code); } },
   });
   const app = await buildApp({ pg, redis: {}, customerAuth: auth, logger: false,
-    auth: { authenticate: async (token) => token === 'staff' ? { id: 1, username: 'ops' } : null },
+    auth: { authenticate: async (token) => token === 'staff' ? { id: 1, role: 'admin', username: 'ops' } : null },
   });
   t.after(async () => { await app.close(); await pg.end(); });
   const post = (path, payload) => app.inject({ method: 'POST', url: `/v1/auth/${path}`, payload });

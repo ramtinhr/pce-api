@@ -1,3 +1,4 @@
+import cashRoutes from './http/routes/cash.js';
 import { accountPolicy } from "../shared/services/accountPolicy.js";
 import { Kyc } from "../shared/services/kyc.js";
 import { customerReferrals } from "../shared/services/referrals.js";
@@ -44,6 +45,7 @@ export default async function customersModule(app, { auth }) {
     reply.code(201).send({ review: await kyc.request(req.customer.id, req.body?.target_level, req.body?.identity_image) }),
   );
   await app.register(authRoutes, { auth, requireCustomer });
+  await app.register(cashRoutes, { requireCustomer, auth });
   await app.register(securedCreditRoutes, { requireCustomer });
   app.get('/referrals', { preHandler: requireCustomer }, async (req) => ({
     referrals: await customerReferrals(app.pg, req.customer.id),
