@@ -15,7 +15,7 @@ const reviewBody = w => ({revision:w.revision,reason:'verified by operator'});
 test('customer crypto funding: exact credits, isolation, reservations, payout proof and rollback',async t => {
   const pg = await exchangeDb(); t.after(() => pg.end());
   const user = randomUUID(), other = randomUUID();
-  for (const id of [user,other]) await pg.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(2,$1::uuid,$1::text,$1::text)',[id]);
+  for (const id of [user,other]) await pg.query('INSERT INTO exchange.users(kyc_level,id,username,display_name) VALUES(0,$1::uuid,$1::text,$1::text)',[id]);
   await pg.query(`INSERT INTO marketbot_hd_wallets(id,scheme,identity_address,enabled) VALUES('beta','trust-core-mainnet-v1','identity',true)`);
   await pg.query(`INSERT INTO marketbot_hd_addresses(wallet_id,network,owner_id,child_index,derivation_path,address,created_at)
     VALUES('beta','BEP20',$1,0,'path',$2,now()-interval '1 day')`,[user,destination]);
@@ -58,6 +58,7 @@ test('customer crypto funding: exact credits, isolation, reservations, payout pr
     await pg.query('ALTER TABLE exchange.wallet_entries DROP CONSTRAINT test_credit_failure');
   });
   let w, nextCode;
+  await pg.query('UPDATE exchange.users SET kyc_level=2 WHERE id=ANY($1::uuid[])', [ [user, other] ]);
   await t.test('withdrawal reserves exact funds; users cannot cancel someone else',async()=>{
     await resetLimit();
     const body={asset:'USDT',network:'BEP20',amount:'0.500000000000000001',destination:'0x'+'d'.repeat(40)};
